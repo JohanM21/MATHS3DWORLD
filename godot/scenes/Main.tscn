@@ -76,7 +76,7 @@ shader_parameter/glow_strength = 2.0
 
 [sub_resource type="QuadMesh" id="QuadMesh_Dust"]
 material = SubResource("ShaderMaterial_Dust")
-size = Vector2(0.2, 0.2)
+size = Vector2(0.1, 0.1)
 
 [sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_Dust"]
 emission_shape = 1
@@ -188,7 +188,7 @@ surface_material_override/0 = SubResource("StandardMaterial3D_Moon")
 
 [node name="Dust" type="GPUParticles3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 6, 0)
-amount = 120
+amount = 90
 lifetime = 10.0
 process_material = SubResource("ParticleProcessMaterial_Dust")
 draw_pass_1 = SubResource("QuadMesh_Dust")
