@@ -1,0 +1,199 @@
+[gd_scene load_steps=18 format=3]
+
+[ext_resource type="Shader" path="res://shaders/night_sky.gdshader" id="9"]
+[ext_resource type="PackedScene" path="res://scenes/Player.tscn" id="1"]
+[ext_resource type="PackedScene" path="res://assets/models/terrain.glb" id="2"]
+[ext_resource type="PackedScene" path="res://assets/models/test_island.glb" id="3"]
+[ext_resource type="PackedScene" path="res://assets/models/abstract_die.glb" id="4"]
+[ext_resource type="PackedScene" path="res://assets/models/abstract_ring.glb" id="5"]
+[ext_resource type="PackedScene" path="res://assets/models/abstract_shard.glb" id="6"]
+[ext_resource type="PackedScene" path="res://assets/models/abstract_monolith.glb" id="7"]
+[ext_resource type="PackedScene" path="res://assets/models/castle.glb" id="8"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_NightSky"]
+shader = ExtResource("9")
+shader_parameter/top_color = Color(0.03, 0.02, 0.1, 1.0)
+shader_parameter/horizon_color = Color(0.3, 0.08, 0.28, 1.0)
+shader_parameter/ground_color = Color(0.02, 0.01, 0.05, 1.0)
+shader_parameter/star_density = 0.55
+shader_parameter/star_brightness = 1.3
+shader_parameter/twinkle_speed = 1.5
+
+[sub_resource type="Sky" id="Sky_1"]
+sky_material = SubResource("ShaderMaterial_NightSky")
+
+[sub_resource type="Environment" id="Environment_1"]
+background_mode = 2
+sky = SubResource("Sky_1")
+ambient_light_source = 2
+ambient_light_color = Color(0.7, 0.55, 0.9, 1.0)
+ambient_light_energy = 0.45
+tonemap_mode = 3
+tonemap_white = 6.0
+ssao_enabled = true
+ssao_radius = 1.5
+ssao_intensity = 1.4
+ssil_enabled = true
+ssil_radius = 3.0
+ssil_intensity = 1.2
+fog_enabled = true
+fog_light_color = Color(0.8, 0.55, 0.75, 1.0)
+fog_density = 0.0015
+fog_sky_affect = 0.0
+glow_enabled = true
+glow_intensity = 0.9
+glow_bloom = 0.12
+glow_hdr_threshold = 1.0
+glow_blend_mode = 2
+volumetric_fog_enabled = true
+volumetric_fog_density = 0.02
+volumetric_fog_albedo = Color(0.8, 0.6, 0.95, 1.0)
+sdfgi_enabled = true
+sdfgi_cascades = 4
+sdfgi_energy = 1.2
+sdfgi_use_occlusion = true
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_1"]
+size = Vector3(130, 3.0, 130)
+
+[sub_resource type="SphereMesh" id="SphereMesh_Moon"]
+radius = 6.0
+height = 12.0
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_Moon"]
+shading_mode = 0
+albedo_color = Color(0.95, 0.92, 0.85, 1.0)
+emission_enabled = true
+emission = Color(0.95, 0.9, 0.8, 1.0)
+emission_energy_multiplier = 1.5
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_Dust"]
+shading_mode = 0
+transparency = 1
+albedo_color = Color(0.9, 0.8, 1.0, 0.5)
+emission_enabled = true
+emission = Color(0.85, 0.65, 1.0, 1.0)
+emission_energy_multiplier = 1.2
+billboard_mode = 1
+
+[sub_resource type="QuadMesh" id="QuadMesh_Dust"]
+material = SubResource("StandardMaterial3D_Dust")
+size = Vector2(0.06, 0.06)
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_Dust"]
+emission_shape = 1
+emission_sphere_radius = 20.0
+gravity = Vector3(0, 0.05, 0)
+initial_velocity_min = 0.05
+initial_velocity_max = 0.2
+direction = Vector3(0, 1, 0)
+spread = 180.0
+scale_min = 0.5
+scale_max = 1.5
+
+[node name="Main" type="Node3D"]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_1")
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.8, 0, 0.6, 0.17, 0.95, -0.23, -0.57, 0.3, 0.76, 0, 8, 0)
+light_color = Color(1.0, 0.8, 0.7, 1.0)
+light_energy = 1.1
+shadow_enabled = true
+directional_shadow_mode = 2
+directional_shadow_blend_splits = true
+
+[node name="FillLight" type="DirectionalLight3D" parent="."]
+transform = Transform3D(-0.75, 0, -0.5, -0.1, 0.95, 0.15, 0.5, 0.2, -0.75, 0, 8, 0)
+light_color = Color(0.55, 0.6, 0.95, 1.0)
+light_energy = 0.3
+shadow_enabled = false
+
+[node name="Ground" type="StaticBody3D" parent="."]
+
+[node name="Terrain" parent="Ground" instance=ExtResource("2")]
+transform = Transform3D(3.25, 0, 0, 0, 1.4, 0, 0, 0, 3.25, 0, 0, 0)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Ground"]
+shape = SubResource("BoxShape3D_1")
+position = Vector3(0, 0, 0)
+
+[node name="FloatingIslands" type="Node3D" parent="."]
+
+[node name="Island1" parent="FloatingIslands" instance=ExtResource("3")]
+transform = Transform3D(1.2, 0, 0, 0, 1.2, 0, 0, 0, 1.2, 10, 6, -14)
+
+[node name="Island2" parent="FloatingIslands" instance=ExtResource("3")]
+transform = Transform3D(0.5, 0.60, 0, -0.60, 0.5, 0, 0, 0, 0.78, -16, 10, -8)
+
+[node name="Island3" parent="FloatingIslands" instance=ExtResource("3")]
+transform = Transform3D(-1.1, 0, -0.45, 0, 1.19, 0, 0.45, 0, -1.1, 20, 14, 10)
+
+[node name="Island4" parent="FloatingIslands" instance=ExtResource("3")]
+transform = Transform3D(0.35, 0, 0.42, 0, 0.55, 0, -0.42, 0, 0.35, -22, 4, 18)
+
+[node name="Island5" parent="FloatingIslands" instance=ExtResource("3")]
+transform = Transform3D(0.95, 0, 0, 0, 0.95, 0, 0, 0, 0.95, 2, 18, -30)
+
+[node name="Island6" parent="FloatingIslands" instance=ExtResource("3")]
+transform = Transform3D(1.6, 0, 0.3, 0, 1.4, 0, -0.3, 0, 1.6, -40, 22, -45)
+
+[node name="Island7" parent="FloatingIslands" instance=ExtResource("3")]
+transform = Transform3D(0.7, -0.5, 0, 0.5, 0.7, 0, 0, 0, 0.86, 38, 9, -26)
+
+[node name="Island8" parent="FloatingIslands" instance=ExtResource("3")]
+transform = Transform3D(-0.8, 0, 0.9, 0, 1.2, 0, -0.9, 0, -0.8, 48, 16, 20)
+
+[node name="Island9" parent="FloatingIslands" instance=ExtResource("3")]
+transform = Transform3D(0.45, 0, -0.55, 0, 0.71, 0, 0.55, 0, 0.45, -48, 26, 30)
+
+[node name="Island10" parent="FloatingIslands" instance=ExtResource("3")]
+transform = Transform3D(1.0, 0, 0, 0, 0.9, 0, 0, 0, 1.0, 0, 30, -60)
+
+[node name="AbstractObjects" type="Node3D" parent="."]
+
+[node name="Die1" parent="AbstractObjects" instance=ExtResource("4")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14, 3.5, 6)
+
+[node name="Die2" parent="AbstractObjects" instance=ExtResource("4")]
+transform = Transform3D(-0.6, 0, 0.4, 0, 0.74, 0, -0.4, 0, -0.6, -28, 20, -4)
+
+[node name="Ring1" parent="AbstractObjects" instance=ExtResource("5")]
+transform = Transform3D(2.5, 0, 0, 0, 1.8, 0, 0, 0, 2.5, -8, 9, -20)
+
+[node name="Ring2" parent="AbstractObjects" instance=ExtResource("5")]
+transform = Transform3D(0, 0, 4.0, 0, 4.0, 0, -4.0, 0, 0, 30, 24, -34)
+
+[node name="Shard1" parent="AbstractObjects" instance=ExtResource("6")]
+transform = Transform3D(1.4, 0, 0, 0, 1.4, 0, 0, 0, 1.4, -2, 4.5, 12)
+
+[node name="Shard2" parent="AbstractObjects" instance=ExtResource("6")]
+transform = Transform3D(0.9, 0, 0.3, 0, 1.1, 0, -0.3, 0, 0.9, 20, 12, -16)
+
+[node name="Shard3" parent="AbstractObjects" instance=ExtResource("6")]
+transform = Transform3D(2.0, 0, 0, 0, 2.0, 0, 0, 0, 2.0, -44, 30, 10)
+
+[node name="Monolith1" parent="AbstractObjects" instance=ExtResource("7")]
+transform = Transform3D(1.3, 0, 0, 0, 1.3, 0, 0, 0, 1.3, 6, 2.2, -8)
+
+[node name="Monolith2" parent="AbstractObjects" instance=ExtResource("7")]
+transform = Transform3D(0.85, 0, -0.5, 0, 1.0, 0, 0.5, 0, 0.85, -14, 14, 24)
+
+[node name="Castle" parent="." instance=ExtResource("8")]
+transform = Transform3D(2.6, 0, 0, 0, 2.6, 0, 0, 0, 2.6, 30, 8, -420)
+
+[node name="Moon" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -60, 55, -300)
+mesh = SubResource("SphereMesh_Moon")
+surface_material_override/0 = SubResource("StandardMaterial3D_Moon")
+
+[node name="Dust" type="GPUParticles3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 6, 0)
+amount = 120
+lifetime = 10.0
+process_material = SubResource("ParticleProcessMaterial_Dust")
+draw_pass_1 = SubResource("QuadMesh_Dust")
+
+[node name="Player" parent="." instance=ExtResource("1")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0)

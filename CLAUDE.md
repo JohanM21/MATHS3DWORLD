@@ -1,0 +1,76 @@
+\\##Purpose : Make a 3D game with Palworld like graphics. This game will allow players to learn maths from beginner level to research level. The map does not need to be full of assets. One maths branch will correspond to one region in the map. I want the style / atmosphere of the map to be like No Game No Life. I will have a character in third person. I want the landscapes to be surreal / weirdcore / dreamcore / philosophical. I will just walk or run in the map and there will be maths problems floating in the air and I will be able to walk to one of these problems and try to solve it. Each region will have a different atmosphere / landscape but it will stay in the No Game No Life / weirdcore range.
+
+
+
+
+
+\\##Command Limit: Never execute multi-line bash loops, test coverage suites, or system installation commands without asking for my confirmation first.
+
+
+
+
+
+
+
+\\##Verbal Explanations: Be very brief when explaining the code modifications you make. Instead, add GDScript #comments in the code explaining the modifications you are making.
+
+
+
+
+
+\\##Efficient Code Testing: You can test the code implementations you make but in a credit efficient way. NEVER use heavy background execution loops or inline multiline bash tests (python -c "...") to verify code without permission.
+
+
+
+
+
+\\##Coding style :
+
+
+
+Code Simplicity : Functionalities should be able to be used together with flexibility.
+
+Modifications : Always ask for my autorization before modifying the code.
+
+
+
+
+
+\\##Communication
+
+
+
+Clarity: In our chat, if you don't understand something in my prompt or have a doubt, don't hesitate to ask me some more information.
+
+
+
+
+
+\\##Documentation Invariants :
+
+
+
+CRITICAL: This CLAUDE.md file acts as the ground-truth system map. if you (the AI) modify important section of the code, you must always ask for permission to update the corresponding section block in this file (CLAUDE.md file) with short and brief sentences.
+
+
+
+
+
+\\##File(s) :
+
+Engine: Godot 4.7.2 (GDScript). Project lives in `godot/`, main scene `godot/scenes/Main.tscn`.
+
+Asset pipeline: Blender 5.3 run headless (`blender --background --python <script>`) via scripts in `blender/scripts/`, each exporting a `.glb` directly into `godot/assets/models/`.
+
+Character: `godot/assets/characters/Avatar1.vrm` (VRoid Studio), copied to `Avatar1.glb` so Godot's native glTF importer loads it (humanoid skeleton, no animations yet). Instanced in `godot/scenes/Player.tscn`.
+
+Player controller: `godot/scripts/player.gd` on a `CharacterBody3D` — WASD move (camera-relative), mouse-look via `SpringArm3D`, Shift to run, Space to jump.
+
+First region (working name "Arithmetic Fields"): `Main.tscn` holds the `WorldEnvironment` (dreamcore sky/fog/glow/SDFGI), procedural terrain (`generate_terrain.py`), scattered floating islands (`generate_test_island.py`), abstract props — die/ring/shard/monolith (`generate_abstract_props.py`), and a distant unreachable castle on the horizon (`generate_castle.py`).
+
+Lighting/materials pass: `Environment_1` uses ACES tonemapping, SSAO, SSIL, and SDFGI with occlusion; `Sun` has 4-split PSSM shadows plus a secondary `FillLight` for bounce light; MSAA/screen-space AA enabled in `project.godot`. Props and terrain use tuned Principled BSDF roughness/metallic/emission (glossy die, metallic ring, glassy shard/crystal, polished monolith) instead of flat materials.
+
+Night sky: `godot/shaders/night_sky.gdshader` (procedural, no HDRI) drives the sky via a `ShaderMaterial` on `Sky_1` in `Main.tscn` — layered twinkling stars plus two stylized spiral galaxies (log-spiral arms, dust-lane noise, bright core), tunable via exposed shader params.
+
+Pending: walk/run/idle animation for the character (likely Mixamo retarget), and the math-problem interaction system (floating marker + trigger + UI).
+
