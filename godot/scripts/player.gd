@@ -31,6 +31,7 @@ func _physics_process(delta: float) -> void:
 	if Input.is_action_just_pressed("ui_accept") and is_on_floor():
 		velocity.y = JUMP_VELOCITY
 
+	# move_* actions now accept both WASD and arrow keys (bound in project.godot [input]).
 	var input_dir := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	# Movement direction follows the camera's yaw, not the character's facing.
 	var cam_basis := spring_arm.global_transform.basis
