@@ -6,3 +6,6 @@ godot/export_presets.cfg
 *.blend1
 *.blend2
 blender/source/*.blend@
+
+# Claude Code session data (local only)
+.claude/
