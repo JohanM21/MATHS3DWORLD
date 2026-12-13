@@ -183,7 +183,7 @@ transform = Transform3D(0.85, 0, -0.5, 0, 1.0, 0, 0.5, 0, 0.85, -14, 14, 24)
 transform = Transform3D(2.6, 0, 0, 0, 2.6, 0, 0, 0, 2.6, 30, 8, -420)
 
 [node name="Cathedral" parent="." instance=ExtResource("11")]
-transform = Transform3D(3.13, 0, 0.665, 0, 3.2, 0, -0.665, 0, 3.13, -70, 10, 460)
+transform = Transform3D(2.74, 0, 0.58, 0, 2.8, 0, -0.58, 0, 2.74, -70, 10, 460)
 
 [node name="Moon" type="MeshInstance3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -60, 55, -300)
