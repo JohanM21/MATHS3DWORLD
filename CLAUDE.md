@@ -64,7 +64,7 @@ Asset pipeline: Blender 5.3 run headless (`blender --background --python <script
 
 Character: `godot/assets/characters/Avatar1.vrm` (VRoid Studio), copied to `Avatar1.glb` so Godot's native glTF importer loads it (humanoid skeleton, no animations yet). Instanced in `godot/scenes/Player.tscn`.
 
-Player controller: `godot/scripts/player.gd` on a `CharacterBody3D` — WASD move (camera-relative), mouse-look via `SpringArm3D`, Shift to run, Space to jump.
+Player controller: `godot/scripts/player.gd` on a `CharacterBody3D` — WASD/arrow-key move, mouse-look via `SpringArm3D`, Shift to run, Space to jump. Movement direction is latched from camera yaw on first key press so free-look mid-move doesn't change direction. Only the `Avatar1` mesh rotates to face movement; the root body stays fixed to keep the spring-arm camera stable.
 
 First region (working name "Arithmetic Fields"): `Main.tscn` holds the `WorldEnvironment` (dreamcore sky/fog/glow/SDFGI), procedural terrain (`generate_terrain.py`), scattered floating islands (`generate_test_island.py`), abstract props — die/ring/shard/monolith (`generate_abstract_props.py`), and a distant unreachable castle on the horizon (`generate_castle.py`).
 

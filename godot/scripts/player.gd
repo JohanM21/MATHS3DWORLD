@@ -9,8 +9,13 @@ const MOUSE_SENSITIVITY := 0.003
 
 @onready var spring_arm: SpringArm3D = $SpringArm3D
 @onready var camera: Camera3D = $SpringArm3D/Camera3D
+# Rotate only the avatar mesh so the camera (child of root) stays stable.
+@onready var avatar: Node3D = $Avatar1
 
 var gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
+# Latch camera yaw when movement starts so camera rotation mid-move doesn't change direction.
+var _latched_yaw: float = 0.0
+var _was_moving: bool = false
 
 func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
@@ -31,23 +36,26 @@ func _physics_process(delta: float) -> void:
 	if Input.is_action_just_pressed("ui_accept") and is_on_floor():
 		velocity.y = JUMP_VELOCITY
 
-	# move_* actions now accept both WASD and arrow keys (bound in project.godot [input]).
 	var input_dir := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
-	# Movement direction follows the camera's yaw, not the character's facing.
-	var cam_basis := spring_arm.global_transform.basis
-	var forward := -cam_basis.z
-	var right := cam_basis.x
-	forward.y = 0.0
-	right.y = 0.0
-	var move_dir := (forward.normalized() * -input_dir.y + right.normalized() * input_dir.x)
+	var has_input := input_dir.length() > 0.1
+
+	# Latch camera yaw on first frame of movement; free-look won't change direction mid-move.
+	if has_input and not _was_moving:
+		_latched_yaw = spring_arm.global_rotation.y
+	_was_moving = has_input
+
+	# Build movement direction from the latched yaw, not the live camera.
+	var forward := Vector3(-sin(_latched_yaw), 0.0, -cos(_latched_yaw))
+	var right := Vector3(cos(_latched_yaw), 0.0, -sin(_latched_yaw))
+	var move_dir := (forward * -input_dir.y + right * input_dir.x)
 
 	var speed := RUN_SPEED if Input.is_action_pressed("run") else SPEED
 	if move_dir.length() > 0.01:
 		velocity.x = move_dir.x * speed
 		velocity.z = move_dir.z * speed
-		# Rotate the character mesh to face the movement direction.
+		# Avatar faces movement direction; camera stays independent.
 		var target_angle := atan2(move_dir.x, move_dir.z)
-		rotation.y = lerp_angle(rotation.y, target_angle, 10.0 * delta)
+		avatar.rotation.y = lerp_angle(avatar.rotation.y, target_angle, 10.0 * delta)
 	else:
 		velocity.x = move_toward(velocity.x, 0.0, speed * 4.0 * delta)
 		velocity.z = move_toward(velocity.z, 0.0, speed * 4.0 * delta)
