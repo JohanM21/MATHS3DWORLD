@@ -1,7 +1,9 @@
-[gd_scene load_steps=19 format=3]
+[gd_scene load_steps=20 format=3]
 
+[ext_resource type="Script" path="res://scripts/glass_reflection.gd" id="13"]
 [ext_resource type="Shader" path="res://shaders/night_sky.gdshader" id="9"]
 [ext_resource type="Shader" path="res://shaders/dust_spark.gdshader" id="10"]
+[ext_resource type="Shader" path="res://shaders/glass_ground.gdshader" id="12"]
 [ext_resource type="PackedScene" path="res://scenes/Player.tscn" id="1"]
 [ext_resource type="PackedScene" path="res://assets/models/terrain.glb" id="2"]
 [ext_resource type="PackedScene" path="res://assets/models/test_island.glb" id="3"]
@@ -54,6 +56,26 @@ sdfgi_enabled = true
 sdfgi_cascades = 4
 sdfgi_energy = 1.2
 sdfgi_use_occlusion = true
+ssr_enabled = true
+ssr_max_steps = 64
+ssr_fade_in = 0.15
+ssr_fade_out = 2.0
+ssr_depth_tolerance = 0.2
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_GlassGround"]
+shader = ExtResource("12")
+shader_parameter/base_transparency = 0.04
+shader_parameter/reflection_gain = 1.4
+shader_parameter/fresnel_power = 4.0
+shader_parameter/fresnel_opacity = 0.18
+shader_parameter/glass_tint = Color(0.55, 0.68, 0.9, 1.0)
+shader_parameter/tint_strength = 0.1
+shader_parameter/pane_spacing = 8.0
+shader_parameter/pane_line_width = 0.03
+shader_parameter/pane_line_color = Color(0.8, 0.9, 1.0, 1.0)
+shader_parameter/pane_line_alpha = 0.35
+shader_parameter/ripple_amplitude = 0.02
+shader_parameter/ripple_speed = 0.3
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_1"]
 size = Vector3(130, 3.0, 130)
@@ -205,3 +227,11 @@ draw_pass_1 = SubResource("QuadMesh_Dust")
 
 [node name="Player" parent="." instance=ExtResource("1")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0)
+
+[node name="GlassReflection" type="SubViewport" parent="."]
+transparent_bg = true
+handle_input_locally = false
+size = Vector2i(1152, 648)
+render_target_update_mode = 4
+script = ExtResource("13")
+glass_material = SubResource("ShaderMaterial_GlassGround")
