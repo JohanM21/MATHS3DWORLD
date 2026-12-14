@@ -62,9 +62,9 @@ Engine: Godot 4.7.2 (GDScript). Project lives in `godot/`, main scene `godot/sce
 
 Asset pipeline: Blender 5.3 run headless (`blender --background --python <script>`) via scripts in `blender/scripts/`, each exporting a `.glb` directly into `godot/assets/models/`.
 
-Character: `godot/assets/characters/Avatar1.vrm` (VRoid Studio), copied to `Avatar1.glb` so Godot's native glTF importer loads it (humanoid skeleton, no animations yet). Instanced in `godot/scenes/Player.tscn`.
+Character: `godot/assets/characters/Avatar1.vrm` (VRoid Studio), copied to `Avatar1.glb` for Godot's glTF importer (no animations, kept as a fallback). `blender/scripts/retarget_mixamo_animations.py` retargets Mixamo Idle/Walking/Running FBX clips (downloaded "without skin" from mixamo.com) onto the VRM skeleton in world space, baking `Avatar1_animated.glb` with Idle/Walk/Run clips — this is what `godot/scenes/Player.tscn` instances.
 
-Player controller: `godot/scripts/player.gd` on a `CharacterBody3D` — WASD/arrow-key move, mouse-look via `SpringArm3D`, Shift to run, Space to jump. Movement direction is latched from camera yaw on first key press so free-look mid-move doesn't change direction. Only the `Avatar1` mesh rotates to face movement; the root body stays fixed to keep the spring-arm camera stable.
+Player controller: `godot/scripts/player.gd` on a `CharacterBody3D` — WASD/arrow-key move, mouse-look via `SpringArm3D`, Space to jump, run by holding Shift or by double-tapping and holding a direction key. Movement direction is latched from camera yaw on first key press so free-look mid-move doesn't change direction. Only the `Avatar1` mesh rotates to face movement; the root body stays fixed to keep the spring-arm camera stable. Idle/Walk/Run clips play from the character's own `AnimationPlayer` (found at runtime), blended 0.2s between states.
 
 First region (working name "Arithmetic Fields"): `Main.tscn` holds the `WorldEnvironment` (dreamcore sky/fog/glow/SDFGI), procedural terrain (`generate_terrain.py`), scattered floating islands (`generate_test_island.py`), abstract props — die/ring/shard/monolith (`generate_abstract_props.py`), and a distant unreachable castle on the horizon (`generate_castle.py`).
 
@@ -72,5 +72,5 @@ Lighting/materials pass: `Environment_1` uses ACES tonemapping, SSAO, SSIL, and 
 
 Night sky: `godot/shaders/night_sky.gdshader` (procedural, no HDRI) drives the sky via a `ShaderMaterial` on `Sky_1` in `Main.tscn` — layered twinkling stars plus two stylized spiral galaxies (log-spiral arms, dust-lane noise, bright core), tunable via exposed shader params.
 
-Pending: walk/run/idle animation for the character (likely Mixamo retarget), and the math-problem interaction system (floating marker + trigger + UI).
+Pending: the math-problem interaction system (floating marker + trigger + UI).
 
