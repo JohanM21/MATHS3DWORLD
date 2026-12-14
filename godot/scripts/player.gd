@@ -9,6 +9,8 @@ const MOUSE_SENSITIVITY := 0.003
 
 @onready var spring_arm: SpringArm3D = $SpringArm3D
 @onready var camera: Camera3D = $SpringArm3D/Camera3D
+# Rotate only the avatar mesh so the camera (child of root) stays stable.
+@onready var avatar: Node3D = $Avatar1
 
 var gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 
@@ -45,9 +47,9 @@ func _physics_process(delta: float) -> void:
 	if move_dir.length() > 0.01:
 		velocity.x = move_dir.x * speed
 		velocity.z = move_dir.z * speed
-		# Rotate the character mesh to face the movement direction.
+		# Rotate only the avatar mesh so the spring-arm camera stays stable.
 		var target_angle := atan2(move_dir.x, move_dir.z)
-		rotation.y = lerp_angle(rotation.y, target_angle, 10.0 * delta)
+		avatar.rotation.y = lerp_angle(avatar.rotation.y, target_angle, 10.0 * delta)
 	else:
 		velocity.x = move_toward(velocity.x, 0.0, speed * 4.0 * delta)
 		velocity.z = move_toward(velocity.z, 0.0, speed * 4.0 * delta)
