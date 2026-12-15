@@ -22,6 +22,12 @@ shader_type sky;
 //    global uniform `sky_time` (Project Settings > Shader Globals), driven by
 //    scripts/sky_time.gd.
 //  * The reflection/ambient cubemap only gets the plain gradient.
+//
+// Sharpness: stars are 1-2 px points, so keep Project Settings >
+// Rendering > Scaling 3D > Scale at 1.0. A lower scale (e.g. 0.7) renders the
+// sky at reduced resolution and upscales it, turning stars and galaxies into
+// soft blobs. Use SMAA (Anti Aliasing > Screen Space AA = SMAA) rather than
+// FXAA: FXAA smears point stars slightly; SMAA keeps them crisp.
 // =============================================================================
 
 group_uniforms Background;
