@@ -13,15 +13,25 @@ extends SubViewport
 # Height of the reflecting plane (the ground sits at ~Y=0).
 @export var plane_y: float = 0.0
 # Render scale vs. the main window (1.0 = full res/sharpest, lower = cheaper).
-@export var resolution_scale: float = 1.0
+# PERF: fraction of window res for the full second scene render. 0.35 keeps the
+# floor reflection readable while cutting its pixel cost hard (tuned for weak
+# integrated GPUs like Intel Iris Xe).
+@export var resolution_scale: float = 0.35
+# PERF: only re-render the reflection every Nth frame. The floor mirror barely
+# changes frame to frame, so refreshing it at half the main framerate (2) is
+# unnoticeable yet ~halves this already-expensive second scene render.
+@export var update_interval: int = 3
 
 var _mirror_cam: Camera3D
 var _ground_mat: ShaderMaterial
+var _frame: int = 0
 
 func _ready() -> void:
 	# Share the main scene's 3D world so we re-render the very same objects.
 	world_3d = get_parent().get_viewport().world_3d
-	render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	# Manual control: we trigger a single render (UPDATE_ONCE) every update_interval
+	# frames from _process instead of re-rendering every frame (UPDATE_ALWAYS).
+	render_target_update_mode = SubViewport.UPDATE_DISABLED
 	size = Vector2i(1152, 648) # replaced each frame to match the window
 
 	# The camera that renders this SubViewport from the mirrored viewpoint.
@@ -30,6 +40,17 @@ func _ready() -> void:
 	# Don't reflect the glass floor itself (would feed back into its own texture).
 	# Terrain is placed on render layer 2 in Main.tscn; exclude it here.
 	_mirror_cam.set_cull_mask_value(2, false)
+	# PERF: give the mirror camera its own sky-less environment so the reflection
+	# does NOT re-render the expensive procedural night sky a second time. That
+	# duplicate sky render is the main cause of stutter when sweeping the camera
+	# across open sky on weak integrated GPUs (Intel Iris Xe). The floor is
+	# see-through to the real sky anyway and the glass shader reads a dark
+	# reflection as transparent, so dropping the reflected sky looks the same but
+	# costs far less. Geometry (cathedral/player/moon) still reflects normally.
+	var refl_env := Environment.new()
+	refl_env.background_mode = Environment.BG_COLOR
+	refl_env.background_color = Color(0, 0, 0)
+	_mirror_cam.environment = refl_env
 	add_child(_mirror_cam)
 
 	# The glb imports as a Node3D wrapping the mesh, so find the MeshInstance3D,
@@ -57,6 +78,11 @@ func _process(_dt: float) -> void:
 	if main_cam == null or _ground_mat == null:
 		return
 
+	# Only refresh the reflection every update_interval frames (perf gate).
+	_frame += 1
+	if _frame % max(1, update_interval) != 0:
+		return
+
 	# Keep our render size matched to the window aspect (scaled for perf).
 	var win: Vector2 = get_parent().get_viewport().get_visible_rect().size
 	size = Vector2i(
@@ -79,3 +105,7 @@ func _process(_dt: float) -> void:
 	var view := Projection(_mirror_cam.global_transform.affine_inverse())
 	var proj := _mirror_cam.get_camera_projection()
 	_ground_mat.set_shader_parameter("reflection_vp", proj * view)
+
+	# Render exactly one frame now; camera transform + matrix above stay in
+	# lockstep with this render so the texture and VP always correspond.
+	render_target_update_mode = SubViewport.UPDATE_ONCE

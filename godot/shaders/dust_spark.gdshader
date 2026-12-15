@@ -1,5 +1,6 @@
 shader_type spatial;
-render_mode blend_add, depth_draw_opaque, cull_disabled, unshaded, billboard;
+// NOTE: `billboard` is not a valid Godot 4 render mode; billboarding is done in vertex().
+render_mode blend_add, depth_draw_opaque, cull_disabled, unshaded;
 
 // Soft round glowing mote instead of a flat quad, with a bright core,
 // a hazy outer glow, and a slow per-particle twinkle.
@@ -9,6 +10,15 @@ uniform float glow_strength = 1.0;
 varying float twinkle_phase;
 
 void vertex() {
+	// Manual billboard (replaces the unsupported `billboard` render_mode):
+	// rebuild the modelview so the quad always faces the camera, keeping the
+	// per-particle scale encoded in the model basis lengths.
+	MODELVIEW_MATRIX = VIEW_MATRIX * mat4(
+		INV_VIEW_MATRIX[0] * length(MODEL_MATRIX[0].xyz),
+		INV_VIEW_MATRIX[1] * length(MODEL_MATRIX[1].xyz),
+		INV_VIEW_MATRIX[2] * length(MODEL_MATRIX[2].xyz),
+		MODEL_MATRIX[3]);
+
 	// Hash each particle's world position into a stable per-particle phase
 	// so sparks twinkle out of sync with one another.
 	vec3 origin = MODEL_MATRIX[3].xyz;

@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://rcmgv5kwuiyy"
-path="res://.godot/imported/Avatar1_animated__13.png-209ef1e3d4e2ed1f357e2129c043c31a.ctex"
+path.s3tc="res://.godot/imported/Avatar1_animated__13.png-209ef1e3d4e2ed1f357e2129c043c31a.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "a29bd3b098a7a8f08a9b855db539c20c"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/characters/Avatar1_animated__13.png"
-dest_files=["res://.godot/imported/Avatar1_animated__13.png-209ef1e3d4e2ed1f357e2129c043c31a.ctex"]
+dest_files=["res://.godot/imported/Avatar1_animated__13.png-209ef1e3d4e2ed1f357e2129c043c31a.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -40,4 +41,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0
