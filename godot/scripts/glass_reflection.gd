@@ -16,14 +16,21 @@ extends SubViewport
 # PERF: 0.5 = quarter the pixels for the full second scene render; the floor
 # reflection stays convincing at half res and this ~halves the reflection cost.
 @export var resolution_scale: float = 0.5
+# PERF: only re-render the reflection every Nth frame. The floor mirror barely
+# changes frame to frame, so refreshing it at half the main framerate (2) is
+# unnoticeable yet ~halves this already-expensive second scene render.
+@export var update_interval: int = 2
 
 var _mirror_cam: Camera3D
 var _ground_mat: ShaderMaterial
+var _frame: int = 0
 
 func _ready() -> void:
 	# Share the main scene's 3D world so we re-render the very same objects.
 	world_3d = get_parent().get_viewport().world_3d
-	render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	# Manual control: we trigger a single render (UPDATE_ONCE) every update_interval
+	# frames from _process instead of re-rendering every frame (UPDATE_ALWAYS).
+	render_target_update_mode = SubViewport.UPDATE_DISABLED
 	size = Vector2i(1152, 648) # replaced each frame to match the window
 
 	# The camera that renders this SubViewport from the mirrored viewpoint.
@@ -59,6 +66,11 @@ func _process(_dt: float) -> void:
 	if main_cam == null or _ground_mat == null:
 		return
 
+	# Only refresh the reflection every update_interval frames (perf gate).
+	_frame += 1
+	if _frame % max(1, update_interval) != 0:
+		return
+
 	# Keep our render size matched to the window aspect (scaled for perf).
 	var win: Vector2 = get_parent().get_viewport().get_visible_rect().size
 	size = Vector2i(
@@ -81,3 +93,7 @@ func _process(_dt: float) -> void:
 	var view := Projection(_mirror_cam.global_transform.affine_inverse())
 	var proj := _mirror_cam.get_camera_projection()
 	_ground_mat.set_shader_parameter("reflection_vp", proj * view)
+
+	# Render exactly one frame now; camera transform + matrix above stay in
+	# lockstep with this render so the texture and VP always correspond.
+	render_target_update_mode = SubViewport.UPDATE_ONCE
