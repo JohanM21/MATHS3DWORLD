@@ -13,13 +13,14 @@ extends SubViewport
 # Height of the reflecting plane (the ground sits at ~Y=0).
 @export var plane_y: float = 0.0
 # Render scale vs. the main window (1.0 = full res/sharpest, lower = cheaper).
-# PERF: 0.5 = quarter the pixels for the full second scene render; the floor
-# reflection stays convincing at half res and this ~halves the reflection cost.
-@export var resolution_scale: float = 0.5
+# PERF: fraction of window res for the full second scene render. 0.35 keeps the
+# floor reflection readable while cutting its pixel cost hard (tuned for weak
+# integrated GPUs like Intel Iris Xe).
+@export var resolution_scale: float = 0.35
 # PERF: only re-render the reflection every Nth frame. The floor mirror barely
 # changes frame to frame, so refreshing it at half the main framerate (2) is
 # unnoticeable yet ~halves this already-expensive second scene render.
-@export var update_interval: int = 2
+@export var update_interval: int = 3
 
 var _mirror_cam: Camera3D
 var _ground_mat: ShaderMaterial
