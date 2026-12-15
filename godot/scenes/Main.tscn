@@ -2,6 +2,7 @@
 
 [ext_resource type="Script" path="res://scripts/glass_reflection.gd" id="13"]
 [ext_resource type="Script" path="res://scripts/sky_time.gd" id="14"]
+[ext_resource type="Script" path="res://scripts/cathedral.gd" id="15"]
 [ext_resource type="Shader" path="res://shaders/night_sky.gdshader" id="9"]
 [ext_resource type="Shader" path="res://shaders/dust_spark.gdshader" id="10"]
 [ext_resource type="Shader" path="res://shaders/glass_ground.gdshader" id="12"]
@@ -150,12 +151,14 @@ position = Vector3(0, 0, 0)
 ; scripts are still on disk if ever needed again. Kept: Cathedral, Moon, Dust sparkles.
 
 [node name="Cathedral" parent="." instance=ExtResource("11")]
-; +90° rotation around X compensates for the Blender-Z-up / Godot-Y-up axis
-; mismatch in generate_cathedral.py (where the nave was laid out along Blender Z
-; and the exporter maps Blender Z -> Godot Y, standing the model on its side).
-; Combined with a +12° yaw and uniform scale 2.8. Facade (local -Z before the
-; X rotation, now local -Z after too) faces the player at origin.
-transform = Transform3D(2.74, 0.58, 0, 0, 0, -2.8, -0.58, 2.74, 0, -70, 10, 460)
+; v2 cathedral (generate_cathedral.py rewrite) is built Z-up in real metres, so
+; no axis-fix rotation is needed any more: just a -64° yaw + uniform scale 2.5.
+; The facade (local -Z) points 55° away from the player, giving the same 3/4
+; view as the Notre-Dame reference (towers on the left, long side + transept
+; rose facing the player). y = 0 puts the stone platform on the glass plane.
+transform = Transform3D(1.096, 0, -2.247, 0, 2.5, 0, 2.247, 0, 1.096, -70, 0, 460)
+; cathedral.gd exempts the cathedral from fog (it was a flat pink silhouette).
+script = ExtResource("15")
 
 [node name="Moon" type="MeshInstance3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -60, 55, -300)

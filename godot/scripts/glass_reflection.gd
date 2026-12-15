@@ -50,6 +50,17 @@ func _ready() -> void:
 	var refl_env := Environment.new()
 	refl_env.background_mode = Environment.BG_COLOR
 	refl_env.background_color = Color(0, 0, 0)
+	# Match the main view's tonemapping + ambient light (still no sky, so no perf
+	# cost). With the default linear tonemap and no ambient, light-coloured
+	# geometry (the v2 limestone cathedral) reflected as a blown-out white block.
+	var main_env := find_world_3d().environment if find_world_3d() else null
+	if main_env:
+		refl_env.tonemap_mode = main_env.tonemap_mode
+		refl_env.tonemap_white = main_env.tonemap_white
+		refl_env.tonemap_exposure = main_env.tonemap_exposure
+		refl_env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+		refl_env.ambient_light_color = main_env.ambient_light_color
+		refl_env.ambient_light_energy = main_env.ambient_light_energy
 	_mirror_cam.environment = refl_env
 	add_child(_mirror_cam)
 
