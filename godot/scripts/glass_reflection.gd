@@ -13,7 +13,9 @@ extends SubViewport
 # Height of the reflecting plane (the ground sits at ~Y=0).
 @export var plane_y: float = 0.0
 # Render scale vs. the main window (1.0 = full res/sharpest, lower = cheaper).
-@export var resolution_scale: float = 1.0
+# PERF: 0.5 = quarter the pixels for the full second scene render; the floor
+# reflection stays convincing at half res and this ~halves the reflection cost.
+@export var resolution_scale: float = 0.5
 
 var _mirror_cam: Camera3D
 var _ground_mat: ShaderMaterial
