@@ -7,14 +7,14 @@ shader_type sky;
 uniform vec3 top_color : source_color = vec3(0.006, 0.006, 0.016);
 uniform vec3 horizon_color : source_color = vec3(0.05, 0.02, 0.08);
 uniform vec3 ground_color : source_color = vec3(0.004, 0.003, 0.012);
-uniform float star_density : hint_range(0.0, 1.0) = 0.72;
+uniform float star_density : hint_range(0.0, 1.0) = 0.4;
 uniform float star_brightness : hint_range(0.0, 5.0) = 1.0;
-uniform float twinkle_speed : hint_range(0.0, 5.0) = 1.0;
-uniform float sparkle_amount : hint_range(0.0, 0.6) = 0.18; // fraction of stars with spikes
+uniform float twinkle_speed : hint_range(0.0, 5.0) = 0.8;
+uniform float sparkle_amount : hint_range(0.0, 0.6) = 0.08; // fraction of stars with spikes
 uniform float spike_length : hint_range(0.0, 2.0) = 1.0;    // diffraction-spike reach
 uniform float galaxy_brightness : hint_range(0.0, 3.0) = 1.0;
-uniform float galaxy_density : hint_range(0.0, 1.0) = 0.5;
-uniform float nebula_strength : hint_range(0.0, 1.0) = 0.35;
+uniform float galaxy_density : hint_range(0.0, 1.0) = 0.22;
+uniform float nebula_strength : hint_range(0.0, 1.0) = 0.1;
 
 float hash21(vec2 p) {
 	p = fract(p * vec2(123.34, 456.21));
@@ -119,13 +119,13 @@ vec3 galaxy_field(vec3 dir, float scale, float seed, float density) {
 	float ca = cos(ang);
 	float sa = sin(ang);
 	vec2 vr = vec2(v.x * ca - v.y * sa, v.x * sa + v.y * ca);
-	vr.x *= mix(1.1, 4.5, hash21(cell * 4.1 + seed));      // round -> edge-on streak
-	float sz = mix(55.0, 150.0, hash21(cell * 5.7 + seed));// smaller = bigger galaxy
+	vr.x *= mix(1.2, 4.0, hash21(cell * 4.1 + seed));      // round -> edge-on streak
+	float sz = mix(150.0, 360.0, hash21(cell * 5.7 + seed));// smaller/crisper galaxies
 	float d2 = dot(vr, vr);
 	float halo = exp(-d2 * sz);
-	float nucleus = exp(-d2 * sz * 7.0);
+	float nucleus = exp(-d2 * sz * 9.0);
 	vec3 tint = mix(vec3(1.0, 0.94, 0.86), vec3(0.86, 0.90, 1.0), hash21(cell * 6.6 + seed));
-	return tint * halo * 0.45 + vec3(1.0, 0.96, 0.9) * nucleus * 0.8;
+	return tint * halo * 0.4 + vec3(1.0, 0.96, 0.9) * nucleus * 0.85;
 }
 
 // Compact spiral galaxy: faint elliptical disk + spiral arms + bright core.
@@ -161,30 +161,26 @@ void sky() {
 		base = mix(horizon_color, ground_color, smoothstep(0.0, -0.5, t));
 	}
 
-	// Faint warm/cool nebulosity so the void is not pure black.
+	// Very faint wisp of nebulosity (kept subtle so the void stays black/crisp).
 	float az = atan(dir.z, dir.x);
 	float el = asin(clamp(dir.y, -1.0, 1.0));
-	vec2 ncoord = vec2(az, el * 2.0) * 1.6;
-	float neb = fbm(ncoord + 3.0);
-	neb = smoothstep(0.45, 1.0, neb);
-	base += mix(vec3(0.05, 0.03, 0.06), vec3(0.09, 0.06, 0.04), fbm(ncoord * 0.7)) * neb * nebula_strength;
+	vec2 ncoord = vec2(az, el * 2.0) * 1.4;
+	float neb = smoothstep(0.62, 1.0, fbm(ncoord + 3.0));
+	base += mix(vec3(0.04, 0.03, 0.05), vec3(0.07, 0.05, 0.035), fbm(ncoord * 0.7)) * neb * nebula_strength;
 
-	// Dense colcoured star field (faint many -> bright few).
+	// Sparse, crisp colcoured star field (small sharpness = tight points).
 	vec3 stars = vec3(0.0);
-	stars += star_layer(dir, 300.0, 0.30, 0.0, star_density) * 1.0;
-	stars += star_layer(dir, 200.0, 0.26, 7.0, star_density * 0.9) * 0.9;
-	stars += star_layer(dir, 130.0, 0.22, 13.0, star_density * 0.7) * 0.8;
-	stars += star_layer(dir, 80.0, 0.18, 23.0, star_density * 0.5) * 0.7;
-	stars += star_layer(dir, 48.0, 0.15, 31.0, star_density * 0.35) * 0.6;
+	stars += star_layer(dir, 340.0, 0.11, 0.0, star_density) * 0.9;
+	stars += star_layer(dir, 190.0, 0.10, 7.0, star_density * 0.75) * 0.85;
+	stars += star_layer(dir, 95.0, 0.085, 13.0, star_density * 0.45) * 0.8;
 
-	float twinkle = 0.82 + 0.18 * sin(TIME * twinkle_speed + dir.x * 60.0 + dir.z * 41.0);
+	float twinkle = 0.85 + 0.15 * sin(TIME * twinkle_speed + dir.x * 60.0 + dir.z * 41.0);
 	stars *= twinkle * star_brightness;
 
-	// Distant-galaxy field (several densities/scales).
+	// A few distinct distant galaxies (sparse).
 	vec3 gfield = vec3(0.0);
-	gfield += galaxy_field(dir, 70.0, 31.0, galaxy_density * 0.5);
-	gfield += galaxy_field(dir, 45.0, 47.0, galaxy_density * 0.4);
-	gfield += galaxy_field(dir, 28.0, 59.0, galaxy_density * 0.3);
+	gfield += galaxy_field(dir, 55.0, 31.0, galaxy_density * 0.6);
+	gfield += galaxy_field(dir, 32.0, 47.0, galaxy_density * 0.4);
 
 	// A few small, resolved spiral galaxies.
 	vec3 gal = vec3(0.0);
