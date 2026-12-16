@@ -10,7 +10,8 @@ extends CanvasLayer
 ##   hint about the box being typed in (exponent, lower limit…)
 ##   feedback / hint / revealed answer (2D)
 ##   key help line
-## plus a small "solved" counter in the top-right corner (always visible).
+## plus a level/XP bar and "solved" counter in the top-right corner, and a
+## brief "LEVEL UP" banner, all always visible (not just while a box is open).
 ##
 ## Keys: Enter = submit, Esc = leave (handled here before the editor or the
 ## player see it). The editor only takes keyboard focus once every key is
@@ -67,12 +68,16 @@ var _preview_label: Label        # context hint of the editor
 var _feedback_label: Label
 var _hint_label: Label
 var _score_label: Label
+var _level_label: Label
+var _xp_bar: ProgressBar
+var _levelup_label: Label
 var _math_font: SystemFont
 var _ui_font: SystemFont
 var _waiting_for_keys := false
 var _locked := false
 var _prev_mouse_mode := Input.MOUSE_MODE_CAPTURED
 var _tween: Tween
+var _levelup_tween: Tween
 
 
 func _ready() -> void:
@@ -162,6 +167,27 @@ func set_score(solved: int) -> void:
 	_score_label.text = "♟  %d solved" % solved
 
 
+## Updates the level label + XP bar (xp_system.gd's xp_changed signal).
+func set_xp(xp: int, xp_to_next: int, level: int) -> void:
+	_level_label.text = "Lv. %d   (%d / %d XP)" % [level, xp, xp_to_next]
+	_xp_bar.max_value = float(xp_to_next)
+	_xp_bar.value = float(xp)
+
+
+## Brief centre-top banner when xp_system.gd's leveled_up signal fires.
+func show_level_up(level: int) -> void:
+	_levelup_label.text = "⬆  LEVEL %d" % level
+	_levelup_label.visible = true
+	_levelup_label.modulate.a = 0.0
+	if _levelup_tween:
+		_levelup_tween.kill()
+	_levelup_tween = create_tween()
+	_levelup_tween.tween_property(_levelup_label, "modulate:a", 1.0, 0.25)
+	_levelup_tween.tween_interval(1.4)
+	_levelup_tween.tween_property(_levelup_label, "modulate:a", 0.0, 0.6)
+	_levelup_tween.tween_callback(func(): _levelup_label.visible = false)
+
+
 func _process(_delta: float) -> void:
 	# Wait until the movement keys are released before typing goes to the box.
 	if _waiting_for_keys and not Input.is_anything_pressed():
@@ -226,18 +252,56 @@ func _build() -> void:
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(root)
 
-	# Solved counter, top-right.
+	# Level / XP bar / solved counter, stacked top-right.
+	var hud := VBoxContainer.new()
+	hud.anchor_left = 1.0
+	hud.anchor_right = 1.0
+	hud.offset_left = -300.0
+	hud.offset_right = -28.0
+	hud.offset_top = 20.0
+	hud.add_theme_constant_override("separation", 4)
+	hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(hud)
+
+	_level_label = _make_label(_ui_font, 18, Color(0.88, 0.9, 1.0, 0.95))
+	_level_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_level_label.add_theme_color_override("font_outline_color", Color(0.05, 0.02, 0.12, 0.9))
+	_level_label.add_theme_constant_override("outline_size", 6)
+	hud.add_child(_level_label)
+
+	_xp_bar = ProgressBar.new()
+	_xp_bar.custom_minimum_size = Vector2(0, 8)
+	_xp_bar.show_percentage = false
+	_xp_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var xp_bg := StyleBoxFlat.new()
+	xp_bg.bg_color = Color(1.0, 1.0, 1.0, 0.1)
+	xp_bg.set_corner_radius_all(4)
+	var xp_fill := StyleBoxFlat.new()
+	xp_fill.bg_color = Color(0.55, 0.85, 1.0, 0.95)
+	xp_fill.set_corner_radius_all(4)
+	_xp_bar.add_theme_stylebox_override("background", xp_bg)
+	_xp_bar.add_theme_stylebox_override("fill", xp_fill)
+	hud.add_child(_xp_bar)
+
 	_score_label = _make_label(_ui_font, 20, Color(0.88, 0.9, 1.0, 0.9))
-	_score_label.anchor_left = 1.0
-	_score_label.anchor_right = 1.0
-	_score_label.offset_left = -300.0
-	_score_label.offset_right = -28.0
-	_score_label.offset_top = 20.0
 	_score_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_score_label.add_theme_color_override("font_outline_color", Color(0.05, 0.02, 0.12, 0.9))
 	_score_label.add_theme_constant_override("outline_size", 6)
-	root.add_child(_score_label)
+	hud.add_child(_score_label)
 	set_score(0)
+
+	# "LEVEL UP" banner, centre-top, hidden until show_level_up().
+	_levelup_label = _make_label(_ui_font, 30, Color(0.65, 0.95, 1.0, 1.0))
+	_levelup_label.anchor_left = 0.5
+	_levelup_label.anchor_right = 0.5
+	_levelup_label.offset_left = -200.0
+	_levelup_label.offset_right = 200.0
+	_levelup_label.offset_top = 60.0
+	_levelup_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_levelup_label.add_theme_color_override("font_outline_color", Color(0.05, 0.02, 0.12, 0.95))
+	_levelup_label.add_theme_constant_override("outline_size", 8)
+	_levelup_label.visible = false
+	root.add_child(_levelup_label)
 
 	# The answer card, anchored bottom-centre and growing upwards.
 	_box = PanelContainer.new()

@@ -22,6 +22,7 @@ extends Node3D
 const MathExpr := preload("res://scripts/math/math_expr.gd")
 const MathPanel := preload("res://scripts/math/math_panel.gd")
 const MathProblem := preload("res://scripts/math/math_problem.gd")
+const XPSystem := preload("res://scripts/xp_system.gd")
 
 ## Problem generator (must have `generate(rng, tier) -> Dictionary`).
 @export var generator_script: Script = preload("res://scripts/math/arithmetic_problems.gd")
@@ -44,6 +45,8 @@ const MathProblem := preload("res://scripts/math/math_problem.gd")
 @export var tier_weights := PackedFloat32Array([0.45, 0.35, 0.2])
 @export var tier_colors: Array[Color] = [Color(0.35, 0.92, 1.0), Color(0.95, 0.45, 1.0), Color(1.0, 0.78, 0.32)]
 @export var tier_glyphs: PackedStringArray = PackedStringArray(["♙", "♘", "♛"])
+## XP awarded for solving a tier 1 / 2 / 3 problem (harder = more XP).
+@export var xp_per_tier := PackedInt32Array([10, 25, 50])
 ## Wrong tries before the answer is revealed.
 @export var max_tries := 3
 ## Seconds before a solved problem is replaced by a new one.
@@ -55,6 +58,7 @@ const MathProblem := preload("res://scripts/math/math_problem.gd")
 
 var solved_count := 0
 
+var _xp := XPSystem.new()
 var _generator: Object
 var _problems: Array[MathProblem] = []
 var _player: Node3D
@@ -82,6 +86,11 @@ func _ready() -> void:
 	add_child(_panel)
 	_panel.submitted.connect(_on_submitted)
 	_panel.closed.connect(_on_panel_closed)
+
+	add_child(_xp)
+	_xp.xp_changed.connect(_panel.set_xp)
+	_xp.leveled_up.connect(_panel.show_level_up)
+	_panel.set_xp(_xp.xp, _xp.xp_to_next(), _xp.level)
 
 	var exclude: Array[RID] = []
 	if _player is CollisionObject3D:
@@ -154,6 +163,8 @@ func _on_submitted(text: String) -> void:
 	if res.ok:
 		solved_count += 1
 		_active_done = true
+		var tier: int = _active.data.get("tier", 1)
+		_xp.add_xp(xp_per_tier[clampi(tier - 1, 0, xp_per_tier.size() - 1)])
 		_panel.set_score(solved_count)
 		_panel.show_solved(res.msg)
 		_active.vanish(true)
