@@ -31,6 +31,9 @@ const XPSystem := preload("res://scripts/xp_system.gd")
 @export var problem_count := 12
 ## Problems wander inside this circle (centre = this node). Ground is ±65 m.
 @export var area_radius := 45.0
+## Rectangular area instead (full X/Z size, centre = this node), for indoor
+## regions; set by the RegionProfile. ZERO = use `area_radius`.
+@export var area_size := Vector2.ZERO
 ## New problems appear at least this far from the player (out of the way).
 @export var min_spawn_distance := 14.0
 ## Horizontal player->problem distance at which the answer box opens.
@@ -102,6 +105,7 @@ func _ready() -> void:
 		add_child(p)
 		p.area_center = global_position
 		p.area_radius = area_radius
+		p.area_size = area_size
 		p.ray_exclude = exclude
 		p.vanished.connect(_on_problem_vanished)
 		_problems.append(p)
@@ -226,9 +230,7 @@ func _spawn_point(min_player_dist: float, self_p: MathProblem) -> Vector3:
 	var ppos := _player.global_position if _player else Vector3(INF, 0, INF)
 	var fallback := global_position
 	for attempt in 24:
-		var ang := _rng.randf() * TAU
-		var r := sqrt(_rng.randf()) * area_radius
-		var pt := global_position + Vector3(cos(ang) * r, 0.0, sin(ang) * r)
+		var pt := MathProblem.area_point(_rng, global_position, area_radius, area_size)
 		fallback = pt
 		if Vector2(pt.x - ppos.x, pt.z - ppos.z).length() < min_player_dist:
 			continue

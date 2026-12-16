@@ -49,6 +49,8 @@ var data: Dictionary = {}
 ## Wander area (set by math_field.gd).
 var area_center := Vector3.ZERO
 var area_radius := 40.0
+## Full X/Z size of a rectangular area (indoor regions); ZERO = use the circle.
+var area_size := Vector2.ZERO
 ## Bodies the floor ray must ignore (the player).
 var ray_exclude: Array[RID] = []
 
@@ -92,7 +94,10 @@ func setup(problem: Dictionary, pos: Vector3, color: Color, glyph: String, is_le
 	_velocity = Vector3.ZERO
 	_pick_target()
 
-	_expr_label.text = problem.get("prompt", MathExpr.display(problem.get("source", "")))
+	# `prompt` (e.g. an equation from algebra_problems.gd) is machine syntax too:
+	# pretty-print it side by side, like the source.
+	_expr_label.text = MathExpr.display_prompt(problem.prompt) if problem.has("prompt") \
+		else MathExpr.display(problem.get("source", ""))
 	_task_label.text = "%s   %s" % [glyph, String(problem.get("task", "Solve")).to_upper()]
 	if legendary:
 		_task_label.text = "%s   ✦ %s ✦" % [glyph, String(problem.get("task", "Solve")).to_upper()]
@@ -241,9 +246,18 @@ func _probe_floor(at: Vector3, from_y: float, to_y: float, fallback: float) -> f
 
 
 func _pick_target() -> void:
-	var ang := _rng.randf() * TAU
-	var r := sqrt(_rng.randf()) * area_radius
-	_target = area_center + Vector3(cos(ang) * r, 0.0, sin(ang) * r)
+	_target = area_point(_rng, area_center, area_radius, area_size)
+
+
+## Uniform random point of the wander area: a rectangle of full size `size`
+## when set (e.g. a castle nave, so cards never drift into walls), else a disc.
+## Shared with math_field.gd's spawn points.
+static func area_point(rng: RandomNumberGenerator, center: Vector3, radius: float, size: Vector2) -> Vector3:
+	if size != Vector2.ZERO:
+		return center + Vector3((rng.randf() - 0.5) * size.x, 0.0, (rng.randf() - 0.5) * size.y)
+	var ang := rng.randf() * TAU
+	var r := sqrt(rng.randf()) * radius
+	return center + Vector3(cos(ang) * r, 0.0, sin(ang) * r)
 
 
 func _text_width(label: Label3D) -> float:

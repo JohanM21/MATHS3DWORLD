@@ -53,6 +53,11 @@ func set_expression(text: String) -> void:
 	set_row(MathBox.from_text(text))
 
 
+## A problem prompt that may be an equation / system (see MathBox.from_prompt).
+func set_prompt(text: String) -> void:
+	set_row(MathBox.from_prompt(text))
+
+
 func set_row(r) -> void:
 	root_row = r
 	relayout()

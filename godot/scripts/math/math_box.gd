@@ -110,6 +110,25 @@ static func from_text(text: String) -> Row:
 	return row
 
 
+## Like from_text, for a problem `prompt` that is an equation or a system
+## ("2x + 3 = 7", "x + y = 5, x - y = 1"): the parser reads one expression at
+## a time, so each side between "=" / "," is built separately (proper −,
+## stacked fractions...) and joined with "=" and a wide ";" separator.
+static func from_prompt(text: String) -> Row:
+	var row := Row.new()
+	var eqs := text.split(",")
+	for ei in eqs.size():
+		if ei > 0:
+			row.items.append(make_char(";", "sym"))
+			row.items.append(make_char("  ", "sym"))  # em spaces: gap between equations
+		var sides := eqs[ei].split("=")
+		for si in sides.size():
+			if si > 0:
+				row.items.append(make_char("=", "rel"))
+			row.items.append_array(from_text(sides[si].strip_edges()).items)
+	return row
+
+
 static func _emit(n: Dictionary, out: Array) -> void:
 	match n.t:
 		"num":

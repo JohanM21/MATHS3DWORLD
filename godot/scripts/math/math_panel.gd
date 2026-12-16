@@ -103,7 +103,11 @@ func open(problem: Dictionary, color: Color, glyph: String, max_tries: int) -> v
 	_input_style.border_color = Color(color, 0.85)
 	_task_label.text = "%s   %s" % [glyph, String(problem.get("task", "Solve")).to_upper()]
 	_task_label.add_theme_color_override("font_color", color.lightened(0.2))
-	_expr_view.set_expression(problem.get("prompt", problem.get("source", "")))
+	# Equations (algebra) live in `prompt`, laid out side by side by set_prompt.
+	if problem.has("prompt"):
+		_expr_view.set_prompt(problem.prompt)
+	else:
+		_expr_view.set_expression(problem.get("source", ""))
 	_answer.clear()
 	_answer.editable = true
 	_preview_label.text = " "

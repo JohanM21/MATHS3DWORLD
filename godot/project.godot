@@ -11,7 +11,7 @@ config_version=5
 [application]
 
 config/name="Maths Universe"
-run/main_scene="res://scenes/Main.tscn"
+run/main_scene="res://scenes/regions/Algebra.tscn"
 config/features=PackedStringArray("4.7", "Forward Plus")
 run/max_fps=30
 

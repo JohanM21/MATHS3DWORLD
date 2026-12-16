@@ -97,6 +97,19 @@ static func display(text: String) -> String:
 	return text if r.err != "" else pretty(r.node)
 
 
+## Like display(), but also for equations / systems the parser can't read as one
+## expression ("2x + 3 = 7", "x + y = 5, x - y = 1"): pretty-prints each side
+## between "," and "=" separately. Used for a problem's optional `prompt`.
+static func display_prompt(text: String) -> String:
+	var eqs := PackedStringArray()
+	for eq in text.split(","):
+		var sides := PackedStringArray()
+		for side in eq.split("="):
+			sides.append(display(side.strip_edges()))
+		eqs.append(" = ".join(sides))
+	return ";   ".join(eqs)  # ";" so "11, 4x" can't read as the decimal 11,4
+
+
 ## Live preview for the answer box: pretty form, or "" while empty.
 static func preview(text: String) -> Dictionary:
 	if text.strip_edges() == "":

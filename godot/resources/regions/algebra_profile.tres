@@ -1,0 +1,30 @@
+[gd_resource type="Resource" script_class="RegionProfile" format=3]
+
+[ext_resource type="Script" path="res://scripts/region/region_profile.gd" id="1_profile"]
+[ext_resource type="Script" path="res://scripts/math/algebra_problems.gd" id="2_gen"]
+
+; Algebra — "The Hall of Unknowns" (indoor castle, scenes/regions/Algebra.tscn).
+; Sky = the deep night seen through the open windows and the portal.
+; Lights/ground are the castle's own (apply_lights / apply_ground off).
+; Violet haze down the 98 m nave, warm golden dust motes.
+[resource]
+script = ExtResource("1_profile")
+region_name = "Algebra"
+generator_script = ExtResource("2_gen")
+math_area_size = Vector2(14, 80)
+sky_top_color = Color(0.003, 0.004, 0.014, 1)
+sky_horizon_color = Color(0.03, 0.02, 0.08, 1)
+sky_ground_color = Color(0.002, 0.002, 0.008, 1)
+star_brightness = 1.3
+galaxy_brightness = 1.4
+milky_way_strength = 1.4
+milky_way_normal = Vector3(0.3, 0.5, -0.8)
+apply_lights = false
+ambient_color = Color(0.5, 0.42, 0.68, 1)
+ambient_energy = 0.4
+fog_color = Color(0.3, 0.22, 0.45, 1)
+fog_density = 0.006
+glow_intensity = 1.0
+apply_ground = false
+dust_color = Color(1, 0.85, 0.55, 0.6)
+dust_amount = 90

@@ -1,0 +1,466 @@
+[gd_scene format=3]
+
+; ALGEBRA region — "The Hall of Unknowns": a surreal Gothic castle hall.
+; = core RegionTemplate (player, maths, night sky env) + algebra profile
+; + everything below (built by blender/scripts/generate_castle_hall.py):
+;   Castle      hall architecture + aisle furniture + collision (one glb)
+;   Floor       marble/carpet shader plane + FloorMirror (planar reflection)
+;   Lights      5 chandelier OmniLights (no shadows), a weak cool fill,
+;               a violet glow beyond the portal, one ReflectionProbe (ONCE)
+;   Moonlight   light shafts + floor light pools through the open +X windows
+;   Floaters    props drifting in the air (scripts/region/floater.gd)
+;   Void        things floating in the starry void beyond the open portal
+;   MaterialSwap  names from Blender -> Godot shaders (vault, marble, glass)
+; PERF (Intel Iris Xe): no real shadows, no volumetric fog, probe renders once.
+
+[ext_resource type="PackedScene" path="res://scenes/regions/RegionTemplate.tscn" id="1_template"]
+[ext_resource type="Resource" path="res://resources/regions/algebra_profile.tres" id="2_profile"]
+[ext_resource type="PackedScene" path="res://assets/models/castle/castle_hall.glb" id="3_hall"]
+[ext_resource type="Shader" path="res://shaders/castle_floor.gdshader" id="4_floor"]
+[ext_resource type="Shader" path="res://shaders/castle_vault.gdshader" id="5_vault"]
+[ext_resource type="Shader" path="res://shaders/castle_marble.gdshader" id="6_marble"]
+[ext_resource type="Shader" path="res://shaders/stained_glass.gdshader" id="7_glass"]
+[ext_resource type="Shader" path="res://shaders/light_beam.gdshader" id="8_beam"]
+[ext_resource type="Script" path="res://scripts/glass_reflection.gd" id="9_mirror"]
+[ext_resource type="Script" path="res://scripts/region/material_swap.gd" id="10_swap"]
+[ext_resource type="Script" path="res://scripts/region/castle_moonlight.gd" id="11_moon"]
+[ext_resource type="Script" path="res://scripts/region/floater.gd" id="12_float"]
+[ext_resource type="PackedScene" path="res://assets/models/castle/chandelier_hanging.glb" id="13_chand_h"]
+[ext_resource type="PackedScene" path="res://assets/models/castle/chandelier.glb" id="14_chand"]
+[ext_resource type="PackedScene" path="res://assets/models/castle/chair.glb" id="15_chair"]
+[ext_resource type="PackedScene" path="res://assets/models/castle/table.glb" id="16_table"]
+[ext_resource type="PackedScene" path="res://assets/models/castle/book.glb" id="17_book"]
+[ext_resource type="PackedScene" path="res://assets/models/castle/open_book.glb" id="18_openbook"]
+[ext_resource type="PackedScene" path="res://assets/models/castle/chess_king_white.glb" id="19_king_w"]
+[ext_resource type="PackedScene" path="res://assets/models/castle/chess_queen_black.glb" id="20_queen_b"]
+[ext_resource type="PackedScene" path="res://assets/models/castle/chess_bishop_black.glb" id="21_bishop_b"]
+[ext_resource type="PackedScene" path="res://assets/models/castle/chess_rook_white.glb" id="22_rook_w"]
+[ext_resource type="PackedScene" path="res://assets/models/castle/chess_rook_black.glb" id="23_rook_b"]
+[ext_resource type="PackedScene" path="res://assets/models/castle/chess_pawn_white.glb" id="24_pawn_w"]
+[ext_resource type="PackedScene" path="res://assets/models/castle/chess_pawn_black.glb" id="25_pawn_b"]
+[ext_resource type="PackedScene" path="res://assets/models/castle/clock.glb" id="27_clock"]
+[ext_resource type="PackedScene" path="res://assets/models/castle/door.glb" id="28_door"]
+[ext_resource type="PackedScene" path="res://assets/models/castle/spiral_stair.glb" id="29_spiral"]
+[ext_resource type="PackedScene" path="res://assets/models/castle/stair_flight.glb" id="30_flight"]
+[ext_resource type="PackedScene" path="res://assets/models/castle/chess_queen_white.glb" id="31_queen_w"]
+[ext_resource type="PackedScene" path="res://assets/models/castle/chess_king_black.glb" id="32_king_b"]
+[ext_resource type="Shader" path="res://shaders/castle_wall.gdshader" id="33_wall"]
+
+[sub_resource type="ShaderMaterial" id="Mat_Floor"]
+shader = ExtResource("4_floor")
+
+[sub_resource type="ShaderMaterial" id="Mat_Vault"]
+shader = ExtResource("5_vault")
+
+[sub_resource type="ShaderMaterial" id="Mat_Marble"]
+shader = ExtResource("6_marble")
+
+; white chess: pale marble with a faint inner glow
+[sub_resource type="ShaderMaterial" id="Mat_ChessWhite"]
+shader = ExtResource("6_marble")
+shader_parameter/base_color = Color(0.92, 0.9, 0.86, 1)
+shader_parameter/vein_color = Color(0.62, 0.6, 0.7, 1)
+shader_parameter/streak_color = Color(1, 1, 1, 1)
+shader_parameter/roughness = 0.15
+shader_parameter/emission_energy = 0.06
+
+; black chess: obsidian with glowing gold veins
+[sub_resource type="ShaderMaterial" id="Mat_ChessBlack"]
+shader = ExtResource("6_marble")
+shader_parameter/base_color = Color(0.03, 0.025, 0.045, 1)
+shader_parameter/vein_color = Color(0.95, 0.68, 0.28, 1)
+shader_parameter/streak_color = Color(0.22, 0.1, 0.32, 1)
+shader_parameter/roughness = 0.12
+shader_parameter/emission_energy = 0.35
+
+[sub_resource type="ShaderMaterial" id="Mat_Wall"]
+shader = ExtResource("33_wall")
+
+[sub_resource type="ShaderMaterial" id="Mat_Glass"]
+shader = ExtResource("7_glass")
+
+[sub_resource type="ShaderMaterial" id="Mat_Beam"]
+render_priority = 1
+shader = ExtResource("8_beam")
+
+[sub_resource type="PlaneMesh" id="PlaneMesh_Floor"]
+size = Vector2(28.2, 98.4)
+
+[sub_resource type="BoxShape3D" id="BoxShape_Floor"]
+size = Vector3(30, 1, 100)
+
+[sub_resource type="CylinderShape3D" id="Cyl_Rook"]
+height = 4.0
+radius = 1.25
+
+[node name="Algebra" instance=ExtResource("1_template")]
+profile = ExtResource("2_profile")
+
+; spawn at the entrance, looking down the hall towards the portal (-Z)
+[node name="Player" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.2, 42)
+
+[node name="Castle" parent="." instance=ExtResource("3_hall")]
+
+[node name="Floor" type="StaticBody3D" parent="."]
+
+[node name="FloorMesh" type="MeshInstance3D" parent="Floor"]
+mesh = SubResource("PlaneMesh_Floor")
+surface_material_override/0 = SubResource("Mat_Floor")
+
+[node name="FloorShape" type="CollisionShape3D" parent="Floor"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, 0)
+shape = SubResource("BoxShape_Floor")
+
+; same planar-mirror rig as the glass ground, with the marble shader
+[node name="FloorMirror" type="SubViewport" parent="."]
+transparent_bg = true
+handle_input_locally = false
+size = Vector2i(1152, 648)
+render_target_update_mode = 4
+script = ExtResource("9_mirror")
+ground_path = NodePath("../Floor")
+glass_material = SubResource("Mat_Floor")
+
+[node name="MaterialSwap" type="Node" parent="."]
+script = ExtResource("10_swap")
+swaps = {
+"ChessBlack": SubResource("Mat_ChessBlack"),
+"ChessWhite": SubResource("Mat_ChessWhite"),
+"Marble": SubResource("Mat_Marble"),
+"Plaster": SubResource("Mat_Wall"),
+"StainedGlass": SubResource("Mat_Glass"),
+"Vault": SubResource("Mat_Vault")
+}
+
+[node name="Moonlight" type="Node3D" parent="."]
+script = ExtResource("11_moon")
+floor_material = SubResource("Mat_Floor")
+beam_material = SubResource("Mat_Beam")
+
+[node name="Lights" type="Node3D" parent="."]
+
+[node name="ReflectionProbe" type="ReflectionProbe" parent="Lights"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 15, 0)
+size = Vector3(28, 32, 98)
+box_projection = true
+interior = true
+
+[node name="CoolFill" type="DirectionalLight3D" parent="Lights"]
+transform = Transform3D(0.6, 0.55, -0.58, 0, 0.73, 0.69, 0.8, -0.41, 0.44, 0, 20, 0)
+light_color = Color(0.6, 0.7, 1, 1)
+light_energy = 0.15
+
+[node name="PortalGlow" type="OmniLight3D" parent="Lights"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 7, -50)
+light_color = Color(0.6, 0.4, 1, 1)
+light_energy = 2.0
+omni_range = 16.0
+
+[node name="Chandelier1" parent="Lights" instance=ExtResource("13_chand_h")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 9.5, 36)
+
+[node name="Chandelier2" parent="Lights" instance=ExtResource("13_chand_h")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 9.5, 18)
+
+[node name="Chandelier3" parent="Lights" instance=ExtResource("13_chand_h")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 9.5, 0)
+
+[node name="Chandelier4" parent="Lights" instance=ExtResource("13_chand_h")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 9.5, -18)
+
+[node name="Chandelier5" parent="Lights" instance=ExtResource("13_chand_h")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 9.5, -36)
+
+[node name="Candle1" type="OmniLight3D" parent="Lights"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 8.6, 36)
+light_color = Color(1, 0.72, 0.42, 1)
+light_energy = 2.2
+omni_range = 20.0
+
+[node name="Candle2" type="OmniLight3D" parent="Lights"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 8.6, 18)
+light_color = Color(1, 0.72, 0.42, 1)
+light_energy = 2.2
+omni_range = 20.0
+
+[node name="Candle3" type="OmniLight3D" parent="Lights"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 8.6, 0)
+light_color = Color(1, 0.72, 0.42, 1)
+light_energy = 2.2
+omni_range = 20.0
+
+[node name="Candle4" type="OmniLight3D" parent="Lights"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 8.6, -18)
+light_color = Color(1, 0.72, 0.42, 1)
+light_energy = 2.2
+omni_range = 20.0
+
+[node name="Candle5" type="OmniLight3D" parent="Lights"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 8.6, -36)
+light_color = Color(1, 0.72, 0.42, 1)
+light_energy = 2.2
+omni_range = 20.0
+
+; ---------------------------------------------------------------- guardians
+; two giant rooks flanking the portal (standing, with collision)
+[node name="Guardians" type="Node3D" parent="."]
+
+[node name="RookWhite" parent="Guardians" instance=ExtResource("22_rook_w")]
+transform = Transform3D(2, 0, 0, 0, 2, 0, 0, 0, 2, -5.5, 0, -45)
+
+[node name="RookBlack" parent="Guardians" instance=ExtResource("23_rook_b")]
+transform = Transform3D(2, 0, 0, 0, 2, 0, 0, 0, 2, 5.5, 0, -45)
+
+[node name="RookBodies" type="StaticBody3D" parent="Guardians"]
+
+[node name="ShapeW" type="CollisionShape3D" parent="Guardians/RookBodies"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5.5, 2, -45)
+shape = SubResource("Cyl_Rook")
+
+[node name="ShapeB" type="CollisionShape3D" parent="Guardians/RookBodies"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5.5, 2, -45)
+shape = SubResource("Cyl_Rook")
+
+; a lone door standing on the carpet before the portal, light pouring out
+[node name="LoneDoor" parent="Guardians" instance=ExtResource("28_door")]
+transform = Transform3D(1.3, 0, 0, 0, 1.3, 0, 0, 0, 1.3, 0, 0, -42.5)
+
+; ---------------------------------------------------------------- floaters
+[node name="Floaters" type="Node3D" parent="."]
+
+[node name="ChairA" parent="Floaters" instance=ExtResource("15_chair")]
+position = Vector3(-5, 6.5, 22)
+rotation_degrees = Vector3(25, 40, 15)
+scale = Vector3(1.4, 1.4, 1.4)
+script = ExtResource("12_float")
+spin_speed = 4.0
+
+[node name="ChairB" parent="Floaters" instance=ExtResource("15_chair")]
+position = Vector3(6, 8, 6)
+rotation_degrees = Vector3(-30, 120, 60)
+scale = Vector3(1.4, 1.4, 1.4)
+script = ExtResource("12_float")
+spin_speed = -5.0
+
+[node name="ChairC" parent="Floaters" instance=ExtResource("15_chair")]
+position = Vector3(-3, 11, -12)
+rotation_degrees = Vector3(180, 30, 0)
+scale = Vector3(1.4, 1.4, 1.4)
+script = ExtResource("12_float")
+
+[node name="ChairD" parent="Floaters" instance=ExtResource("15_chair")]
+position = Vector3(4.5, 5.5, -28)
+rotation_degrees = Vector3(15, -60, -20)
+scale = Vector3(1.4, 1.4, 1.4)
+script = ExtResource("12_float")
+spin_speed = 7.0
+
+[node name="TableUpsideDown" parent="Floaters" instance=ExtResource("16_table")]
+position = Vector3(2, 13, 14)
+rotation_degrees = Vector3(175, 20, 10)
+scale = Vector3(1.3, 1.3, 1.3)
+script = ExtResource("12_float")
+spin_speed = 3.0
+bob_height = 0.6
+
+[node name="TableTilted" parent="Floaters" instance=ExtResource("16_table")]
+position = Vector3(-4, 9, -34)
+rotation_degrees = Vector3(30, 70, 20)
+scale = Vector3(1.3, 1.3, 1.3)
+script = ExtResource("12_float")
+spin_speed = -2.0
+
+; books orbiting above the entrance
+[node name="Book1" parent="Floaters" instance=ExtResource("17_book")]
+position = Vector3(0, 6.5, 28)
+scale = Vector3(2, 2, 2)
+script = ExtResource("12_float")
+spin_speed = 30.0
+spin_axis = Vector3(0.3, 1, 0.2)
+orbit_radius = 2.4
+orbit_speed = 14.0
+
+[node name="Book2" parent="Floaters" instance=ExtResource("17_book")]
+position = Vector3(0, 7.2, 28)
+rotation_degrees = Vector3(60, 0, 0)
+scale = Vector3(2, 2, 2)
+script = ExtResource("12_float")
+spin_speed = -25.0
+spin_axis = Vector3(1, 0.4, 0)
+orbit_radius = 2.4
+orbit_speed = 14.0
+
+[node name="Book3" parent="Floaters" instance=ExtResource("17_book")]
+position = Vector3(0, 5.8, 28)
+rotation_degrees = Vector3(0, 0, 70)
+scale = Vector3(2, 2, 2)
+script = ExtResource("12_float")
+spin_speed = 20.0
+orbit_radius = 2.4
+orbit_speed = 14.0
+
+[node name="Book4" parent="Floaters" instance=ExtResource("17_book")]
+position = Vector3(0, 6.8, 28)
+rotation_degrees = Vector3(-40, 30, 10)
+scale = Vector3(2, 2, 2)
+script = ExtResource("12_float")
+spin_speed = 35.0
+spin_axis = Vector3(0, 0.5, 1)
+orbit_radius = 2.4
+orbit_speed = 14.0
+
+[node name="OpenBook" parent="Floaters" instance=ExtResource("18_openbook")]
+position = Vector3(-6, 6, -6)
+rotation_degrees = Vector3(-15, 25, 0)
+scale = Vector3(3.5, 3.5, 3.5)
+script = ExtResource("12_float")
+spin_speed = 5.0
+bob_height = 0.5
+
+[node name="Book5" parent="Floaters" instance=ExtResource("17_book")]
+position = Vector3(-6, 6.5, -6)
+scale = Vector3(1.6, 1.6, 1.6)
+script = ExtResource("12_float")
+spin_speed = 40.0
+spin_axis = Vector3(1, 1, 0)
+orbit_radius = 2.8
+orbit_speed = -18.0
+
+[node name="Book6" parent="Floaters" instance=ExtResource("17_book")]
+position = Vector3(-6, 5.6, -6)
+rotation_degrees = Vector3(80, 0, 0)
+scale = Vector3(1.6, 1.6, 1.6)
+script = ExtResource("12_float")
+spin_speed = -30.0
+orbit_radius = 2.8
+orbit_speed = -18.0
+
+; giant chess pieces adrift under the vault
+[node name="KingWhite" parent="Floaters" instance=ExtResource("19_king_w")]
+position = Vector3(-7.5, 14, -20)
+rotation_degrees = Vector3(0, 0, 12)
+scale = Vector3(3, 3, 3)
+script = ExtResource("12_float")
+spin_speed = 3.0
+bob_height = 0.8
+bob_speed = 0.06
+
+[node name="QueenBlack" parent="Floaters" instance=ExtResource("20_queen_b")]
+position = Vector3(7.5, 16, 10)
+rotation_degrees = Vector3(0, 0, -15)
+scale = Vector3(3, 3, 3)
+script = ExtResource("12_float")
+spin_speed = -3.0
+bob_height = 0.8
+bob_speed = 0.05
+
+[node name="BishopBlack" parent="Floaters" instance=ExtResource("21_bishop_b")]
+position = Vector3(0, 23, -6)
+rotation_degrees = Vector3(180, 0, 20)
+scale = Vector3(2.2, 2.2, 2.2)
+script = ExtResource("12_float")
+spin_speed = 4.0
+
+[node name="PawnWhite1" parent="Floaters" instance=ExtResource("24_pawn_w")]
+position = Vector3(3.5, 4.5, 33)
+rotation_degrees = Vector3(20, 0, 30)
+scale = Vector3(0.9, 0.9, 0.9)
+script = ExtResource("12_float")
+spin_speed = 12.0
+spin_axis = Vector3(1, 0.3, 0)
+
+[node name="PawnBlack1" parent="Floaters" instance=ExtResource("25_pawn_b")]
+position = Vector3(-5.5, 5, 12)
+rotation_degrees = Vector3(-35, 0, 10)
+scale = Vector3(0.9, 0.9, 0.9)
+script = ExtResource("12_float")
+spin_speed = -10.0
+spin_axis = Vector3(0, 0.2, 1)
+
+[node name="PawnWhite2" parent="Floaters" instance=ExtResource("24_pawn_w")]
+position = Vector3(5.5, 7, -14)
+rotation_degrees = Vector3(90, 0, 0)
+scale = Vector3(0.9, 0.9, 0.9)
+script = ExtResource("12_float")
+spin_speed = 8.0
+
+[node name="PawnBlack2" parent="Floaters" instance=ExtResource("25_pawn_b")]
+position = Vector3(-2, 4.8, -38)
+scale = Vector3(0.9, 0.9, 0.9)
+script = ExtResource("12_float")
+spin_speed = 6.0
+bob_height = 0.6
+
+[node name="ChandelierAdrift1" parent="Floaters" instance=ExtResource("14_chand")]
+position = Vector3(-6, 16, -40)
+rotation_degrees = Vector3(40, 0, 25)
+scale = Vector3(1.3, 1.3, 1.3)
+script = ExtResource("12_float")
+spin_speed = 2.0
+
+[node name="ChandelierAdrift2" parent="Floaters" instance=ExtResource("14_chand")]
+position = Vector3(7, 19, 30)
+rotation_degrees = Vector3(-160, 0, 10)
+scale = Vector3(1.3, 1.3, 1.3)
+script = ExtResource("12_float")
+spin_speed = -2.0
+
+; a giant clock turning slowly on itself in mid-air
+[node name="Clock" parent="Floaters" instance=ExtResource("27_clock")]
+position = Vector3(0, 16, -26)
+scale = Vector3(2.5, 2.5, 2.5)
+script = ExtResource("12_float")
+spin_speed = 3.0
+spin_axis = Vector3(0, 0, 1)
+bob_height = 0.5
+
+[node name="StairUpsideDown" parent="Floaters" instance=ExtResource("30_flight")]
+position = Vector3(-6, 22, 15)
+rotation_degrees = Vector3(180, 0, 30)
+script = ExtResource("12_float")
+spin_speed = 1.5
+bob_height = 0.4
+
+; ---------------------------------------------------------------- the void
+; seen through the open portal: stairs to nowhere and drifting royalty
+[node name="Void" type="Node3D" parent="."]
+
+[node name="SpiralStair" parent="Void" instance=ExtResource("29_spiral")]
+position = Vector3(0, -6, -64)
+script = ExtResource("12_float")
+spin_speed = 2.0
+bob_height = 0.6
+sway_deg = 2.0
+
+[node name="Flight1" parent="Void" instance=ExtResource("30_flight")]
+position = Vector3(-5, 3, -58)
+rotation_degrees = Vector3(0, 30, 20)
+script = ExtResource("12_float")
+spin_speed = 1.0
+
+[node name="Flight2" parent="Void" instance=ExtResource("30_flight")]
+position = Vector3(6, 9, -70)
+rotation_degrees = Vector3(10, -40, -30)
+script = ExtResource("12_float")
+spin_speed = -1.0
+
+[node name="Flight3" parent="Void" instance=ExtResource("30_flight")]
+position = Vector3(2, -2, -54)
+rotation_degrees = Vector3(-20, 10, 0)
+script = ExtResource("12_float")
+spin_speed = 1.5
+
+[node name="QueenWhite" parent="Void" instance=ExtResource("31_queen_w")]
+position = Vector3(-8, 6, -80)
+rotation_degrees = Vector3(0, 0, 25)
+scale = Vector3(4, 4, 4)
+script = ExtResource("12_float")
+spin_speed = 2.0
+
+[node name="KingBlack" parent="Void" instance=ExtResource("32_king_b")]
+position = Vector3(9, 2, -86)
+rotation_degrees = Vector3(0, 0, -20)
+scale = Vector3(4, 4, 4)
+script = ExtResource("12_float")
+spin_speed = -2.0

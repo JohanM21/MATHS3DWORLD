@@ -1,0 +1,46 @@
+[gd_scene format=3]
+
+; OUTDOOR module (the Arithmetic-Fields look): sun + fill light, the hill
+; terrain as a transparent glass ground and its planar mirror. Instance it as a
+; child of a region scene; region.gd finds Sun/FillLight/GlassReflection by name.
+
+[ext_resource type="PackedScene" path="res://assets/models/terrain.glb" id="1_terrain"]
+[ext_resource type="Shader" path="res://shaders/glass_ground.gdshader" id="2_glass"]
+[ext_resource type="Script" path="res://scripts/glass_reflection.gd" id="3_refl"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_1"]
+size = Vector3(130, 3, 130)
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_GlassGround"]
+shader = ExtResource("2_glass")
+
+[node name="OutdoorGlass" type="Node3D"]
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.8, 0, 0.6, 0.17, 0.95, -0.23, -0.57, 0.3, 0.76, 0, 8, 0)
+light_color = Color(1, 0.8, 0.7, 1)
+light_energy = 1.1
+shadow_enabled = true
+directional_shadow_mode = 1
+directional_shadow_blend_splits = true
+
+[node name="FillLight" type="DirectionalLight3D" parent="."]
+transform = Transform3D(-0.75, 0, -0.5, -0.1, 0.95, 0.15, 0.5, 0.2, -0.75, 0, 8, 0)
+light_color = Color(0.55, 0.6, 0.95, 1)
+light_energy = 0.3
+
+[node name="Ground" type="StaticBody3D" parent="."]
+
+[node name="Terrain" parent="Ground" instance=ExtResource("1_terrain")]
+transform = Transform3D(3.25, 0, 0, 0, 1.4, 0, 0, 0, 3.25, 0, 0, 0)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Ground"]
+shape = SubResource("BoxShape3D_1")
+
+[node name="GlassReflection" type="SubViewport" parent="."]
+transparent_bg = true
+handle_input_locally = false
+size = Vector2i(1152, 648)
+render_target_update_mode = 4
+script = ExtResource("3_refl")
+glass_material = SubResource("ShaderMaterial_GlassGround")

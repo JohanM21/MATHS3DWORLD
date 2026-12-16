@@ -71,11 +71,14 @@ func cancel() -> void:
 
 
 func _system_prompt(p: Dictionary) -> String:
-	var src := String(p.get("source", ""))
+	# Equations (algebra region) keep the solution in `source` and the equation in
+	# `prompt`: show the tutor the equation, not the solution, as "the problem".
+	var src := String(p.get("prompt", p.get("source", "")))
 	var lines := PackedStringArray([
 		"You are a friendly maths tutor inside \"Maths Universe\", a 3D exploration game where the player walks through a dreamlike world and solves maths problems floating in the air. The player has one problem open and is chatting with you in a small panel beside its answer box.",
 		"",
-		"The problem: %s   %s" % [String(p.get("task", "Solve")), MathExpr.display(src)],
+		"The problem: %s   %s" % [String(p.get("task", "Solve")),
+			MathExpr.display_prompt(src) if p.has("prompt") else MathExpr.display(src)],
 		"Machine form of the expression: %s" % src,
 		"Reference answer: %s" % MathExpr.display(String(p.get("answer", ""))),
 	])
