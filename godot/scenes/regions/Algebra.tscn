@@ -1,5 +1,7 @@
 [gd_scene format=3]
 
+[ext_resource type="PackedScene" path="res://scenes/regions/GeometryTopology.tscn" id="46_geometry"]
+
 ; ALGEBRA region — "The Hall of Unknowns": a surreal Gothic castle hall.
 ; = core RegionTemplate (player, maths, night sky env) + algebra profile
 ; + everything below (built by blender/scripts/generate_castle_hall.py):
@@ -755,4 +757,7 @@ generator_script = ExtResource("44_analysis")
 
 ; while in the cave, the world above isn't drawn (it can't be seen from there)
 [node name="ZoneCave" parent="Discrete/Zones"]
-hide_inside = Array[NodePath]([NodePath("../../../Castle"), NodePath("../../../Floor"), NodePath("../../../Moonlight"), NodePath("../../../Lights"), NodePath("../../../Guardians"), NodePath("../../../Floaters"), NodePath("../../../Void"), NodePath("../../../UpperFloor"), NodePath("../../../Analysis/BlackWater")])
+hide_inside = Array[NodePath]([NodePath("../../../Castle"), NodePath("../../../Floor"), NodePath("../../../Moonlight"), NodePath("../../../Lights"), NodePath("../../../Guardians"), NodePath("../../../Floaters"), NodePath("../../../Void"), NodePath("../../../UpperFloor"), NodePath("../../../GeometryTopology"), NodePath("../../../Analysis/BlackWater")])
+
+[node name="GeometryTopology" parent="." instance=ExtResource("46_geometry")]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, -17, 33, -38)

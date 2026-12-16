@@ -92,3 +92,5 @@ Analysis region (start): `Algebra.tscn` > `Analysis`. The upper floor's back rim
 Discrete Maths (desert): `scenes/regions/discrete/Discrete.tscn` uses `shaders/alien_glyphs.gdshader` mode 0 for pillar shafts. Close-up grain fades with distance. Red binary and maths bands shift in rows and columns (`tape_interval`, `tape_glow`). Keep 18/15 UV cells in sync with `generate_discrete_temple.py`.
 Desert cave — sand_dunes.gdshader breaks up wind ripples. cave_rock.gdshader shades fractured beds. Rebuild discrete_cave.glb with generate_discrete_temple.py -- --cave-only.
 Desert lighting: FireOrange keeps scaled flames upright at the cup. light_shaft.gd aligns each desert_sun.gdshader ribbon and spotlight with sun_slope.
+
+Geometry & Topology: Algebra.tscn instances GeometryTopology.tscn at (-17,33,-38). geometry_gallery.gd builds the west stairs, glass tunnel, lift shaft and upper trefoil balcony with batched meshes, ramp collision and gallery_glass/deck shaders. Floor chevrons and gallery_led pulses travel toward the lift at 6 m/s. geometry_lift.gd moves the platform 48 m in 9 s. Board to travel, reboard or press E on the platform to return.
