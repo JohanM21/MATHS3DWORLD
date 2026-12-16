@@ -35,13 +35,14 @@ import bpy
 import sys
 from mathutils import Matrix, Vector, Quaternion
 
-VRM_PATH = sys.argv[sys.argv.index("--") + 1]
-IDLE_FBX = sys.argv[sys.argv.index("--") + 2]
-WALK_FBX = sys.argv[sys.argv.index("--") + 3]
-RUN_FBX = sys.argv[sys.argv.index("--") + 4]
-OUT_PATH = sys.argv[sys.argv.index("--") + 5]
-# Extra clips: "Name=path" pairs after the required arguments (e.g. stairs).
-EXTRA_CLIPS = [tuple(a.split("=", 1)) for a in sys.argv[sys.argv.index("--") + 6:] if "=" in a]
+args = sys.argv[sys.argv.index("--") + 1:]
+if args[0] == "--dance":
+    _, VRM_PATH, dance, OUT_PATH = args
+    clips = [("Dance", dance)]
+else:
+    VRM_PATH, idle, walk, run, OUT_PATH = args[:5]
+    clips = [("Idle", idle), ("Walk", walk), ("Run", run)]
+    clips += [tuple(a.split("=", 1)) for a in args[5:] if "=" in a]
 
 # Mixamo bone name -> VRM bone name, listed parent-before-child (required so
 # FK composes correctly as we pose each bone in order).
@@ -132,8 +133,8 @@ def retarget_clip(target_arm, target_pb, target_rest, source_arm, source_pb, sou
     for f in (f_start, f_end):
         bpy.context.scene.frame_set(f)
         bpy.context.view_layer.update()
-        hips_z.append(pose_world(source_arm, source_pb[HIPS_SOURCE]).translation.z)
-    drift = hips_z[1] - hips_z[0]
+        hips_z.append(pose_world(source_arm, source_pb[HIPS_SOURCE]).translation)
+    drift = hips_z[1].z - hips_z[0].z
     span = max(1, f_end - f_start)
     print(f"[retarget] {clip_name}: frames {f_start}-{f_end}, hips drift {drift * hips_scale_z:+.3f} m (removed)")
 
@@ -155,6 +156,10 @@ def retarget_clip(target_arm, target_pb, target_rest, source_arm, source_pb, sou
                 dz = s_pose_world.translation.z - source_rest[HIPS_SOURCE].translation.z
                 dz -= drift * (f - f_start) / span   # detrend (see module docstring)
                 loc_world = target_rest[HIPS_TARGET].translation + Vector((0.0, 0.0, dz * hips_scale_z))
+                if clip_name == "Dance":
+                    # Preserve side steps and weight shifts while cancelling travel.
+                    offset = s_pose_world.translation - hips_z[0].lerp(hips_z[1], (f-f_start)/span)
+                    loc_world += Vector((offset.x, offset.y, 0)) * hips_scale_z
             else:
                 loc_world = pose_world(target_arm, tpb).translation
             desired_world = Matrix.LocRotScale(loc_world, want_rot_world, scale)
@@ -190,7 +195,7 @@ def main():
 
     hips_scale_z = None
 
-    for clip_name, fbx_path in [("Idle", IDLE_FBX), ("Walk", WALK_FBX), ("Run", RUN_FBX)] + EXTRA_CLIPS:
+    for clip_name, fbx_path in clips:
         source_arm, new_objs = import_fbx_armature(fbx_path)
 
         source_pb, source_rest = {}, {}

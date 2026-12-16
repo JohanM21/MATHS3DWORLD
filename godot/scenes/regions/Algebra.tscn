@@ -163,7 +163,7 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.2, 42)
 ; (Discrete/DuneMathArea, own generator), one shared HUD/XP.
 ; Floor ray from 4 m up: the hall's cards must not land on the upper floor.
 [node name="MathField" parent="."]
-extra_areas = Array[NodePath]([NodePath("../UpperFloor/TempleMathArea"), NodePath("../Analysis/SeaMathArea"), NodePath("../Discrete/DuneMathArea")])
+extra_areas = Array[NodePath]([NodePath("../UpperFloor/TempleMathArea"), NodePath("../Analysis/SeaMathArea"), NodePath("../Discrete/DuneMathArea"), NodePath("../GeometryTopology/EntryMath"), NodePath("../GeometryTopology/CoreMath")])
 floor_probe_height = 4.0
 
 [node name="Castle" parent="." instance=ExtResource("3_hall")]

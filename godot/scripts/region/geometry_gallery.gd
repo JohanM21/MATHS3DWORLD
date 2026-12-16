@@ -93,14 +93,15 @@ func _gallery() -> void:
 		_ring(TOP + Vector3(j * 6, 3, 0), j % 4 == 0)
 	# The trefoil now marks the balcony beyond the upper lift doors.
 	var end := _shaft(TOP + Vector3.RIGHT * LENGTH)
-	_solid(end + Vector3.UP * 1.5, Vector3(0.2, 3.2, 6))
-	_part(METAL, end + Vector3.UP, Vector3(0.14, 0.12, 6.2))
-	_part(CYAN, end + Vector3.UP * 0.92, Vector3(0.06, 0.04, 6.2))
+	var maze := preload("res://scripts/region/hypermaze.gd").new()
+	maze.name = "Hypermaze"
+	maze.position = end + Vector3.RIGHT * 12
+	add_child(maze)
 	for i in 192:
 		var a := _knot(TAU * i / 192)
 		var b := _knot(TAU * (i + 1) / 192)
 		var axis := Basis.looking_at(b - a, Vector3.RIGHT)
-		var center := end + Vector3(12, 3, 0) + (a + b) * 0.5
+		var center := end + Vector3(12, 12, 0) + (a + b) * 0.5
 		_part(SILVER, center, Vector3(0.32, 0.32, a.distance_to(b) + 0.04), axis)
 		_part(CYAN if i < 96 else VIOLET, center - axis.y * 0.165, Vector3(0.12, 0.03, a.distance_to(b) + 0.02), axis)
 

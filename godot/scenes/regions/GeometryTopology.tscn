@@ -1,6 +1,22 @@
 [gd_scene format=3]
 
 [ext_resource type="Script" path="res://scripts/region/geometry_gallery.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/math/math_area.gd" id="2"]
+[ext_resource type="Script" path="res://scripts/math/geometry_problems.gd" id="3"]
 
 [node name="GeometryTopology" type="StaticBody3D" groups=["stairs"]]
 script = ExtResource("1")
+
+[node name="EntryMath" type="Marker3D" parent="."]
+position = Vector3(100, 60, 0)
+script = ExtResource("2")
+size = Vector2(14, 14)
+problem_count = 2
+generator_script = ExtResource("3")
+
+[node name="CoreMath" type="Marker3D" parent="."]
+position = Vector3(172, 60, 0)
+script = ExtResource("2")
+size = Vector2(16, 16)
+problem_count = 3
+generator_script = ExtResource("3")
