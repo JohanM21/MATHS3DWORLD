@@ -91,17 +91,6 @@ shader_parameter/ripple_speed = 0.3
 [sub_resource type="BoxShape3D" id="BoxShape3D_1"]
 size = Vector3(130, 3.0, 130)
 
-[sub_resource type="SphereMesh" id="SphereMesh_Moon"]
-radius = 6.0
-height = 12.0
-
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_Moon"]
-shading_mode = 0
-albedo_color = Color(0.95, 0.92, 0.85, 1.0)
-emission_enabled = true
-emission = Color(0.95, 0.9, 0.8, 1.0)
-emission_energy_multiplier = 1.5
-
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_Dust"]
 render_priority = 0
 shader = ExtResource("10")
@@ -114,7 +103,7 @@ size = Vector2(0.1, 0.1)
 
 [sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_Dust"]
 emission_shape = 1
-emission_sphere_radius = 20.0
+emission_sphere_radius = 14.0
 gravity = Vector3(0, 0.05, 0)
 initial_velocity_min = 0.05
 initial_velocity_max = 0.2
@@ -156,8 +145,10 @@ shape = SubResource("BoxShape3D_1")
 position = Vector3(0, 0, 0)
 
 ; Removed (looked bad): FloatingIslands (test_island.glb x10), AbstractObjects
-; (die/ring/shard/monolith) and the horizon Castle. Their .glb files and Blender
-; scripts are still on disk if ever needed again. Kept: Cathedral, Moon, Dust sparkles.
+; (die/ring/shard/monolith), the horizon Castle, and the Moon (a plain white
+; sphere that read as an out-of-place floating ball). Their .glb files and
+; Blender scripts are still on disk if ever needed again. Kept: Cathedral,
+; Dust sparkles.
 
 [node name="Cathedral" parent="." instance=ExtResource("11")]
 ; v2 cathedral (generate_cathedral.py rewrite) is built Z-up in real metres, so
@@ -169,21 +160,19 @@ transform = Transform3D(1.096, 0, -2.247, 0, 2.5, 0, 2.247, 0, 1.096, -70, 0, 46
 ; cathedral.gd exempts the cathedral from fog (it was a flat pink silhouette).
 script = ExtResource("15")
 
-[node name="Moon" type="MeshInstance3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -60, 55, -300)
-mesh = SubResource("SphereMesh_Moon")
-surface_material_override/0 = SubResource("StandardMaterial3D_Moon")
-
-[node name="Dust" type="GPUParticles3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 6, 0)
-amount = 90
-lifetime = 10.0
-visibility_aabb = AABB(-25, -25, -25, 50, 50, 50)
-process_material = SubResource("ParticleProcessMaterial_Dust")
-draw_pass_1 = SubResource("QuadMesh_Dust")
-
 [node name="Player" parent="." instance=ExtResource("1")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0)
+
+; Dust now rides on the Player (instead of sitting at a fixed world point) so
+; the sparks always surround you in every direction, wherever you walk or
+; look, instead of only existing near one fixed spot in the world.
+[node name="Dust" type="GPUParticles3D" parent="Player"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2, 0)
+amount = 50
+lifetime = 10.0
+visibility_aabb = AABB(-20, -20, -20, 40, 40, 40)
+process_material = SubResource("ParticleProcessMaterial_Dust")
+draw_pass_1 = SubResource("QuadMesh_Dust")
 
 [node name="GlassReflection" type="SubViewport" parent="."]
 transparent_bg = true
