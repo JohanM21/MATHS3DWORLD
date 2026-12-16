@@ -53,6 +53,9 @@ var area_radius := 40.0
 var area_size := Vector2.ZERO
 ## Bodies the floor ray must ignore (the player).
 var ray_exclude: Array[RID] = []
+## The spawn floor ray starts this high above the spawn point (MathField
+## `floor_probe_height`; lowered when another floor lies above the area).
+var probe_height := 50.0
 
 var _velocity := Vector3.ZERO
 var _target := Vector3.ZERO
@@ -89,7 +92,7 @@ func setup(problem: Dictionary, pos: Vector3, color: Color, glyph: String, is_le
 	legendary = is_legendary
 	_tint = color
 	global_position = pos
-	_floor_y = _probe_floor(pos, pos.y + 50.0, pos.y - 50.0, pos.y)
+	_floor_y = _probe_floor(pos, pos.y + probe_height, pos.y - 50.0, pos.y)
 	global_position.y = _floor_y
 	_velocity = Vector3.ZERO
 	_pick_target()

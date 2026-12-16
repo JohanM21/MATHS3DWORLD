@@ -1,0 +1,612 @@
+"""
+Headless Blender script: the Algebra region's UPPER FLOOR. A grand floating
+staircase leaves the castle hall through its far portal, climbs into the
+starry void, turns, and comes back onto a stone floor laid over the hall's
+vault, where an open Greek (Doric) temple stands under the stars.
+
+Reuses generate_castle_hall.py as a module (materials, primitives, hall
+dimensions), so the stairs line up with the portal and the floor clears the
+vault by construction. Same frame: Blender Z-up, real metres; the glTF
+exporter maps Blender (x, y, z) -> Godot (x, z, -y).
+
+Layout (Godot coords):
+  upper floor  top y = 33 (vault outer apex ~31.3), x = +-24, z = -50 .. +54
+  staircase    rise 0.2 / tread 0.4 (~27 deg), 6 m wide, parapets both sides
+               threshold z = -49.2 .. -52 (y 0) -> A1, A2 straight out (x -3..3)
+               -> turning landing y 16 (z -87.2 .. -93.2, x -3..13)
+               -> B1, B2 back (x 7..13) onto the floor's edge (z = -50, y 33)
+  temple       8 x 17 fluted Doric columns (12 m, 4.4 m spacing) on a 3-step
+               crepis, stylobate top y = 34.35, centred z = +6; walkable steps
+               at both ends (front faces the staircase arrival, -Z); pediments,
+               beams-only roof (open to the sky), ruined inner colonnade,
+               centre pedestal (the floating icosahedron is a separate prop).
+
+Collision (simple solids, "-colonly" -> Godot StaticBody3D trimesh): every
+flight is a smooth RAMP under the steps (no step jitter for the capsule;
+player.gd plays the stair clips on it), landings/floor are boxes, parapets
+are 1.7 m walls (higher than a jump), columns/blocks are boxes.
+
+Outputs (godot/assets/models/castle/):
+  upper_floor.glb   floor slab + staircase + parapets + hanging rocks
+                    + "UpperFloorCollision-colonly"
+  greek_temple.glb  temple + scattered blocks + "TempleCollision-colonly"
+  icosahedron.glb   floating Platonic solid (crystal faces, gold edges)
+  brazier.glb       gold tripod fire bowl (Godot adds the OmniLight)
+
+Materials (Godot material_swap.gd): "TempleStone" -> temple_stone.gdshader,
+"TempleMarble" -> castle_marble.gdshader (warm). Others ship as glTF PBR.
+
+Run with:
+  blender --background --python blender/scripts/generate_greek_temple.py
+Optional check renders (two views, not exported):
+  ... generate_greek_temple.py -- --preview C:/abs/path/preview.png
+"""
+import bpy
+import math
+import os
+import random
+import sys
+from mathutils import Matrix, Vector
+
+sys.dont_write_bytecode = True   # importing the castle script must not leave a __pycache__ behind
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import generate_castle_hall as C  # noqa: E402  (only defines things: its builds are __main__-guarded)
+from generate_castle_hall import box_b, tbox, solid, lathe, tube, build, export  # noqa: E402
+
+
+# ============================================================================
+# MATERIALS (added to the castle's shared table, assigned by name)
+# ============================================================================
+def add_mat(name, col, rough, metal=0.0, emit=None, strength=0.0):
+    m = bpy.data.materials.new(name)
+    p = m.node_tree.nodes["Principled BSDF"]
+    p.inputs["Base Color"].default_value = col
+    p.inputs["Roughness"].default_value = rough
+    p.inputs["Metallic"].default_value = metal
+    if emit is not None:
+        p.inputs["Emission Color"].default_value = emit
+        p.inputs["Emission Strength"].default_value = strength
+    C.MATS[name] = m
+
+
+add_mat("TempleStone", (0.78, 0.72, 0.63, 1.0), 0.85)
+add_mat("TempleMarble", (0.88, 0.83, 0.76, 1.0), 0.45)
+add_mat("TempleShadow", (0.40, 0.34, 0.33, 1.0), 0.90)
+add_mat("Rock", (0.11, 0.09, 0.14, 1.0), 0.95)
+add_mat("Crystal", (0.30, 0.18, 0.75, 1.0), 0.10, 0.0, (0.55, 0.35, 1.0, 1.0), 1.5)
+# brazier fire: orange, softer than the castle candles' near-white "Flame"
+add_mat("BrazierFlame", (1.0, 0.5, 0.18, 1.0), 0.5, 0.0, (1.0, 0.42, 0.1, 1.0), 2.5)
+
+
+# ============================================================================
+# LAYOUT
+# ============================================================================
+RISE, TREAD = 0.2, 0.4
+FLOOR2 = 33.0                 # top of the upper floor
+SLAB_B = 31.5                 # its underside
+assert C.APEX + C.SHELL_T < SLAB_B, "upper floor must clear the vault"
+PX, PY0, PY1 = 24.0, -54.0, 50.0          # floor extent (x = +-PX, y = PY0..PY1)
+WALL_OUT = C.END_Y + C.WALL_T             # outer face of the far wall (49.8)
+DEPTH = 0.9                               # thickness of flights/landings
+PAR_T, PAR_H, PAR_COL = 0.35, 1.0, 1.7    # parapet thickness, height, collision height
+AX0, AX1 = -C.PORTAL_GAP / 2, C.PORTAL_GAP / 2   # run A (out into the void)
+BX0, BX1 = 7.0, 13.0                              # run B (back to the floor)
+
+
+def flight_end(ys, d, zs, n, r=RISE, t=TREAD):
+    return ys + d * (n - 1) * t, zs + n * r
+
+
+# flights: (x0, x1, y_start, direction along y, z_start, risers)
+A1 = (AX0, AX1, 52.0, +1, 0.0, 40)
+A2 = (AX0, AX1, flight_end(*A1[2:])[0] + 4.0, +1, 8.0, 40)
+LT_Y0 = flight_end(*A2[2:])[0]                       # turning landing
+B1 = (BX0, BX1, LT_Y0, -1, 16.0, 40)
+B2 = (BX0, BX1, flight_end(*B1[2:])[0] - 4.0, -1, 24.0, 45)
+FLIGHTS = [A1, A2, B1, B2]
+assert abs(flight_end(*B2[2:])[0] - PY1) < 1e-6 and abs(flight_end(*B2[2:])[1] - FLOOR2) < 1e-6, \
+    "last flight must arrive exactly on the upper floor's edge"
+
+# landings: (x0, x1, y0, y1, z_top)
+LANDINGS = [
+    (-3.6, 3.6, 49.2, WALL_OUT, 0.0),                               # threshold in the portal
+    (AX0, AX1, WALL_OUT, A1[2], 0.0),                                # bridge to the first step
+    (AX0, AX1, flight_end(*A1[2:])[0], A2[2], 8.0),                  # LA1
+    (AX0, BX1, LT_Y0, LT_Y0 + 6.0, 16.0),                            # turning landing
+    (BX0, BX1, B2[2], flight_end(*B1[2:])[0], 24.0),                 # LB1
+]
+LA1, LT, LB1 = LANDINGS[2], LANDINGS[3], LANDINGS[4]
+
+# flat parapets: (x0, x1, y0, y1, z_base)
+PARAPETS = [
+    (AX0, AX0 + PAR_T, WALL_OUT, A1[2], 0.0), (AX1 - PAR_T, AX1, WALL_OUT, A1[2], 0.0),
+    (AX0, AX0 + PAR_T, LA1[2], LA1[3], 8.0), (AX1 - PAR_T, AX1, LA1[2], LA1[3], 8.0),
+    (AX0, BX1, LT[3] - PAR_T, LT[3], 16.0),                          # far edge
+    (AX0, AX0 + PAR_T, LT[2], LT[3], 16.0), (BX1 - PAR_T, BX1, LT[2], LT[3], 16.0),
+    (AX1, BX0, LT[2], LT[2] + PAR_T, 16.0),                          # between the two runs
+    (BX0, BX0 + PAR_T, LB1[2], LB1[3], 24.0), (BX1 - PAR_T, BX1, LB1[2], LB1[3], 24.0),
+    # upper floor rim, open where B2 arrives
+    (-PX, BX0, PY1 - PAR_T, PY1, FLOOR2), (BX1, PX, PY1 - PAR_T, PY1, FLOOR2),
+    (-PX, PX, PY0, PY0 + PAR_T, FLOOR2),
+    (-PX, -PX + PAR_T, PY0, PY1, FLOOR2), (PX - PAR_T, PX, PY0, PY1, FLOOR2),
+]
+
+# --- temple
+TZ = FLOOR2
+YC = -6.0                     # temple centre (Blender y)
+NX, NY, SP = 8, 17, 4.4       # peristyle columns across / along, axis spacing
+AX = SP * (NX - 1) / 2        # 15.4: column axes x = +-AX
+AY = SP * (NY - 1) / 2        # 35.2: column axes y = YC +- AY
+SX, SY = AX + 1.6, AY + 1.6   # stylobate half sizes
+STEP_H, STEP_D = 0.45, 0.7    # crepis steps (too high to walk: use the stairs or jump)
+ZS = TZ + 3 * STEP_H          # stylobate top (34.35)
+COL_H, COL_R0, COL_R1 = 12.0, 0.95, 0.74
+ZA0 = ZS + COL_H              # architrave bottom
+ZA1 = ZA0 + 1.35              # frieze bottom
+ZF1 = ZA1 + 1.35              # cornice bottom
+ZC1 = ZF1 + 0.55              # cornice top
+TANP = math.tan(math.radians(13.0))
+HP = (AX + 1.6) * TANP        # pediment rise
+IN_X, IN_N, IN_SP = 7.0, 9, 6.0         # ruined inner colonnade rows x = +-IN_X
+TS_N = 7                                 # walkable temple steps (rise 1.35 / 7)
+TS_R = 3 * STEP_H / TS_N
+TS_W = 6.0                               # their half width
+# (y_start, direction): front (+Y, towards the arrival), back. The last riser
+# is on the stylobate edge; at that slope the ramp clears the lower crepis edges.
+TEMPLE_STAIRS = [
+    (YC + SY + (TS_N - 1) * TREAD, -1),
+    (YC - SY - (TS_N - 1) * TREAD, +1),
+]
+
+
+# ============================================================================
+# STAIR HELPERS (visual + matching collision from the same numbers)
+# ============================================================================
+def flight_profile(ys, d, zs, n, r, t, depth, top_ext=0.0):
+    """(y, z) outline of a flight seen from the side: sawtooth top, sloped soffit."""
+    pts = [(ys, zs)]
+    for i in range(n - 1):
+        z = zs + (i + 1) * r
+        pts += [(ys + d * i * t, z), (ys + d * (i + 1) * t, z)]
+    ye, ze = ys + d * (n - 1) * t, zs + n * r
+    pts.append((ye, ze))
+    if top_ext:
+        pts += [(ye + d * top_ext, ze), (ye + d * top_ext, ze - depth)]
+    else:
+        pts.append((ye, ze - depth))
+    pts.append((ys, zs - depth))
+    return pts
+
+
+def extrude_x(x0, x1, yz, mat):
+    solid([(x0, y, z) for y, z in yz], [(x1, y, z) for y, z in yz], mat)
+
+
+def flight_visual(x0, x1, ys, d, zs, n, r=RISE, t=TREAD, depth=DEPTH, top_ext=0.0,
+                  mat="TempleStone", parapets=True):
+    ye, ze = ys + d * (n - 1) * t, zs + n * r
+    extrude_x(x0, x1, flight_profile(ys, d, zs, n, r, t, depth, top_ext), mat)
+    # gold nosing on every step edge (also catches the eye in the dark)
+    nx0, nx1 = (x0 + PAR_T, x1 - PAR_T) if parapets else (x0, x1)
+    for i in range(n):
+        y, z = ys + d * i * t, zs + (i + 1) * r
+        box_b(nx0, nx1, y - d * 0.02, y + d * 0.05, z - 0.03, z + 0.012, "Gold")
+    if parapets:
+        for px0, px1 in ((x0, x0 + PAR_T), (x1 - PAR_T, x1)):
+            extrude_x(px0, px1, [(ys, zs - depth), (ye, ze - depth), (ye, ze + PAR_H), (ys, zs + PAR_H)],
+                      "TempleMarble")
+            extrude_x(px0 - 0.05, px1 + 0.05, [(ys, zs + PAR_H), (ye, ze + PAR_H),
+                                               (ye, ze + PAR_H + 0.07), (ys, zs + PAR_H + 0.07)], "Gold")
+
+
+def flight_collision(x0, x1, ys, d, zs, n, r=RISE, t=TREAD, parapets=True):
+    """Ramp along the step NOSINGS: from one tread before the first riser (at
+    floor level) to the last riser (exactly where the landing starts, at its
+    level), so it meets both floors flush: no lip for the capsule to catch on
+    (feet ride 0..r above the treads, unnoticeable)."""
+    ye, ze = ys + d * (n - 1) * t, zs + n * r
+    a, b = ys - d * t, ye
+    extrude_x(x0, x1, [(a, zs), (b, ze), (b, ze - 0.6), (a, zs - 0.6)], None)
+    if parapets:
+        for px0, px1 in ((x0, x0 + PAR_T), (x1 - PAR_T, x1)):
+            extrude_x(px0, px1, [(ys, zs - 0.5), (ye, ze - 0.5), (ye, ze + PAR_COL), (ys, zs + PAR_COL)], None)
+
+
+def parapet_visual(x0, x1, y0, y1, z):
+    box_b(x0, x1, y0, y1, z, z + PAR_H, "TempleMarble")
+    box_b(x0 - 0.05, x1 + 0.05, y0 - 0.05, y1 + 0.05, z + PAR_H, z + PAR_H + 0.07, "Gold")
+
+
+def stalactite(rng, cx, cy, ztop, length, radius):
+    """Jagged hanging rock under a floating slab (dreamcore floating-island feel)."""
+    rings = []
+    for k in range(6):
+        f = k / 5.0
+        rr = radius * (1.0 - f) ** 0.8 + 0.06
+        z = ztop + 0.3 - length * f
+        ring = []
+        for j in range(7):
+            a = 2 * math.pi * j / 7 + rng.uniform(-0.2, 0.2)
+            q = rr * rng.uniform(0.75, 1.2)
+            ring.append((cx + q * math.cos(a), cy + q * math.sin(a), z))
+        rings.append(ring)
+    tube(rings, "Rock")
+
+
+# ============================================================================
+# 1. UPPER FLOOR + GRAND STAIRCASE
+# ============================================================================
+def build_upper_floor():
+    # floor slab over the hall, gilded edge band
+    box_b(-PX, PX, PY0, PY1, SLAB_B, FLOOR2, "TempleStone")
+    box_b(-PX - 0.05, PX + 0.05, PY0 - 0.05, PY1 + 0.05, FLOOR2 - 0.32, FLOOR2 - 0.18, "Gold")
+    for x0, x1, y0, y1, z in LANDINGS:
+        box_b(x0, x1, y0, y1, z - DEPTH, z, "TempleStone")
+    for f in FLIGHTS:
+        flight_visual(*f)
+    for p in PARAPETS:
+        parapet_visual(*p)
+
+    rng = random.Random(5)
+    # rocks hanging under the floor where it overhangs the hall (sides, back)
+    for side in (-1, 1):
+        for k in range(6):
+            stalactite(rng, side * rng.uniform(16.5, 22.5), -46.0 + k * 17.0 + rng.uniform(-3, 3), SLAB_B,
+                       rng.uniform(3.0, 9.0), rng.uniform(1.2, 2.4))
+    for x in (-10.0, 0.0, 10.0):
+        stalactite(rng, x + rng.uniform(-2, 2), -52.3, SLAB_B, rng.uniform(3.0, 7.0), 1.4)
+    # ... and under the landings out in the void
+    for x0, x1, y0, y1, z in (LA1, LT, LT, LT, LB1):
+        stalactite(rng, rng.uniform(x0 + 1.5, x1 - 1.5), rng.uniform(y0 + 1.2, y1 - 1.2), z - DEPTH,
+                   rng.uniform(2.0, 5.0), rng.uniform(0.8, 1.5))
+
+
+def build_upper_floor_collision():
+    box_b(-PX, PX, PY0, PY1, SLAB_B, FLOOR2, None)
+    for x0, x1, y0, y1, z in LANDINGS:
+        box_b(x0, x1, y0, y1, z - 0.6, z, None)
+    for f in FLIGHTS:
+        flight_collision(*f)
+    for x0, x1, y0, y1, z in PARAPETS:
+        box_b(x0, x1, y0, y1, z, z + PAR_COL, None)
+
+
+# ============================================================================
+# 2. GREEK TEMPLE
+# ============================================================================
+def fluted_ring(x, y, z, r, flutes=20, depth=0.045, jag=None):
+    """Doric shaft section: shallow concave flutes meeting in sharp arrises."""
+    m = flutes * 3
+    pts = []
+    for k in range(m):
+        th = 2 * math.pi * k / m
+        rr = r * (1.0 - depth * math.sin(math.pi * (k % 3) / 3.0))
+        pts.append((x + rr * math.cos(th), y + rr * math.sin(th), z + (jag(th) if jag else 0.0)))
+    return pts
+
+
+def column(x, y, h, r0, r1, broken_at=None, rng=None):
+    """Fluted Doric column standing on the stylobate (no base, like the originals).
+    broken_at: shaft snapped at that height with a jagged top, no capital."""
+    s = r1 / COL_R1
+    ech, aba = 0.55 * s, 0.42 * s
+    hs = h - ech - aba
+    top = hs if broken_at is None else min(broken_at, hs)
+    rings = []
+    for t in (0.0, 0.15, 0.35, 0.55, 0.75, 0.9, 1.0):
+        z = t * hs
+        if z > top:
+            break
+        rr = r0 + (r1 - r0) * t + 0.02 * r0 * math.sin(math.pi * t)   # entasis
+        rings.append(fluted_ring(x, y, ZS + z, rr))
+    if broken_at is not None:
+        t = top / hs
+        rr = r0 + (r1 - r0) * t
+        ph = rng.uniform(0, 6.28)
+        rings.append(fluted_ring(x, y, ZS + top, rr,
+                                 jag=lambda th: 0.18 * math.sin(3 * th + ph) + 0.08 * math.sin(7 * th)))
+        tube(rings, "TempleMarble", smooth=True)
+        return
+    tube(rings, "TempleMarble", smooth=True)
+    zt = ZS + hs
+    M = Matrix.Translation((x, y, 0.0))
+    lathe([(r1 * 1.01, zt), (r1 * 1.01, zt + 0.08)], 24, "Gold", M)                       # necking ring
+    lathe([(r1 * 0.98, zt + 0.08), (r1 * 1.15, zt + 0.08 + ech * 0.3), (r1 * 1.4, zt + 0.08 + ech * 0.7),
+           (r1 * 1.55, zt + ech)], 24, "TempleMarble", M)                                 # echinus
+    a = r1 * 1.62
+    box_b(x - a, x + a, y - a, y + a, zt + ech, zt + ech + aba, "TempleMarble")           # abacus
+
+
+def ring_box(hx_o, hy_o, hx_i, hy_i, z0, z1, mat):
+    """Rectangular frame around the temple centre (entablature courses)."""
+    box_b(-hx_o, hx_o, YC + hy_i, YC + hy_o, z0, z1, mat)
+    box_b(-hx_o, hx_o, YC - hy_o, YC - hy_i, z0, z1, mat)
+    box_b(-hx_o, -hx_i, YC - hy_i, YC + hy_i, z0, z1, mat)
+    box_b(hx_i, hx_o, YC - hy_i, YC + hy_i, z0, z1, mat)
+
+
+def triglyph_positions(a, n):
+    """Over every column axis and mid-span; the corner ones pushed to the corner."""
+    ps = [-a + k * SP / 2 for k in range(2 * (n - 1) + 1)]
+    ps[0], ps[-1] = -(a + 0.58), a + 0.58
+    return ps
+
+
+def sphere(cx, cy, cz, r, mat, segs=16):
+    lathe([(r * math.sin(math.pi * k / 8), cz - r * math.cos(math.pi * k / 8)) for k in range(9)],
+          segs, mat, Matrix.Translation((cx, cy, 0.0)))
+
+
+def peristyle_axes():
+    for i in range(NX):
+        for j in range(NY):
+            if i in (0, NX - 1) or j in (0, NY - 1):
+                yield -AX + i * SP, YC - AY + j * SP
+
+
+def inner_columns():
+    """(x, y, broken height or None) of the ruined inner rows, deterministic."""
+    rng = random.Random(3)
+    out = []
+    for side in (-1, 1):
+        for k in range(IN_N):
+            y = YC + (k - (IN_N - 1) / 2) * IN_SP
+            out.append((side * IN_X, y, rng.uniform(1.2, 5.5) if rng.random() < 0.4 else None))
+    return out
+
+
+def fallen_drums():
+    """Drums lying next to the broken inner columns: (matrix, radius, length)."""
+    rng = random.Random(4)
+    out = []
+    for x, y, broken in inner_columns():
+        if broken is None:
+            continue
+        for _ in range(rng.choice((1, 2))):
+            a = rng.uniform(0, 2 * math.pi)
+            px = x + math.cos(a) * rng.uniform(1.6, 3.0)
+            px = math.copysign(min(max(abs(px), 2.8), AX - 1.6), px)
+            py = y + math.sin(a) * rng.uniform(1.6, 3.0)
+            r, L = 0.55, rng.uniform(1.0, 1.6)
+            M = (Matrix.Translation((px, py, ZS + r)) @ Matrix.Rotation(rng.uniform(0, math.pi), 4, "Z")
+                 @ Matrix.Rotation(math.pi / 2, 4, "X"))
+            out.append((M, r, L))
+    return out
+
+
+def rubble():
+    """Broken blocks strewn over the floor around the temple: (matrix, sx, sy, sz)."""
+    rng = random.Random(11)
+    out = []
+    while len(out) < 26:
+        if rng.random() < 0.6:   # most of them close to the crepis, like a real ruin
+            side = rng.choice(("x", "y"))
+            if side == "x":
+                x = math.copysign(SX + 1.4 + rng.uniform(0.6, 3.0), rng.uniform(-1, 1))
+                y = YC + rng.uniform(-SY, SY)
+            else:
+                x = rng.uniform(-SX, SX)
+                y = YC + math.copysign(SY + 1.4 + rng.uniform(0.6, 3.0), rng.uniform(-1, 1))
+        else:
+            x, y = rng.uniform(-PX + 1.5, PX - 1.5), rng.uniform(PY0 + 1.5, PY1 - 1.5)
+        if abs(x) < SX + 2.0 and abs(y - YC) < SY + 2.0:
+            continue                                    # on the crepis
+        if 3.5 < x < 16.5 and y > 36.0:
+            continue                                    # staircase arrival
+        if abs(x) < TS_W + 2.0 and (YC + SY < y < YC + SY + 9.0 or YC - SY - 9.0 < y < YC - SY):
+            continue                                    # temple steps
+        if abs(x) > PX - 1.2 or y < PY0 + 1.2 or y > PY1 - 1.2:
+            continue
+        sx, sy, sz = rng.uniform(0.5, 1.6), rng.uniform(0.4, 1.0), rng.uniform(0.3, 0.9)
+        M = Matrix.Translation((x, y, TZ)) @ Matrix.Rotation(rng.uniform(0, math.pi), 4, "Z")
+        out.append((M, sx, sy, sz))
+    return out
+
+
+def build_temple():
+    # --- crepis (3 steps) + walkable steps at both ends
+    for k in range(3):
+        g = (2 - k) * STEP_D
+        box_b(-SX - g, SX + g, YC - SY - g, YC + SY + g, TZ + k * STEP_H, TZ + (k + 1) * STEP_H, "TempleStone")
+    for ys, d in TEMPLE_STAIRS:
+        flight_visual(-TS_W, TS_W, ys, d, TZ, TS_N, r=TS_R, depth=1.3, top_ext=0.6, parapets=False)
+
+    # --- peristyle + ruined inner rows
+    for x, y in peristyle_axes():
+        column(x, y, COL_H, COL_R0, COL_R1)
+    rng = random.Random(9)
+    inner = inner_columns()
+    for x, y, broken in inner:
+        column(x, y, 9.0, 0.62, 0.5, broken, rng)
+    # architrave pieces still spanning between two standing inner columns
+    zi = ZS + 9.0
+    for side in (-1, 1):
+        row = [c for c in inner if c[0] == side * IN_X]
+        for a, b in zip(row, row[1:]):
+            if a[2] is None and b[2] is None:
+                box_b(side * IN_X - 0.8, side * IN_X + 0.8, a[1] - 0.8, b[1] + 0.8, zi, zi + 0.9, "TempleMarble")
+                box_b(side * IN_X - 0.83, side * IN_X + 0.83, a[1] - 0.83, b[1] + 0.83, zi + 0.9, zi + 0.98, "Gold")
+    for M, r, L in fallen_drums():
+        lathe([(r, -L / 2), (r, L / 2)], 18, "TempleMarble", M)
+
+    # --- entablature: architrave, taenia, frieze (triglyphs + metopes), cornice
+    ring_box(AX + 1.1, AY + 1.1, AX - 1.1, AY - 1.1, ZA0, ZA1 - 0.14, "TempleMarble")
+    ring_box(AX + 1.16, AY + 1.16, AX - 1.16, AY - 1.16, ZA1 - 0.14, ZA1, "TempleMarble")
+    ring_box(AX + 0.98, AY + 0.98, AX - 0.98, AY - 0.98, ZA1, ZF1, "TempleShadow")
+    f_o = 1.08                                    # triglyph face offset from the column axes
+    for s in (-1, 1):
+        for y in triglyph_positions(AY, NY):      # long sides
+            x0, x1 = s * (AX + 0.9), s * (AX + f_o)
+            box_b(x0, x1, YC + y - 0.4, YC + y + 0.4, ZA1, ZF1, "TempleMarble")
+            for g in (-0.13, 0.13):
+                box_b(x1, s * (AX + f_o + 0.01), YC + y + g - 0.04, YC + y + g + 0.04, ZA1 + 0.1, ZF1 - 0.15,
+                      "TempleShadow")
+        for x in triglyph_positions(AX, NX):      # short sides
+            y0, y1 = YC + s * (AY + 0.9), YC + s * (AY + f_o)
+            box_b(x - 0.4, x + 0.4, y0, y1, ZA1, ZF1, "TempleMarble")
+            for g in (-0.13, 0.13):
+                box_b(x + g - 0.04, x + g + 0.04, y1, YC + s * (AY + f_o + 0.01), ZA1 + 0.1, ZF1 - 0.15,
+                      "TempleShadow")
+    ring_box(AX + 1.6, AY + 1.6, AX - 1.0, AY - 1.0, ZF1, ZC1, "TempleMarble")
+    ring_box(AX + 1.63, AY + 1.63, AX + 1.3, AY + 1.3, ZF1 + 0.06, ZF1 + 0.14, "Gold")
+
+    # --- pediments (tympanum + raking cornices) and acroteria at both ends
+    hw = AX + 1.3
+    for s in (-1, 1):
+        tri = [(-hw, ZC1), (hw, ZC1), (hw, ZC1 + 0.2), (0.0, ZC1 + 0.2 + hw * TANP), (-hw, ZC1 + 0.2)]
+        y0, y1 = YC + s * (AY + 0.68), YC + s * (AY - 0.3)
+        solid([(x, y0, z) for x, z in tri], [(x, y1, z) for x, z in tri], "TempleShadow")
+        ya, yb = YC + s * (AY + 1.6), YC + s * (AY - 0.6)
+        for half in (-1, 1):
+            xo = half * (AX + 1.6)
+            rk = [(xo, ZC1), (0.0, ZC1 + HP), (0.0, ZC1 + HP + 0.6), (xo, ZC1 + 0.6)]
+            solid([(x, ya, z) for x, z in rk], [(x, yb, z) for x, z in rk], "TempleMarble")
+            sphere(half * (AX + 1.2), YC + s * (AY + 1.1), ZC1 + 0.6 + 0.4, 0.4, "Gold")
+        sphere(0.0, YC + s * (AY + 1.1), ZC1 + HP + 0.6 + 0.6, 0.6, "Gold")
+
+    # --- open roof: ridge beam, rafters and tie beams only (stars between them)
+    box_b(-0.3, 0.3, YC - AY - 1.3, YC + AY + 1.3, ZC1 + HP + 0.05, ZC1 + HP + 0.55, "TempleMarble")
+    for k in range(-3, 4):
+        y = YC + k * 2 * SP
+        box_b(-AX - 0.98, AX + 0.98, y - 0.3, y + 0.3, ZF1, ZF1 + 0.55, "TempleMarble")
+        for half in (-1, 1):
+            xo = half * (AX + 1.0)
+            rf = [(xo, ZC1), (0.0, ZC1 + HP), (0.0, ZC1 + HP + 0.45), (xo, ZC1 + 0.45)]
+            solid([(x, y - 0.25, z) for x, z in rf], [(x, y + 0.25, z) for x, z in rf], "TempleMarble")
+
+    # --- centre pedestal (the floating icosahedron hovers above it, in Godot)
+    box_b(-1.6, 1.6, YC - 1.6, YC + 1.6, ZS, ZS + 1.0, "TempleMarble")
+    box_b(-1.62, 1.62, YC - 1.62, YC + 1.62, ZS + 0.82, ZS + 0.9, "Gold")
+    box_b(-1.85, 1.85, YC - 1.85, YC + 1.85, ZS + 1.0, ZS + 1.25, "TempleMarble")
+
+    # --- broken blocks on the floor around the temple
+    for i, (M, sx, sy, sz) in enumerate(rubble()):
+        tbox(M, -sx / 2, sx / 2, -sy / 2, sy / 2, 0.0, sz, "TempleMarble" if i % 3 == 0 else "TempleStone")
+
+
+def build_temple_collision():
+    for k in range(3):
+        g = (2 - k) * STEP_D
+        box_b(-SX - g, SX + g, YC - SY - g, YC + SY + g, TZ, TZ + (k + 1) * STEP_H, None)
+    for ys, d in TEMPLE_STAIRS:
+        flight_collision(-TS_W, TS_W, ys, d, TZ, TS_N, r=TS_R, parapets=False)
+    for x, y in peristyle_axes():
+        box_b(x - 0.9, x + 0.9, y - 0.9, y + 0.9, ZS, ZS + 4.0, None)
+    for x, y, broken in inner_columns():
+        box_b(x - 0.62, x + 0.62, y - 0.62, y + 0.62, ZS, ZS + min(broken or 4.0, 4.0), None)
+    for M, r, L in fallen_drums():
+        tbox(M, -r, r, -r, r, -L / 2, L / 2, None)
+    box_b(-1.85, 1.85, YC - 1.85, YC + 1.85, ZS, ZS + 1.25, None)
+    for M, sx, sy, sz in rubble():
+        tbox(M, -sx / 2, sx / 2, -sy / 2, sy / 2, 0.0, sz, None)
+
+
+# ============================================================================
+# 3. PROPS
+# ============================================================================
+def rod(p0, p1, w, mat):
+    """Square-section bar between two points (tripod legs, polyhedron edges)."""
+    p0, p1 = Vector(p0), Vector(p1)
+    d = (p1 - p0).normalized()
+    a = d.cross(Vector((0, 0, 1)) if abs(d.z) < 0.9 else Vector((1, 0, 0))).normalized() * w
+    b = d.cross(a).normalized() * w
+    tube([[p + a + b, p - a + b, p - a - b, p + a - b] for p in (p0, p1)], mat)
+
+
+def icosahedron(R=2.4):
+    """Plato's 'water' solid, hovering over the temple's pedestal."""
+    phi = (1 + 5 ** 0.5) / 2
+    raw = [(-1, phi, 0), (1, phi, 0), (-1, -phi, 0), (1, -phi, 0), (0, -1, phi), (0, 1, phi),
+           (0, -1, -phi), (0, 1, -phi), (phi, 0, -1), (phi, 0, 1), (-phi, 0, -1), (-phi, 0, 1)]
+    P = [Vector(v).normalized() * R for v in raw]
+    F = [(0, 11, 5), (0, 5, 1), (0, 1, 7), (0, 7, 10), (0, 10, 11), (1, 5, 9), (5, 11, 4), (11, 10, 2),
+         (10, 7, 6), (7, 1, 8), (3, 9, 4), (3, 4, 2), (3, 2, 6), (3, 6, 8), (3, 8, 9), (4, 9, 5),
+         (2, 4, 11), (6, 2, 10), (8, 6, 7), (9, 8, 1)]
+    bm = C.cur.bm
+    V = [bm.verts.new(p) for p in P]
+    C._faces([bm.faces.new([V[i] for i in f]) for f in F], "Crystal")
+    edges = {tuple(sorted((f[i], f[(i + 1) % 3]))) for f in F for i in range(3)}
+    for i, j in edges:
+        rod(P[i] * 1.01, P[j] * 1.01, 0.07, "Gold")
+    for p in P:
+        C.drum(p.x, p.y, p.z - 0.12, p.z + 0.12, 0.14, 8, 0.0, "Gold")
+
+
+def brazier():
+    """Gold tripod fire bowl, origin on the floor. Light comes from Godot."""
+    for k in range(3):
+        a = 2 * math.pi * k / 3
+        rod((0.55 * math.cos(a), 0.55 * math.sin(a), 0.0), (0.26 * math.cos(a), 0.26 * math.sin(a), 1.25),
+            0.035, "Gold")
+    lathe([(0.0, 1.16), (0.3, 1.2), (0.55, 1.35), (0.66, 1.55), (0.6, 1.57), (0.5, 1.44), (0.0, 1.44)],
+          20, "Gold")
+    lathe([(0.0, 1.42), (0.38, 1.46), (0.42, 1.66), (0.3, 1.96), (0.12, 2.26), (0.0, 2.48)], 12, "BrazierFlame")
+
+
+# ============================================================================
+# BUILD + (optional) PREVIEW + EXPORT
+# ============================================================================
+print("Building upper floor + Greek temple...")
+upper = build("UpperFloor", build_upper_floor)
+upper_col = build("UpperFloorCollision-colonly", build_upper_floor_collision)
+temple = build("GreekTemple", build_temple)
+temple_col = build("TempleCollision-colonly", build_temple_collision)
+ico = build("Icosahedron", icosahedron)
+braz = build("Brazier", brazier)
+
+argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+if "--preview" in argv:
+    out = argv[argv.index("--preview") + 1]
+    scene = bpy.context.scene
+    for o in (upper_col, temple_col):
+        o.hide_render = True
+    ico.location = (0.0, YC, ZS + 6.5)
+    braz.location = (11.0, YC + 18.0, ZS)
+    sun = bpy.data.lights.new("PreviewSun", "SUN")
+    sun.energy = 3.0
+    sun.color = (1.0, 0.78, 0.6)
+    sun_obj = bpy.data.objects.new("PreviewSun", sun)
+    scene.collection.objects.link(sun_obj)
+    sun_obj.rotation_euler = (math.radians(55), 0.0, math.radians(140))
+    world = bpy.data.worlds.new("PreviewWorld")
+    scene.world = world
+    try:
+        bg = world.node_tree.nodes["Background"]
+        bg.inputs["Color"].default_value = (0.12, 0.1, 0.25, 1.0)
+        bg.inputs["Strength"].default_value = 0.8
+    except (AttributeError, KeyError):
+        world.color = (0.12, 0.1, 0.25)
+    for eng in ("BLENDER_EEVEE_NEXT", "BLENDER_EEVEE"):
+        try:
+            scene.render.engine = eng
+            break
+        except TypeError:
+            pass
+    scene.render.resolution_x, scene.render.resolution_y = 1280, 720
+    cam_data = bpy.data.cameras.new("PreviewCam")
+    cam_data.lens = 24
+    cam_data.clip_end = 1000.0
+    cam = bpy.data.objects.new("PreviewCam", cam_data)
+    scene.collection.objects.link(cam)
+    scene.camera = cam
+    base, ext = os.path.splitext(out)
+    # a: from the void, looking back at the staircase and the temple
+    # b: standing on the arrival plaza (eye height), looking at the facade
+    for tag, loc, target in (("a", (55.0, 125.0, 34.0), (0.0, 35.0, 20.0)),
+                             ("b", (9.0, 46.0, FLOOR2 + 1.7), (0.0, 20.0, ZS + 8.0)),
+                             # c: close-up of a corner capital + entablature
+                             ("c", (AX + 7.0, YC + AY + 6.0, ZS + 10.5), (AX, YC + AY, ZS + 11.8))):
+        cam.location = loc
+        cam.rotation_euler = (Vector(target) - Vector(loc)).to_track_quat("-Z", "Y").to_euler()
+        scene.render.filepath = f"{base}_{tag}{ext}"
+        bpy.ops.render.render(write_still=True)
+        print(f"Preview written to: {scene.render.filepath}")
+    bpy.data.objects.remove(cam, do_unlink=True)
+    bpy.data.objects.remove(sun_obj, do_unlink=True)
+    ico.location = braz.location = (0.0, 0.0, 0.0)
+
+export([upper, upper_col], "upper_floor.glb")
+export([temple, temple_col], "greek_temple.glb")
+export([ico], "icosahedron.glb")
+export([braz], "brazier.glb")
+print("Done.")

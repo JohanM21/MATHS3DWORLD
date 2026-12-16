@@ -3,7 +3,11 @@ skin" from mixamo.com) onto Avatar1's VRM skeleton, producing baked Idle/Walk/
 Run clips -- replaces the hand-tuned procedural cycles in
 generate_character_animations.py with real motion-capture data.
 
-Run: blender --background --python retarget_mixamo_animations.py -- <vrm_glb> <idle_fbx> <walk_fbx> <run_fbx> <out_glb>
+Run: blender --background --python retarget_mixamo_animations.py -- <vrm_glb> <idle_fbx> <walk_fbx> <run_fbx> <out_glb> [Name=<fbx> ...]
+
+Optional extra clips are given as Name=path pairs after the five required
+arguments, e.g. the stair clips used by player.gd:
+  "StairsUp=animations/Ascending Stairs.fbx" "StairsDown=animations/Descending Stairs.fbx"
 
 Retargeting is done per-bone, per-frame, in true WORLD space (each armature's
 own object.matrix_world -- e.g. Mixamo FBX import's cm-to-m scale and Y-up to
@@ -20,6 +24,12 @@ copy would get wrong.
 Root (Hips) translation is kept only on the vertical axis (scaled to this
 character's height) and zeroed horizontally, since forward/sideways movement
 is driven by the game's own CharacterBody3D, not by root motion.
+
+The vertical part is also DETRENDED: the hips' net rise (or fall) between the
+clip's first and last frame is removed linearly over the clip. Stair clips
+climb ~2 steps per cycle, which would otherwise snap the body back down at
+every loop; the game moves the character up the (ramp) collision itself.
+For flat clips (Idle/Walk/Run) the drift is ~0, so they are unchanged.
 """
 import bpy
 import sys
@@ -30,6 +40,8 @@ IDLE_FBX = sys.argv[sys.argv.index("--") + 2]
 WALK_FBX = sys.argv[sys.argv.index("--") + 3]
 RUN_FBX = sys.argv[sys.argv.index("--") + 4]
 OUT_PATH = sys.argv[sys.argv.index("--") + 5]
+# Extra clips: "Name=path" pairs after the required arguments (e.g. stairs).
+EXTRA_CLIPS = [tuple(a.split("=", 1)) for a in sys.argv[sys.argv.index("--") + 6:] if "=" in a]
 
 # Mixamo bone name -> VRM bone name, listed parent-before-child (required so
 # FK composes correctly as we pose each bone in order).
@@ -114,6 +126,17 @@ def retarget_clip(target_arm, target_pb, target_rest, source_arm, source_pb, sou
     src_action = source_arm.animation_data.action
     f_start, f_end = int(src_action.frame_range[0]), int(src_action.frame_range[1])
 
+    # Net vertical drift of the source hips over the clip (stairs: ~2 steps),
+    # removed linearly below so the clip loops in place.
+    hips_z = []
+    for f in (f_start, f_end):
+        bpy.context.scene.frame_set(f)
+        bpy.context.view_layer.update()
+        hips_z.append(pose_world(source_arm, source_pb[HIPS_SOURCE]).translation.z)
+    drift = hips_z[1] - hips_z[0]
+    span = max(1, f_end - f_start)
+    print(f"[retarget] {clip_name}: frames {f_start}-{f_end}, hips drift {drift * hips_scale_z:+.3f} m (removed)")
+
     reset_target(target_pb)
     for f in range(f_start, f_end + 1):
         bpy.context.scene.frame_set(f)
@@ -130,6 +153,7 @@ def retarget_clip(target_arm, target_pb, target_rest, source_arm, source_pb, sou
             _, _, scale = tpb.matrix.decompose()
             if tgt_name == HIPS_TARGET:
                 dz = s_pose_world.translation.z - source_rest[HIPS_SOURCE].translation.z
+                dz -= drift * (f - f_start) / span   # detrend (see module docstring)
                 loc_world = target_rest[HIPS_TARGET].translation + Vector((0.0, 0.0, dz * hips_scale_z))
             else:
                 loc_world = pose_world(target_arm, tpb).translation
@@ -166,7 +190,7 @@ def main():
 
     hips_scale_z = None
 
-    for clip_name, fbx_path in [("Idle", IDLE_FBX), ("Walk", WALK_FBX), ("Run", RUN_FBX)]:
+    for clip_name, fbx_path in [("Idle", IDLE_FBX), ("Walk", WALK_FBX), ("Run", RUN_FBX)] + EXTRA_CLIPS:
         source_arm, new_objs = import_fbx_armature(fbx_path)
 
         source_pb, source_rest = {}, {}

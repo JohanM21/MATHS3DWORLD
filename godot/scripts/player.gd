@@ -8,6 +8,27 @@ const JUMP_VELOCITY := 4.5
 const MOUSE_SENSITIVITY := 0.003
 const DOUBLE_TAP_WINDOW := 0.3  # seconds allowed between taps to count as a double-tap
 const DIRECTION_ACTIONS := ["move_forward", "move_back", "move_left", "move_right"]
+const LOOP_CLIPS := ["Idle", "Walk", "Run", "StairsUp", "StairsDown"]
+
+# --- Stairs: walking on a sloped floor that belongs to a node in `stairs_group`
+# (the collider or any parent, e.g. an instanced stairs .glb put in that group)
+# plays StairsUp / StairsDown instead of Walk / Run. Stairs are collided as
+# smooth ramps (see blender/scripts/generate_greek_temple.py), so the slope
+# angle tells "on the steps" apart from the flat landings. Opt-in by group so
+# ordinary hills (Arithmetic Fields) keep the normal walk.
+## Group marking stair colliders. Empty = any slope steeper than the angle below.
+@export var stairs_group: StringName = &"stairs"
+## Floors steeper than this (degrees) count as stairs.
+@export var stairs_min_angle_deg := 15.0
+## Horizontal speed multiplier while on stairs (climbing is slower than walking).
+@export var stairs_speed_factor := 0.75
+## Playback speed of the stair clips when walking / running up or down.
+@export var stairs_walk_anim_speed := 1.5
+@export var stairs_run_anim_speed := 2.2
+## Keeps the body glued to the ramp going down (else it hops off each frame).
+@export var floor_snap := 0.5
+## The stair clip is kept this long after leaving the slope (no flicker at landings).
+@export var stairs_hold_time := 0.15
 
 @onready var spring_arm: SpringArm3D = $SpringArm3D
 @onready var camera: Camera3D = $SpringArm3D/Camera3D
@@ -29,12 +50,16 @@ var _double_tap_running: Dictionary = {}
 # open, so typed letters (W/A/S/D, Space...) don't walk/jump the character and
 # the mouse doesn't orbit the camera. Gravity and slowing down still apply.
 var controls_enabled := true
+# Stairs state: +1 going up, -1 going down, 0 not on stairs (see _stairs_direction).
+var _stairs_dir := 0
+var _stairs_hold := 0.0
 
 func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-	# glTF import defaults clips to play-once; force Idle/Walk/Run to loop.
+	floor_snap_length = floor_snap
+	# glTF import defaults clips to play-once; force the locomotion clips to loop.
 	if anim_player != null:
-		for clip_name in ["Idle", "Walk", "Run"]:
+		for clip_name in LOOP_CLIPS:
 			if anim_player.has_animation(clip_name):
 				anim_player.get_animation(clip_name).loop_mode = Animation.LOOP_LINEAR
 		if anim_player.has_animation("Idle"):
@@ -93,6 +118,9 @@ func _physics_process(delta: float) -> void:
 
 	var is_running := controls_enabled and (Input.is_action_pressed("run") or _double_tap_running.values().has(true))
 	var speed := RUN_SPEED if is_running else SPEED
+	# Stairs (detected from last frame's floor) slow the walk a little.
+	if _stairs_dir != 0:
+		speed *= stairs_speed_factor
 	if move_dir.length() > 0.01:
 		velocity.x = move_dir.x * speed
 		velocity.z = move_dir.z * speed
@@ -105,13 +133,70 @@ func _physics_process(delta: float) -> void:
 
 	_update_animation(has_input, is_running)
 	move_and_slide()
+	_update_stairs(move_dir, delta)
+
+
+# On a stairs ramp after this frame's move? Held briefly so the clip doesn't
+# flicker on the edge between a flight and a landing.
+func _update_stairs(move_dir: Vector3, delta: float) -> void:
+	var dir := _stairs_direction(move_dir)
+	if dir != 0:
+		_stairs_dir = dir
+		_stairs_hold = stairs_hold_time
+	else:
+		_stairs_hold -= delta
+		if _stairs_hold <= 0.0:
+			_stairs_dir = 0
+
+
+# +1 = moving uphill on stairs, -1 = downhill, 0 = flat / not stairs / sideways.
+func _stairs_direction(move_dir: Vector3) -> int:
+	if not is_on_floor() or move_dir.length() < 0.01:
+		return 0
+	var n := get_floor_normal()
+	if n.angle_to(Vector3.UP) < deg_to_rad(stairs_min_angle_deg):
+		return 0
+	if stairs_group != &"" and not _floor_in_stairs_group():
+		return 0
+	# The floor normal leans downhill, so uphill is minus its horizontal part.
+	var uphill := Vector3(-n.x, 0.0, -n.z).normalized()
+	var along := move_dir.normalized().dot(uphill)
+	if absf(along) < 0.3:
+		return 0  # walking across the flight: keep the normal walk
+	return 1 if along > 0.0 else -1
+
+
+func _floor_in_stairs_group() -> bool:
+	# Short ray down to find the floor body: the slide collision list misses it
+	# while floor-snapping down a ramp. Only runs on steep floors while moving.
+	var q := PhysicsRayQueryParameters3D.create(global_position + up_direction * 0.3,
+		global_position - up_direction * 0.6, collision_mask, [get_rid()])
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	if hit.is_empty():
+		return false
+	var node := hit.collider as Node
+	# Imported .glb: the StaticBody3D is a few levels below the grouped instance.
+	for _level in 5:
+		if node == null:
+			break
+		if node.is_in_group(stairs_group):
+			return true
+		node = node.get_parent()
+	return false
 
 func _update_animation(is_moving: bool, is_running: bool) -> void:
 	if anim_player == null:
 		return
 	var target := "Idle"
+	var anim_speed := 1.0
 	if is_moving:
 		target = "Run" if is_running else "Walk"
-	# Blend (0.2s) instead of hard-cutting so Idle<->Walk<->Run don't pop.
+		# On stairs: the climbing / descending clip (if the avatar has it).
+		var stairs_clip := "StairsUp" if _stairs_dir > 0 else "StairsDown"
+		if _stairs_dir != 0 and anim_player.has_animation(stairs_clip):
+			target = stairs_clip
+			anim_speed = stairs_run_anim_speed if is_running else stairs_walk_anim_speed
+	anim_player.speed_scale = anim_speed
+	# Blend (0.2s) instead of hard-cutting so Idle<->Walk<->Run<->Stairs don't pop.
 	if anim_player.current_animation != target and anim_player.has_animation(target):
 		anim_player.play(target, 0.2)

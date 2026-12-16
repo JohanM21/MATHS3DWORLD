@@ -381,6 +381,7 @@ VW = 2 * COL_X     # vault span
 VR, VC, _ = _arch_geom(VW, 1.0)
 APEX = SPRING + math.sqrt(VR * VR - VC * VC)
 WIN_W, WIN_SILL, WIN_APEX = 3.4, 3.6, 11.6
+PORTAL_GAP = 6.0   # walkable width through the far portal (= grand staircase width)
 COL_YS = [Y_FIRST + BAY * k for k in range(NB + 1)]
 BAY_CENTRES = [Y_FIRST + BAY * (k + 0.5) for k in range(NB)]
 
@@ -596,8 +597,12 @@ def build_hall_collision():
     mat = None
     for side in (-1, 1):
         box_b(side * (HW - 0.2), side * (HW + 1.2), -END_Y - 1, END_Y + 1, 0.0, 6.0, mat)
-    for y0, y1 in ((END_Y - 0.05, END_Y + 1.2), (-END_Y - 1.2, -END_Y + 0.05)):
-        box_b(-HW - 1, HW + 1, y0, y1, 0.0, 6.0, mat)
+    # near wall: solid. Far wall: split, leaving a PORTAL_GAP-wide opening on
+    # the axis so the player can walk out onto the grand staircase
+    # (generate_greek_temple.py; its first flight is exactly this wide).
+    box_b(-HW - 1, HW + 1, -END_Y - 1.2, -END_Y + 0.05, 0.0, 6.0, mat)
+    for side in (-1, 1):
+        box_b(side * PORTAL_GAP / 2, side * (HW + 1), END_Y - 0.05, END_Y + 1.2, 0.0, 6.0, mat)
     for side in (-1, 1):
         for y in COL_YS:
             box_b(side * COL_X - 1.25, side * COL_X + 1.25, y - 1.25, y + 1.25, 0.0, 6.0, mat)
@@ -608,10 +613,13 @@ def build_hall_collision():
             box_b(cx - side * 1.3, cx + side * 0.65, cy - 1.9, cy + 1.9, 0.0, 1.2, mat)
 
 
-print("Building castle hall...")
-hall = build("CastleHall", build_hall)
-col = build("HallCollision-colonly", build_hall_collision)
-export([hall, col], "castle_hall.glb")
+# Builds/exports only when run directly: generate_greek_temple.py imports this
+# file as a module to reuse its materials, primitives and hall dimensions.
+if __name__ == "__main__":
+    print("Building castle hall...")
+    hall = build("CastleHall", build_hall)
+    col = build("HallCollision-colonly", build_hall_collision)
+    export([hall, col], "castle_hall.glb")
 
 
 # ============================================================================
@@ -751,18 +759,19 @@ def clock():
     disc(M, 0.0, 0.0, 0.06, 0.04, "Gold", n=12, off=0.13)
 
 
-print("Building props...")
-export([build("Chandelier", chandelier, 0.0)], "chandelier.glb")
-export([build("ChandelierHanging", chandelier, 22.0)], "chandelier_hanging.glb")
-export([build("Chair", chair, Matrix.Identity(4))], "chair.glb")
-export([build("Table", table, Matrix.Identity(4))], "table.glb")
-export([build("Book", book, False)], "book.glb")
-export([build("OpenBook", book, True)], "open_book.glb")
-for kind in CHESS:
-    for colour, mat in (("white", "ChessWhite"), ("black", "ChessBlack")):
-        export([build(f"Chess_{kind}_{colour}", chess_piece, kind, mat)], f"chess_{kind}_{colour}.glb")
-export([build("SpiralStair", spiral_stair)], "spiral_stair.glb")
-export([build("StairFlight", stair_flight)], "stair_flight.glb")
-export([build("Door", door)], "door.glb")
-export([build("Clock", clock)], "clock.glb")
-print("Done.")
+if __name__ == "__main__":
+    print("Building props...")
+    export([build("Chandelier", chandelier, 0.0)], "chandelier.glb")
+    export([build("ChandelierHanging", chandelier, 22.0)], "chandelier_hanging.glb")
+    export([build("Chair", chair, Matrix.Identity(4))], "chair.glb")
+    export([build("Table", table, Matrix.Identity(4))], "table.glb")
+    export([build("Book", book, False)], "book.glb")
+    export([build("OpenBook", book, True)], "open_book.glb")
+    for kind in CHESS:
+        for colour, mat in (("white", "ChessWhite"), ("black", "ChessBlack")):
+            export([build(f"Chess_{kind}_{colour}", chess_piece, kind, mat)], f"chess_{kind}_{colour}.glb")
+    export([build("SpiralStair", spiral_stair)], "spiral_stair.glb")
+    export([build("StairFlight", stair_flight)], "stair_flight.glb")
+    export([build("Door", door)], "door.glb")
+    export([build("Clock", clock)], "clock.glb")
+    print("Done.")

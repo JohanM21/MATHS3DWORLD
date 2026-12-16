@@ -52,6 +52,7 @@ run={
 lights_and_shadows/directional_shadow/size=2048
 lights_and_shadows/directional_shadow/soft_shadow_filter_quality=0
 anti_aliasing/quality/screen_space_aa=2
+occlusion_culling/use_occlusion_culling=true
 
 [shader_globals]
 

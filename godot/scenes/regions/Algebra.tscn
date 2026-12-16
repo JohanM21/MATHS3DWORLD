@@ -10,8 +10,12 @@
 ;   Moonlight   light shafts + floor light pools through the open +X windows
 ;   Floaters    props drifting in the air (scripts/region/floater.gd)
 ;   Void        things floating in the starry void beyond the open portal
+;   UpperFloor  grand staircase out of the portal, up and back onto a floor
+;               over the vault (y 33) + open Greek temple, braziers, temple
+;               maths cards (built by blender/scripts/generate_greek_temple.py)
 ;   MaterialSwap  names from Blender -> Godot shaders (vault, marble, glass)
-; PERF (Intel Iris Xe): no real shadows, no volumetric fog, probe renders once.
+; PERF (Intel Iris Xe): no real shadows, no volumetric fog, probe renders once;
+; a box occluder in the upper floor hides the temple from the hall and back.
 
 [ext_resource type="PackedScene" path="res://scenes/regions/RegionTemplate.tscn" id="1_template"]
 [ext_resource type="Resource" path="res://resources/regions/algebra_profile.tres" id="2_profile"]
@@ -45,6 +49,12 @@
 [ext_resource type="PackedScene" path="res://assets/models/castle/chess_queen_white.glb" id="31_queen_w"]
 [ext_resource type="PackedScene" path="res://assets/models/castle/chess_king_black.glb" id="32_king_b"]
 [ext_resource type="Shader" path="res://shaders/castle_wall.gdshader" id="33_wall"]
+[ext_resource type="PackedScene" path="res://assets/models/castle/upper_floor.glb" id="34_upper"]
+[ext_resource type="PackedScene" path="res://assets/models/castle/greek_temple.glb" id="35_temple"]
+[ext_resource type="PackedScene" path="res://assets/models/castle/icosahedron.glb" id="36_ico"]
+[ext_resource type="PackedScene" path="res://assets/models/castle/brazier.glb" id="37_brazier"]
+[ext_resource type="Shader" path="res://shaders/temple_stone.gdshader" id="38_tstone"]
+[ext_resource type="Script" path="res://scripts/math/math_area.gd" id="39_marea"]
 
 [sub_resource type="ShaderMaterial" id="Mat_Floor"]
 shader = ExtResource("4_floor")
@@ -83,6 +93,24 @@ shader = ExtResource("7_glass")
 render_priority = 1
 shader = ExtResource("8_beam")
 
+; upper floor / temple: warm limestone flagstones + courses (temple_stone)
+[sub_resource type="ShaderMaterial" id="Mat_TempleStone"]
+shader = ExtResource("38_tstone")
+
+; temple columns + entablature: warm, sun-bleached marble (castle_marble)
+[sub_resource type="ShaderMaterial" id="Mat_TempleMarble"]
+shader = ExtResource("6_marble")
+shader_parameter/base_color = Color(0.9, 0.84, 0.76, 1)
+shader_parameter/vein_color = Color(0.72, 0.62, 0.6, 1)
+shader_parameter/streak_color = Color(1, 0.95, 0.9, 1)
+shader_parameter/vein_scale = 0.35
+shader_parameter/roughness = 0.4
+shader_parameter/emission_energy = 0.04
+
+; hides whatever is fully behind the upper floor (temple <-> hall)
+[sub_resource type="BoxOccluder3D" id="Occ_UpperFloor"]
+size = Vector3(47, 1.2, 103)
+
 [sub_resource type="PlaneMesh" id="PlaneMesh_Floor"]
 size = Vector2(28.2, 98.4)
 
@@ -99,6 +127,12 @@ profile = ExtResource("2_profile")
 ; spawn at the entrance, looking down the hall towards the portal (-Z)
 [node name="Player" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.2, 42)
+
+; hall cards + the temple's (UpperFloor/TempleMathArea), one shared HUD/XP.
+; Floor ray from 4 m up: the hall's cards must not land on the upper floor.
+[node name="MathField" parent="."]
+extra_areas = Array[NodePath]([NodePath("../UpperFloor/TempleMathArea")])
+floor_probe_height = 4.0
 
 [node name="Castle" parent="." instance=ExtResource("3_hall")]
 
@@ -130,6 +164,8 @@ swaps = {
 "Marble": SubResource("Mat_Marble"),
 "Plaster": SubResource("Mat_Wall"),
 "StainedGlass": SubResource("Mat_Glass"),
+"TempleMarble": SubResource("Mat_TempleMarble"),
+"TempleStone": SubResource("Mat_TempleStone"),
 "Vault": SubResource("Mat_Vault")
 }
 
@@ -424,43 +460,223 @@ bob_height = 0.4
 
 ; ---------------------------------------------------------------- the void
 ; seen through the open portal: stairs to nowhere and drifting royalty
+; (kept clear of the real grand staircase, which runs between them)
 [node name="Void" type="Node3D" parent="."]
 
 [node name="SpiralStair" parent="Void" instance=ExtResource("29_spiral")]
-position = Vector3(0, -6, -64)
+position = Vector3(-13, -6, -66)
 script = ExtResource("12_float")
 spin_speed = 2.0
 bob_height = 0.6
 sway_deg = 2.0
 
 [node name="Flight1" parent="Void" instance=ExtResource("30_flight")]
-position = Vector3(-5, 3, -58)
+position = Vector3(-10, 4, -58)
 rotation_degrees = Vector3(0, 30, 20)
 script = ExtResource("12_float")
 spin_speed = 1.0
 
 [node name="Flight2" parent="Void" instance=ExtResource("30_flight")]
-position = Vector3(6, 9, -70)
+position = Vector3(19, 11, -72)
 rotation_degrees = Vector3(10, -40, -30)
 script = ExtResource("12_float")
 spin_speed = -1.0
 
 [node name="Flight3" parent="Void" instance=ExtResource("30_flight")]
-position = Vector3(2, -2, -54)
+position = Vector3(-8, -4, -53)
 rotation_degrees = Vector3(-20, 10, 0)
 script = ExtResource("12_float")
 spin_speed = 1.5
 
 [node name="QueenWhite" parent="Void" instance=ExtResource("31_queen_w")]
-position = Vector3(-8, 6, -80)
+position = Vector3(-13, 6, -82)
 rotation_degrees = Vector3(0, 0, 25)
 scale = Vector3(4, 4, 4)
 script = ExtResource("12_float")
 spin_speed = 2.0
 
 [node name="KingBlack" parent="Void" instance=ExtResource("32_king_b")]
-position = Vector3(9, 2, -86)
+position = Vector3(21, 1, -88)
 rotation_degrees = Vector3(0, 0, -20)
 scale = Vector3(4, 4, 4)
 script = ExtResource("12_float")
 spin_speed = -2.0
+
+; ---------------------------------------------------------------- upper floor
+; Grand staircase out of the portal into the void (x -3..3), turning landing
+; at y 16 (z -87..-93), back up (x 7..13) onto a floor laid over the vault
+; (top y 33), with an open Greek temple (stylobate y 34.35, centred z = 6).
+; Both glbs are in group "stairs": player.gd plays the stair clips on their
+; ramp collision. Built by blender/scripts/generate_greek_temple.py.
+[node name="UpperFloor" type="Node3D" parent="."]
+
+[node name="Stairs" parent="UpperFloor" groups=["stairs"] instance=ExtResource("34_upper")]
+
+[node name="Temple" parent="UpperFloor" groups=["stairs"] instance=ExtResource("35_temple")]
+
+[node name="FloorOccluder" type="OccluderInstance3D" parent="UpperFloor"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 32.25, 2)
+occluder = SubResource("Occ_UpperFloor")
+
+; Plato's icosahedron hovering over the temple's centre pedestal
+[node name="Icosahedron" parent="UpperFloor" instance=ExtResource("36_ico")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 40.85, 6)
+script = ExtResource("12_float")
+bob_height = 0.5
+spin_speed = 8.0
+sway_deg = 6.0
+
+; maths cards wander between the temple's columns (shared with MathField)
+[node name="TempleMathArea" type="Marker3D" parent="UpperFloor"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 34.35, 6)
+script = ExtResource("39_marea")
+size = Vector2(26, 64)
+problem_count = 8
+
+; fire bowls: temple aisles, staircase arrival, landings. No shadows; the
+; lights fade out with distance so they cost nothing from the hall.
+[node name="Braziers" type="Node3D" parent="UpperFloor"]
+
+[node name="TempleNW" parent="UpperFloor/Braziers" instance=ExtResource("37_brazier")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -11, 34.35, -12)
+
+[node name="Light" type="OmniLight3D" parent="UpperFloor/Braziers/TempleNW"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.1, 0)
+light_color = Color(1, 0.62, 0.32, 1)
+light_energy = 2.5
+omni_range = 16.0
+distance_fade_enabled = true
+distance_fade_begin = 60.0
+distance_fade_length = 15.0
+
+[node name="TempleNE" parent="UpperFloor/Braziers" instance=ExtResource("37_brazier")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 11, 34.35, -12)
+
+[node name="Light" type="OmniLight3D" parent="UpperFloor/Braziers/TempleNE"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.1, 0)
+light_color = Color(1, 0.62, 0.32, 1)
+light_energy = 2.5
+omni_range = 16.0
+distance_fade_enabled = true
+distance_fade_begin = 60.0
+distance_fade_length = 15.0
+
+[node name="TempleW" parent="UpperFloor/Braziers" instance=ExtResource("37_brazier")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -11, 34.35, 6)
+
+[node name="Light" type="OmniLight3D" parent="UpperFloor/Braziers/TempleW"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.1, 0)
+light_color = Color(1, 0.62, 0.32, 1)
+light_energy = 2.5
+omni_range = 16.0
+distance_fade_enabled = true
+distance_fade_begin = 60.0
+distance_fade_length = 15.0
+
+[node name="TempleE" parent="UpperFloor/Braziers" instance=ExtResource("37_brazier")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 11, 34.35, 6)
+
+[node name="Light" type="OmniLight3D" parent="UpperFloor/Braziers/TempleE"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.1, 0)
+light_color = Color(1, 0.62, 0.32, 1)
+light_energy = 2.5
+omni_range = 16.0
+distance_fade_enabled = true
+distance_fade_begin = 60.0
+distance_fade_length = 15.0
+
+[node name="TempleSW" parent="UpperFloor/Braziers" instance=ExtResource("37_brazier")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -11, 34.35, 24)
+
+[node name="Light" type="OmniLight3D" parent="UpperFloor/Braziers/TempleSW"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.1, 0)
+light_color = Color(1, 0.62, 0.32, 1)
+light_energy = 2.5
+omni_range = 16.0
+distance_fade_enabled = true
+distance_fade_begin = 60.0
+distance_fade_length = 15.0
+
+[node name="TempleSE" parent="UpperFloor/Braziers" instance=ExtResource("37_brazier")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 11, 34.35, 24)
+
+[node name="Light" type="OmniLight3D" parent="UpperFloor/Braziers/TempleSE"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.1, 0)
+light_color = Color(1, 0.62, 0.32, 1)
+light_energy = 2.5
+omni_range = 16.0
+distance_fade_enabled = true
+distance_fade_begin = 60.0
+distance_fade_length = 15.0
+
+[node name="ArrivalL" parent="UpperFloor/Braziers" instance=ExtResource("37_brazier")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5.2, 33, -47.5)
+
+[node name="Light" type="OmniLight3D" parent="UpperFloor/Braziers/ArrivalL"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.1, 0)
+light_color = Color(1, 0.62, 0.32, 1)
+light_energy = 2.0
+omni_range = 14.0
+distance_fade_enabled = true
+distance_fade_begin = 60.0
+distance_fade_length = 15.0
+
+[node name="ArrivalR" parent="UpperFloor/Braziers" instance=ExtResource("37_brazier")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14.8, 33, -47.5)
+
+[node name="Light" type="OmniLight3D" parent="UpperFloor/Braziers/ArrivalR"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.1, 0)
+light_color = Color(1, 0.62, 0.32, 1)
+light_energy = 2.0
+omni_range = 14.0
+distance_fade_enabled = true
+distance_fade_begin = 60.0
+distance_fade_length = 15.0
+
+[node name="LandingA" parent="UpperFloor/Braziers" instance=ExtResource("37_brazier")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.1, 8, -69.6)
+
+[node name="Light" type="OmniLight3D" parent="UpperFloor/Braziers/LandingA"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.1, 0)
+light_color = Color(1, 0.62, 0.32, 1)
+light_energy = 1.5
+omni_range = 10.0
+distance_fade_enabled = true
+distance_fade_begin = 60.0
+distance_fade_length = 15.0
+
+[node name="TurnL" parent="UpperFloor/Braziers" instance=ExtResource("37_brazier")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.1, 16, -92.4)
+
+[node name="Light" type="OmniLight3D" parent="UpperFloor/Braziers/TurnL"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.1, 0)
+light_color = Color(1, 0.62, 0.32, 1)
+light_energy = 1.5
+omni_range = 10.0
+distance_fade_enabled = true
+distance_fade_begin = 60.0
+distance_fade_length = 15.0
+
+[node name="TurnR" parent="UpperFloor/Braziers" instance=ExtResource("37_brazier")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 12.1, 16, -92.4)
+
+[node name="Light" type="OmniLight3D" parent="UpperFloor/Braziers/TurnR"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.1, 0)
+light_color = Color(1, 0.62, 0.32, 1)
+light_energy = 1.5
+omni_range = 10.0
+distance_fade_enabled = true
+distance_fade_begin = 60.0
+distance_fade_length = 15.0
+
+[node name="LandingB" parent="UpperFloor/Braziers" instance=ExtResource("37_brazier")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 12.1, 24, -69.6)
+
+[node name="Light" type="OmniLight3D" parent="UpperFloor/Braziers/LandingB"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.1, 0)
+light_color = Color(1, 0.62, 0.32, 1)
+light_energy = 1.5
+omni_range = 10.0
+distance_fade_enabled = true
+distance_fade_begin = 60.0
+distance_fade_length = 15.0

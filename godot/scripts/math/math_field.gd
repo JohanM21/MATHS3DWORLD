@@ -34,6 +34,13 @@ const XPSystem := preload("res://scripts/xp_system.gd")
 ## Rectangular area instead (full X/Z size, centre = this node), for indoor
 ## regions; set by the RegionProfile. ZERO = use `area_radius`.
 @export var area_size := Vector2.ZERO
+## More wander areas (scripts/math/math_area.gd nodes, e.g. another floor):
+## each adds its own cards, all sharing this field's answer box / XP / counter.
+@export var extra_areas: Array[NodePath] = []
+## Cards look for their floor from this high above their area's centre. Lower
+## it when another floor lies above the area (Algebra: the temple over the
+## hall), else the hall's cards would land on the upper floor.
+@export var floor_probe_height := 50.0
 ## New problems appear at least this far from the player (out of the way).
 @export var min_spawn_distance := 14.0
 ## Horizontal player->problem distance at which the answer box opens.
@@ -100,17 +107,25 @@ func _ready() -> void:
 	var exclude: Array[RID] = []
 	if _player is CollisionObject3D:
 		exclude.append((_player as CollisionObject3D).get_rid())
-	for i in problem_count:
-		var p := problem_scene.instantiate() as MathProblem
-		add_child(p)
-		p.area_center = global_position
-		p.area_radius = area_radius
-		p.area_size = area_size
-		p.ray_exclude = exclude
-		p.vanished.connect(_on_problem_vanished)
-		_problems.append(p)
-		# First wave: some can be near the start so there's something to see.
-		_spawn(p, 6.0)
+	# This node's own area first, then every extra MathArea: [centre, radius, size, count].
+	var areas: Array = [[global_position, area_radius, area_size, problem_count]]
+	for path in extra_areas:
+		var a := get_node_or_null(path) as Node3D
+		if a != null:
+			areas.append([a.global_position, a.get("radius"), a.get("size"), a.get("problem_count")])
+	for area in areas:
+		for i in int(area[3]):
+			var p := problem_scene.instantiate() as MathProblem
+			add_child(p)
+			p.area_center = area[0]
+			p.area_radius = area[1]
+			p.area_size = area[2]
+			p.probe_height = floor_probe_height
+			p.ray_exclude = exclude
+			p.vanished.connect(_on_problem_vanished)
+			_problems.append(p)
+			# First wave: some can be near the start so there's something to see.
+			_spawn(p, 6.0)
 
 
 func _process(_delta: float) -> void:
@@ -225,18 +240,20 @@ func _spawn(p: MathProblem, min_player_dist: float) -> void:
 		legendary_tier > 0 and tier >= legendary_tier)
 
 
-# Random point in the area, away from the player and from the other problems.
+# Random point in the card's own area, away from the player and from the other problems.
 func _spawn_point(min_player_dist: float, self_p: MathProblem) -> Vector3:
 	var ppos := _player.global_position if _player else Vector3(INF, 0, INF)
-	var fallback := global_position
+	var fallback := self_p.area_center
 	for attempt in 24:
-		var pt := MathProblem.area_point(_rng, global_position, area_radius, area_size)
+		var pt := MathProblem.area_point(_rng, self_p.area_center, self_p.area_radius, self_p.area_size)
 		fallback = pt
 		if Vector2(pt.x - ppos.x, pt.z - ppos.z).length() < min_player_dist:
 			continue
 		var crowded := false
 		for q in _problems:
-			if q != self_p and q.visible and Vector2(pt.x - q.global_position.x, pt.z - q.global_position.z).length() < 6.0:
+			# (same floor only: cards of an area above/below don't crowd this one)
+			if q != self_p and q.visible and absf(q.area_center.y - self_p.area_center.y) < 1.0 \
+					and Vector2(pt.x - q.global_position.x, pt.z - q.global_position.z).length() < 6.0:
 				crowded = true
 				break
 		if not crowded:
