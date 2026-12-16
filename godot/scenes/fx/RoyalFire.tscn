@@ -1,0 +1,121 @@
+[gd_scene format=3]
+
+[ext_resource type="Shader" path="res://shaders/fire.gdshader" id="1_fire"]
+[ext_resource type="Script" path="res://scripts/region/flicker_light.gd" id="2_flicker"]
+
+[sub_resource type="QuadMesh" id="Quad_Flame"]
+size = Vector2(1.3, 2.0)
+
+[sub_resource type="ShaderMaterial" id="Mat_Flame"]
+render_priority = 1
+shader = ExtResource("1_fire")
+shader_parameter/cup_offset = 0.98
+shader_parameter/core_color = Color(1, 0.92, 0.69, 1)
+shader_parameter/body_color = Color(1, 0.53, 0.12, 1)
+shader_parameter/tip_color = Color(0.74, 0.16, 0.035, 1)
+shader_parameter/turbulence = 1.55
+shader_parameter/speed = 1.24
+shader_parameter/energy = 2.2
+
+[sub_resource type="Gradient" id="Grad_Glow"]
+colors = PackedColorArray(1, 0.55, 0.14, 0.44, 0.85, 0.18, 0.02, 0)
+
+[sub_resource type="GradientTexture2D" id="Tex_Glow"]
+gradient = SubResource("Grad_Glow")
+width = 64
+height = 64
+fill = 1
+fill_from = Vector2(0.5, 0.5)
+fill_to = Vector2(0.5, 0)
+
+[sub_resource type="StandardMaterial3D" id="Mat_Glow"]
+render_priority = 1
+transparency = 1
+blend_mode = 1
+shading_mode = 0
+albedo_texture = SubResource("Tex_Glow")
+billboard_mode = 1
+
+[sub_resource type="QuadMesh" id="Quad_Glow"]
+size = Vector2(1.3, 1.3)
+
+[sub_resource type="Gradient" id="Grad_Ember"]
+offsets = PackedFloat32Array(0, 0.15, 1)
+colors = PackedColorArray(1, 0.94, 0.62, 0, 1, 0.72, 0.23, 1, 1, 0.18, 0.02, 0)
+
+[sub_resource type="GradientTexture1D" id="Tex_Ember"]
+gradient = SubResource("Grad_Ember")
+
+[sub_resource type="ParticleProcessMaterial" id="Proc_Ember"]
+emission_shape = 1
+emission_sphere_radius = 0.18
+direction = Vector3(0, 1, 0)
+spread = 20.0
+initial_velocity_min = 0.5
+initial_velocity_max = 1.65
+gravity = Vector3(0, 0.25, 0)
+damping_min = 0.2
+damping_max = 0.4
+scale_min = 0.6
+scale_max = 1.3
+color_ramp = SubResource("Tex_Ember")
+
+; round soft dot for the embers (else they render as squares)
+[sub_resource type="Gradient" id="Grad_Dot"]
+colors = PackedColorArray(1, 1, 1, 1, 1, 1, 1, 0)
+
+[sub_resource type="GradientTexture2D" id="Tex_Dot"]
+gradient = SubResource("Grad_Dot")
+width = 16
+height = 16
+fill = 1
+fill_from = Vector2(0.5, 0.5)
+fill_to = Vector2(0.5, 0)
+
+[sub_resource type="StandardMaterial3D" id="Mat_Ember"]
+transparency = 1
+blend_mode = 1
+shading_mode = 0
+vertex_color_use_as_albedo = true
+albedo_texture = SubResource("Tex_Dot")
+billboard_mode = 3
+
+[sub_resource type="QuadMesh" id="Quad_Ember"]
+material = SubResource("Mat_Ember")
+size = Vector2(0.024, 0.048)
+
+[node name="Fire" type="Node3D"]
+
+[node name="Flame" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.98, 0)
+cast_shadow = 0
+mesh = SubResource("Quad_Flame")
+material_override = SubResource("Mat_Flame")
+
+; behind the flame's lower half (not on the bowl: that whitened its rim)
+[node name="Glow" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.65, 0)
+cast_shadow = 0
+mesh = SubResource("Quad_Glow")
+material_override = SubResource("Mat_Glow")
+
+[node name="Embers" type="GPUParticles3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.3, 0)
+cast_shadow = 0
+amount = 18
+lifetime = 1.8
+randomness = 0.5
+visibility_aabb = AABB(-1.5, -0.5, -1.5, 3, 4, 3)
+process_material = SubResource("Proc_Ember")
+draw_pass_1 = SubResource("Quad_Ember")
+
+; above the bowl (not inside it: that made a white hot spot on the gold)
+[node name="Light" type="OmniLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.0, 0)
+script = ExtResource("2_flicker")
+light_color = Color(1, 0.61, 0.31, 1)
+light_energy = 1.8
+omni_range = 11.0
+distance_fade_enabled = true
+distance_fade_begin = 60.0
+distance_fade_length = 15.0

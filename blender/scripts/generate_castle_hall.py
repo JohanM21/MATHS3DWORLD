@@ -36,6 +36,7 @@ import bpy
 import bmesh
 import math
 import os
+import sys
 from mathutils import Matrix, Vector
 
 bpy.ops.object.select_all(action="SELECT")
@@ -59,6 +60,9 @@ MAT_DEFS = {
     "Stone":        ((0.60, 0.58, 0.60, 1.0), 0.80, 0.0, None, 0.0),
     "Wood":         ((0.22, 0.11, 0.05, 1.0), 0.55, 0.0, None, 0.0),
     "Velvet":       ((0.50, 0.02, 0.12, 1.0), 0.90, 0.0, None, 0.0),
+    "Aurum":        ((1.0, 0.53, 0.13, 1), 0.24, 0.68, (1, 0.42, 0.09, 1), 0.24),
+    "Prism":        ((1, .87, .66, 1), .09, .44, (1, .72, .4, 1), .43),
+    "Glint":        ((1, .94, .8, 1), .08, .3, (1, .79, .49, 1), 2.8),
     "StainedGlass": ((0.05, 0.08, 0.30, 1.0), 0.20, 0.0, (0.2, 0.35, 1.0, 1.0), 3.0),
     "Dark":         ((0.02, 0.015, 0.02, 1.0), 0.90, 0.0, None, 0.0),
     "CandleWax":    ((0.90, 0.86, 0.78, 1.0), 0.60, 0.0, None, 0.0),
@@ -530,10 +534,24 @@ def build_hall():
             prism(M, [(L, TOPW), (R, TOPW)] + _head(uc, ws, WIN_W, 8), WALL_T, "Plaster", off=-WALL_T)
             arch_ring(M, uc, WIN_SILL, WIN_W, WIN_APEX - WIN_SILL, 0.0, 0.28, 0.16, "Gold", n=8)
             rect(M, L - 0.25, R + 0.25, WIN_SILL - 0.22, WIN_SILL, 0.32, "Stone")
-            # two-light tracery: mullion + oculus (silhouettes against the stars)
-            rect(M, uc - 0.12, uc + 0.12, WIN_SILL, ws, 0.24, "Stone", off=-0.52)
-            circle_ring(M, uc, ws + (WIN_APEX - ws) * 0.42, WIN_W * 0.17, WIN_W * 0.17 + 0.13, 0.24, "Stone",
-                        n=14, off=-0.52)
+            # Layered archivolts frame both walls. Keep the central icon unobstructed.
+            arch_ring(M, uc, WIN_SILL, WIN_W, 8, .075, .23, .25, "Stone", n=12)
+            arch_ring(M, uc, WIN_SILL, WIN_W, 8, .23, .27, .29, "Aurum", n=12)
+            eye = ws + 1.15
+            circle_ring(M, uc, eye, .57, .67, .22, "Aurum", n=32, off=-.26)
+            for j in range(8):
+                a = math.tau*j/8
+                circle_ring(M, uc+.418*math.cos(a), eye+.418*math.sin(a),
+                            .135, .166, .1, "Aurum", n=12, off=-.2)
+            for sign in (-1, 1):
+                arch_ring(M, uc+sign*.82, 7.8, 1.55, 1.37, 0, .076, .17,
+                          "Aurum", n=10, off=-.27)
+                for h in (3.68, 4.0, 8.44, 8.57):
+                    x = uc+sign*1.72
+                    rect(M, x-.17, x+.17, h, h+.085, .34, "Aurum")
+            # Leave the lower mullion only on the open side.
+            if side > 0:
+                rect(M, uc-.065, uc+.065, WIN_SILL, ws, .18, "Stone", off=-.32)
             if side < 0:
                 prism(M, arch_pts(uc, WIN_SILL, WIN_W, WIN_APEX - WIN_SILL, 8), 0.08, "StainedGlass", off=-0.46)
         for ye, yc in ((-END_Y - WALL_T, COL_YS[0]), (END_Y + WALL_T, COL_YS[-1])):
@@ -625,31 +643,89 @@ if __name__ == "__main__":
 # ============================================================================
 # 2. PROPS (each its own .glb, origin = natural pivot)
 # ============================================================================
+def gold_wire(points, radius):
+    rings = []
+    for i, p in enumerate(points):
+        tangent = (points[min(i+1, len(points)-1)] - points[max(i-1, 0)]).normalized()
+        axis = tangent.cross(Vector((0, 0, 1))).normalized()
+        up = tangent.cross(axis)
+        rings.append([p + radius*(axis*math.cos(a) + up*math.sin(a))
+                      for a in (math.tau*j/5 for j in range(5))])
+    tube(rings, "Aurum", smooth=True)
+
+
 def chandelier(chain_len):
-    """Two-tier gilded chandelier with candles; origin at the body centre."""
-    lathe([(0.0, -1.35), (0.07, -1.2), (0.15, -0.95), (0.09, -0.62), (0.17, -0.38), (0.1, -0.12),
-           (0.13, 0.3), (0.07, 0.62), (0.11, 0.92), (0.05, 1.1), (0.0, 1.2)], 12, "Gold")
-    for R, z, n in ((1.6, -0.35, 12), (1.0, 0.42, 8)):
-        torus(Matrix.Translation((0, 0, z)), R, 0.05, 32, 6, "Gold")
+    # Two Empire baskets hang from a turned central shaft and crystal lantern.
+    lathe([(0,-2.36),(.15,-2.12),(.08,-1.96),(.28,-1.84),(.1,-1.5),
+           (.16,-.6),(.27,-.32),(.11,.08),(.24,.38),(.1,.77),
+           (.22,1.3),(.11,1.52),(.18,2.1),(0,2.42)], 20, "Aurum")
+
+    def hoop(r, z, width):
+        torus(Matrix.Translation((0,0,z)), r, width, 48, 6, "Aurum")
+
+    def jewel(p, w, h, bright=False):
+        lathe([(0,-h),(w,-.15*h),(.78*w,.45*h),(0,h)], 5,
+              "Glint" if bright else "Prism", Matrix.Translation(p), False)
+
+    for R, z, n, depth in ((1.64,-.52,16,1.32),(.91,.83,10,.77)):
+        # Rolled rims, scalloped chains and convex strands converging at the boss.
+        # Sweep around the circumference so the basket remains open underneath.
+        tube([[Vector((r*math.cos(a),r*math.sin(a),z+h))
+               for r,h in ((R-.06,-.08),(R-.06,.06),(R,.06),(R,-.08))]
+              for a in (math.tau*j/64 for j in range(65))], "Aurum")
+        for h in (-.08,.06):
+            hoop(R,z+h,.028)
+        hoop(.47*R,z-.84*depth,.038)
+        hoop(.22*R,z-depth,.045)
         for i in range(n):
-            a = 2 * math.pi * (i + 0.5) / n
-            x, y = R * math.cos(a), R * math.sin(a)
-            obox(x / 2, y / 2, z - 0.03, z + 0.03, R, 0.05, a, "Gold")
-            drum(x, y, z - 0.03, z + 0.03, 0.09, 8, 0.0, "Gold")
-            drum(x, y, z + 0.03, z + 0.3, 0.045, 8, 0.0, "CandleWax")
-            lathe([(0.0, z + 0.3), (0.035, z + 0.35), (0.02, z + 0.42), (0.0, z + 0.48)], 6, "Flame")
-        # little crystal-like pendants under the ring
-        for i in range(n):
-            a = 2 * math.pi * i / n
-            lathe([(0.0, z - 0.05), (0.05, z - 0.15), (0.0, z - 0.32)], 6, "Gold",
-                  Matrix.Translation((R * math.cos(a), R * math.sin(a), 0.0)))
-    torus(Matrix.Translation((0, 0, 1.0)), 0.35, 0.04, 16, 6, "Gold")
-    if chain_len > 0:
-        box_b(-0.03, 0.03, -0.03, 0.03, 1.2, 1.2 + chain_len, "Gold")
-        z = 1.6
-        while z < 1.2 + chain_len:
-            lathe([(0.0, z - 0.1), (0.07, z), (0.0, z + 0.1)], 6, "Gold")
-            z += 1.2
+            a = math.tau*i/n
+            def polar(r, h, angle=a):
+                return Vector((r*math.cos(angle), r*math.sin(angle), h))
+
+            for k in range(3):
+                angle = a + k*math.tau/(3*n)
+                count = 11 if n == 16 else 7
+                for j in range(count):
+                    t = (j+.5)/count
+                    r = R*(.22+.78*math.cos(t*math.pi/2))
+                    p = polar(r,z-.08-(depth-.08)*t,angle)
+                    jewel(p,.052,.092,(i*7+k*3+j)%5 == 0)
+                jewel(polar(R,z-.01,angle),.046,.072,k == 1)
+            # Each candle sits on a rising S scroll with a second inward curl.
+            s = 1 if n == 16 else .78
+            def arm(x,y):
+                return polar(R+s*x,z+s*y)
+            gold_wire([arm(x,y) for x,y in ((-.08,0),(.03,.13),(.05,.29),
+                       (.14,.37),(.25,.36),(.31,.28),(.37,.2),(.48,.18),
+                       (.57,.22),(.61,.32),(.61,.43))],.036)
+            gold_wire([arm(.21+(.22-.018*j)*math.cos(j*.55),
+                           .16+(.19-.015*j)*math.sin(j*.55)) for j in range(10)],.022)
+            m = Matrix.Translation(arm(.61,.42))
+            lathe([(0,-.08),(.08,-.03),(.055,.02),(.14,.08),(.14,.11),
+                   (.065,.12),(.07,.18),(0,.18)], 12,"Aurum",m)
+            lathe([(.042,.18),(.042,.43),(0,.43)],8,"CandleWax",m)
+            lathe([(0,.43),(.042,.49),(.024,.55),(0,.65)],7,"Flame",m)
+            jewel(arm(.61,.08),.068,.17,True)
+            swag = [polar(R+.45*s,z+s*(.18-.34*math.sin(math.pi*j/8)),
+                          a+math.tau*j/(8*n)) for j in range(9)]
+            gold_wire(swag,.012)
+            for j in range(1,8):
+                jewel(swag[j],.041,.12 if j==4 else .053)
+            if i%2 == 0:
+                gold_wire([polar(.13+(R-.13)*t,z+1.25*(1-t)**2)
+                           for t in (0,.12,.25,.4,.55,.72,.87,1)],.026)
+    for h in (1.42,2.12):
+        hoop(.32,h,.038)
+    for i in range(18):
+        a = math.tau*i/18
+        for j in range(5):
+            jewel(Vector((.31*math.cos(a),.31*math.sin(a),1.49+.14*j)),.062,.085,j%2==0)
+        jewel(Vector((.29*math.cos(a),.29*math.sin(a),-1.98)),.048,.18)
+    jewel(Vector((0,0,-2.32)),.11,.24,True)
+    if chain_len:
+        box_b(-.035,.035,-.035,.035,1.72,1.2+chain_len,"Aurum")
+        for i in range(int(chain_len)):
+            lathe([(0,1.8+i),(.1,2+i),(0,2.2+i)], 6, "Aurum")
 
 
 def book(open_book):
@@ -763,6 +839,8 @@ if __name__ == "__main__":
     print("Building props...")
     export([build("Chandelier", chandelier, 0.0)], "chandelier.glb")
     export([build("ChandelierHanging", chandelier, 22.0)], "chandelier_hanging.glb")
+    if "--celestial-only" in sys.argv:
+        sys.exit(0)
     export([build("Chair", chair, Matrix.Identity(4))], "chair.glb")
     export([build("Table", table, Matrix.Identity(4))], "table.glb")
     export([build("Book", book, False)], "book.glb")

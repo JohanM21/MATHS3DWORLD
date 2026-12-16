@@ -86,6 +86,10 @@ add_mat("TorchGold", (1.0, 0.8, 0.45, 1.0), 0.25, 0.6, (1.0, 0.72, 0.3, 1.0), 0.
 # bare gold there was lit flat white by the fire's light)
 add_mat("TorchEmbers", (0.06, 0.02, 0.1, 1.0), 0.9, 0.0, (0.5, 0.15, 0.9, 1.0), 0.6)
 add_mat("BrazierFlame", (1.0, 0.5, 0.18, 1.0), 0.5, 0.0, (1.0, 0.42, 0.1, 1.0), 2.5)
+add_mat("Carrara", (1, .9, .74, 1), .23)
+add_mat("RoyalRunner", (0.52, 0.006, 0.028, 1), 0.95, emit=(0.17, 0.001, 0.006, 1), strength=0.45)
+add_mat("Onyx", (0.027, 0.013, 0.044, 1), 0.28, 0.3)
+add_mat("Filigree", (1, 0.55, 0.12, 1), 0.27, 0.55, (1, 0.45, 0.06, 1), 0.29)
 
 
 # ============================================================================
@@ -193,21 +197,114 @@ def extrude_x(x0, x1, yz, mat):
     solid([(x0, y, z) for y, z in yz], [(x1, y, z) for y, z in yz], mat)
 
 
+def runner(cx, a, b, z, rise=0):
+    # Wrap the same double braid over both tread and riser.
+    for offset, half, height, mat in [(0, 1.74, .023, "RoyalRunner"),
+            (-1.59, .038, .027, "Filigree"), (1.59, .038, .027, "Filigree"),
+            (-1.47, .013, .027, "Filigree"), (1.47, .013, .027, "Filigree")]:
+        x = cx + offset
+        box_b(x-half, x+half, a, b, z+.013, z+height, mat)
+        if rise:
+            d = 1 if b > a else -1
+            box_b(x-half, x+half, a-d*height, a, z-rise, z+height, mat)
+
+
+def carving(path, widths, sides=8):
+    # Transport the cross section around a scroll without twisting its flutes.
+    rings = []
+    axis = Vector((1, 0, 0))
+    for i, point in enumerate(path):
+        tangent = (path[min(i+1, len(path)-1)] - path[max(i-1, 0)]).normalized()
+        axis = (axis - tangent*axis.dot(tangent)).normalized()
+        normal = tangent.cross(axis)
+        rings.append([point + widths[i]*(axis*math.cos(a)+normal*math.sin(a))
+                      for a in (j*math.tau/sides for j in range(sides))])
+    tube(rings, "Filigree", smooth=True)
+
+
+def gallery(x, ys, ye, zs, ze, n, side):
+    d = 1 if ye > ys else -1
+    span = abs(ye-ys)
+    def pos(t, h, inset=0):
+        return Vector((x-side*inset, ys+d*t, zs+h))
+
+    # Composite marble curb, gilt string courses and a rounded handrail.
+    for h, thickness, radius, mat in [(.29,.045,.20,"Filigree"), (.34,.05,.18,"Carrara"),
+                                      (.39,.035,.19,"Filigree"), (-.22,.065,.19,"Filigree")]:
+        extrude_x(x-radius, x+radius, [(ys,zs+h),(ye,ze+h),
+                  (ye,ze+h+thickness),(ys,zs+h+thickness)], mat)
+    def rail_bend(t):
+        # Match the landing cap without compressing the last few balusters.
+        return .55*math.exp(-t/1.1) - .16*math.exp((t-span)/.32)
+
+    for h, inset, radius in [(1.26,0,.115),(1.15,.087,.039),(1.15,-.087,.039)]:
+        path = []
+        for i in range(41):
+            f = i/40
+            # Flatten both ends where the slope meets the landing.
+            bend = rail_bend(f*span)
+            path.append(pos(span*f, (ze-zs)*f+h+bend, inset))
+        carving(path, [radius]*len(path), 12)
+
+    for i in range(n):
+        f = i/(n-1)
+        t = span*f
+        extra = rail_bend(t)
+        m = Matrix.Translation(pos(t, (ze-zs)*f))
+        if i%10 == 0 or i == n-1:
+            h = 1.26+extra
+            lathe([(.20,.24),(.2,.52),(.14,.57),(.14,h-.15),(.22,h-.08),
+                   (.22,h+.07),(.13,h+.13),(.09,h+.19)], 12, "Filigree", m)
+            lathe([(.15,.58),(.17,.65),(.15,h-.16)], 12, "Carrara", m)
+            lathe([(.08,h+.17),(.17,h+.30),(.135,h+.42),(0,h+.64)], 10, "Filigree", m)
+        else:
+            lathe([(.1,.30),(.115,.47),(.07,.51),(.065,.55),(.12,.64),(.105,.72),
+                   (.052,.83),(.046,.95+extra),(.1,1.04+extra),(.11,1.2+extra)],
+                  8, "Filigree", m)
+    # Large spiralling newel and smaller counter-scroll, mirrored on each side.
+    for t, h, radius, sign in ((-.68,1.12,.69,1),(-.28,.62,.40,-1)):
+        path, widths = [], []
+        for j in range(51):
+            f = j/50
+            a = math.pi*.5 + sign*f*math.tau*1.38
+            r = radius*(1-.89*f)
+            path.append(pos(t+r*math.cos(a), h+r*math.sin(a), .09+.13*f))
+            widths.append(radius*(.205-.14*f))
+        carving(path,widths,12)
+        for offset in (-.72,.72):
+            carving([p+Vector((-side*w*.78,0,offset*w*.63)) for p,w in zip(path,widths)],
+                    [w*.23 for w in widths])
+    carving([pos(-.68,1.81,.09), pos(-.35,1.83,.04), pos(0,1.81)], [.14,.13,.115],12)
+    # Fan of tapered leaves rising from the stepped base.
+    foot = Matrix.Translation(pos(-.67,0,.1))
+    lathe([(.40,0),(.40,.09),(.33,.15),(.35,.21),(.25,.33),(.16,.55)],16,"Filigree",foot)
+    for i in range(-4,5):
+        path, widths = [], []
+        for j in range(13):
+            f = j/12
+            path.append(pos(-.67+.149*i*f, .2+(.93-.09*abs(i))*f,
+                            .23+.19*math.sin(f*math.pi)+.12*f))
+            widths.append(.014+.07*math.sin(math.pi*f)**.65)
+        carving(path,widths)
+
+
 def flight_visual(x0, x1, ys, d, zs, n, r=RISE, t=TREAD, depth=DEPTH, top_ext=0.0,
                   mat="TempleStone", parapets=True):
     ye, ze = ys + d * (n - 1) * t, zs + n * r
-    extrude_x(x0, x1, flight_profile(ys, d, zs, n, r, t, depth, top_ext), mat)
+    extrude_x(x0, x1, flight_profile(ys, d, zs, n, r, t, depth, top_ext), "Carrara" if parapets else mat)
     # gold nosing on every step edge (also catches the eye in the dark)
     nx0, nx1 = (x0 + PAR_T, x1 - PAR_T) if parapets else (x0, x1)
     for i in range(n):
         y, z = ys + d * i * t, zs + (i + 1) * r
-        box_b(nx0, nx1, y - d * 0.02, y + d * 0.05, z - 0.03, z + 0.012, "Gold")
+        box_b(nx0, nx1, y - d * 0.02, y + d * 0.05, z - 0.03, z + 0.012, "Filigree" if parapets else "Gold")
     if parapets:
+        for i in range(n):
+            y = ys + d*i*t
+            runner((x0+x1)/2, y, y+d*(t if i<n-1 else .005), zs+(i+1)*r, r)
         for px0, px1 in ((x0, x0 + PAR_T), (x1 - PAR_T, x1)):
-            extrude_x(px0, px1, [(ys, zs - depth), (ye, ze - depth), (ye, ze + PAR_H), (ys, zs + PAR_H)],
+            extrude_x(px0, px1, [(ys, zs - depth), (ye, ze - depth), (ye, ze + .33), (ys, zs + .33)],
                       "TempleMarble")
-            extrude_x(px0 - 0.05, px1 + 0.05, [(ys, zs + PAR_H), (ye, ze + PAR_H),
-                                               (ye, ze + PAR_H + 0.07), (ys, zs + PAR_H + 0.07)], "Gold")
+            gallery((px0+px1)/2, ys, ye, zs, ze, n, -1 if px0 == x0 else 1)
 
 
 def flight_collision(x0, x1, ys, d, zs, n, r=RISE, t=TREAD, parapets=True):
@@ -252,9 +349,24 @@ def build_upper_floor():
     box_b(-PX, PX, PY0, PY1, SLAB_B, FLOOR2, "TempleStone")
     box_b(-PX - 0.05, PX + 0.05, PY0 - 0.05, PY1 + 0.05, FLOOR2 - 0.32, FLOOR2 - 0.18, "Gold")
     for x0, x1, y0, y1, z in LANDINGS:
-        box_b(x0, x1, y0, y1, z - DEPTH, z, "TempleStone")
+        box_b(x0, x1, y0, y1, z - DEPTH, z, "Carrara")
     for f in FLIGHTS:
         flight_visual(*f)
+    runner(0, 49.2, A1[2], 0)
+    runner(0, LA1[2]+.005, LA1[3], 8)
+    runner(10, LB1[2], LB1[3]-.005, 24)
+    runner(10, PY1-4, PY1-.005, FLOOR2)
+    for x in (0, 10):
+        runner(x, LT_Y0+.005 if x == 0 else LT_Y0, LT_Y0+1.26, 16)
+    box_b(-1.74,11.74,LT_Y0+1.26,LT_Y0+4.74,16.013,16.023,"RoyalRunner")
+    for edge in (1.59, 1.47):
+        w = .038 if edge == 1.59 else .013
+        for x in (-edge,10+edge):
+            box_b(x-w,x+w,LT_Y0+1.26,LT_Y0+3+edge,16.023,16.027,"Filigree")
+        for lo,hi,y in [(-edge,10+edge,3+edge),(edge,10-edge,3-edge)]:
+            box_b(lo,hi,LT_Y0+y-w,LT_Y0+y+w,16.023,16.027,"Filigree")
+        for x in (edge,10-edge):
+            box_b(x-w,x+w,LT_Y0+1.26,LT_Y0+3-edge-w,16.023,16.027,"Filigree")
     for p in PARAPETS:
         parapet_visual(*p)
 
@@ -559,7 +671,7 @@ def brazier():
 TORCH_FLAME_BASE = 1.5
 
 
-def torch():
+def torch(royal=False):
     """Olympic-style torch (reference: the user's torch image), origin at the
     bottom of the handle; it floats in Godot (floater.gd), light added there."""
     # handle: fluted, tapering DOWN like a hand-held torch
@@ -574,7 +686,15 @@ def torch():
     lathe([(0.135, 1.28), (0.135, 1.32)], 24, "TorchGold")
     lathe([(0.12, 1.32), (0.17, 1.40), (0.27, 1.49), (0.40, 1.57), (0.50, 1.63), (0.52, 1.66),
            (0.47, 1.67), (0.38, 1.60), (0.0, 1.52)], 28, "TorchGold")
-    lathe([(0.0, 1.59), (0.46, 1.652), (0.0, 1.61)], 28, "TorchEmbers")             # coal bed
+    lathe([(0.0, 1.59), (0.46, 1.652), (0.0, 1.61)], 28, "BrazierFlame" if royal else "TorchEmbers")
+    if royal:
+        lathe([(.085,.18),(.105,.32),(.14,1.08),(.13,1.16)], 12, "Onyx")
+        for h in (.28,.36,1.04,1.12):
+            lathe([(.09,h-.035),(.154,h),(.09,h+.035)], 16, "Filigree")
+        for i in range(12):
+            a = math.tau*i/12
+            m = Matrix.Translation((.47*math.cos(a), .47*math.sin(a), 1.62))
+            lathe([(0,-.08),(.072,.04),(0,.31 if i%2 else .19)], 6, "Filigree", m, False)
     # (no fire geometry: real-looking fire is a shader in Godot, scenes/fx/Fire.tscn)
 
 
@@ -642,6 +762,9 @@ if "--preview" in argv:
     ico.location = braz.location = (0.0, 0.0, 0.0)
 
 export([upper, upper_col], "upper_floor.glb")
+export([build("RoyalTorch", lambda: torch(True))], "royal_torch.glb")
+if "--stairs-only" in argv:
+    sys.exit(0)
 export([temple, temple_col], "greek_temple.glb")
 export([ico], "icosahedron.glb")
 export([braz], "brazier.glb")

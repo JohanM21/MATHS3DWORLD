@@ -53,7 +53,7 @@
 [ext_resource type="PackedScene" path="res://assets/models/castle/chess_pawn_white.glb" id="24_pawn_w"]
 [ext_resource type="PackedScene" path="res://assets/models/castle/chess_pawn_black.glb" id="25_pawn_b"]
 [ext_resource type="PackedScene" path="res://assets/models/castle/clock.glb" id="27_clock"]
-[ext_resource type="PackedScene" path="res://assets/models/castle/door.glb" id="28_door"]
+[ext_resource type="PackedScene" path="res://assets/models/castle/royal_torch.glb" id="28_royal"]
 [ext_resource type="PackedScene" path="res://assets/models/castle/spiral_stair.glb" id="29_spiral"]
 [ext_resource type="PackedScene" path="res://assets/models/castle/stair_flight.glb" id="30_flight"]
 [ext_resource type="PackedScene" path="res://assets/models/castle/chess_queen_white.glb" id="31_queen_w"]
@@ -66,11 +66,30 @@
 [ext_resource type="Shader" path="res://shaders/temple_stone.gdshader" id="38_tstone"]
 [ext_resource type="Script" path="res://scripts/math/math_area.gd" id="39_marea"]
 [ext_resource type="PackedScene" path="res://assets/models/castle/torch.glb" id="40_torch"]
-[ext_resource type="PackedScene" path="res://scenes/fx/Fire.tscn" id="41_fire"]
+[ext_resource type="PackedScene" path="res://scenes/fx/RoyalFire.tscn" id="41_fire"]
 [ext_resource type="Shader" path="res://shaders/statue_gold.gdshader" id="42_gold"]
 [ext_resource type="PackedScene" path="res://scenes/regions/modules/BlackWater.tscn" id="43_water"]
 [ext_resource type="Script" path="res://scripts/math/analysis_problems.gd" id="44_analysis"]
 [ext_resource type="PackedScene" path="res://scenes/regions/discrete/Discrete.tscn" id="45_discrete"]
+
+[ext_resource type="Shader" path="res://shaders/royal_runner.gdshader" id="runner_shader"]
+
+[sub_resource type="ShaderMaterial" id="Mat_Runner"]
+shader = ExtResource("runner_shader")
+
+[sub_resource type="ShaderMaterial" id="Mat_Gilt"]
+shader = ExtResource("42_gold")
+shader_parameter/sheen_energy = 0.0
+shader_parameter/env_energy = 0.82
+
+[sub_resource type="ShaderMaterial" id="Mat_Carrara"]
+shader = ExtResource("6_marble")
+shader_parameter/base_color = Color(1, 0.93, 0.81, 1)
+shader_parameter/vein_color = Color(0.61, 0.48, 0.39, 1)
+shader_parameter/streak_color = Color(1, 0.97, 0.93, 1)
+shader_parameter/vein_scale = 0.62
+shader_parameter/roughness = 0.26
+shader_parameter/emission_energy = 0.32
 
 [sub_resource type="ShaderMaterial" id="Mat_Floor"]
 shader = ExtResource("4_floor")
@@ -201,6 +220,9 @@ swaps = {
 "StainedGlass": SubResource("Mat_Glass"),
 "StatueBase": SubResource("Mat_StatueBase"),
 "StatueGold": SubResource("Mat_StatueGold"),
+"RoyalRunner": SubResource("Mat_Runner"),
+"Carrara": SubResource("Mat_Carrara"),
+"Filigree": SubResource("Mat_Gilt"),
 "TempleMarble": SubResource("Mat_TempleMarble"),
 "TempleStone": SubResource("Mat_TempleStone"),
 "Vault": SubResource("Mat_Vault")
@@ -294,10 +316,6 @@ shape = SubResource("Cyl_Rook")
 [node name="ShapeB" type="CollisionShape3D" parent="Guardians/RookBodies"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5.5, 2, -45)
 shape = SubResource("Cyl_Rook")
-
-; a lone door standing on the carpet before the portal, light pouring out
-[node name="LoneDoor" parent="Guardians" instance=ExtResource("28_door")]
-transform = Transform3D(1.3, 0, 0, 0, 1.3, 0, 0, 0, 1.3, 0, 0, -42.5)
 
 ; ---------------------------------------------------------------- floaters
 [node name="Floaters" type="Node3D" parent="."]
@@ -653,13 +671,13 @@ sway_deg = 2.0
 [node name="Fire" parent="UpperFloor/TempleTorches/TempleSE" instance=ExtResource("37_fireblue")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5, 0)
 
-; floating Olympic-style torches with purple fire along the grand staircase
+; floating crowned torches with amber fire along the grand staircase
 ; (landings + both sides of its arrival on the upper floor); they bob gently
-; (floater.gd). Fire = scenes/fx/Fire.tscn (noise flame, embers, flickering
-; purple light) at y 1.5 = TORCH_FLAME_BASE in generate_greek_temple.py.
+; (floater.gd). Fire = scenes/fx/RoyalFire.tscn (noise flame, embers, flickering
+; amber light) at y 1.5 = TORCH_FLAME_BASE in generate_greek_temple.py.
 [node name="Torches" type="Node3D" parent="UpperFloor"]
 
-[node name="ArrivalL" parent="UpperFloor/Torches" instance=ExtResource("40_torch")]
+[node name="ArrivalL" parent="UpperFloor/Torches" instance=ExtResource("28_royal")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5.2, 33.45, -47.5)
 script = ExtResource("12_float")
 bob_height = 0.12
@@ -670,7 +688,7 @@ sway_deg = 2.0
 [node name="Fire" parent="UpperFloor/Torches/ArrivalL" instance=ExtResource("41_fire")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5, 0)
 
-[node name="ArrivalR" parent="UpperFloor/Torches" instance=ExtResource("40_torch")]
+[node name="ArrivalR" parent="UpperFloor/Torches" instance=ExtResource("28_royal")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14.8, 33.45, -47.5)
 script = ExtResource("12_float")
 bob_height = 0.12
@@ -681,7 +699,7 @@ sway_deg = 2.0
 [node name="Fire" parent="UpperFloor/Torches/ArrivalR" instance=ExtResource("41_fire")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5, 0)
 
-[node name="LandingA" parent="UpperFloor/Torches" instance=ExtResource("40_torch")]
+[node name="LandingA" parent="UpperFloor/Torches" instance=ExtResource("28_royal")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.1, 8.45, -69.6)
 script = ExtResource("12_float")
 bob_height = 0.12
@@ -692,7 +710,7 @@ sway_deg = 2.0
 [node name="Fire" parent="UpperFloor/Torches/LandingA" instance=ExtResource("41_fire")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5, 0)
 
-[node name="TurnL" parent="UpperFloor/Torches" instance=ExtResource("40_torch")]
+[node name="TurnL" parent="UpperFloor/Torches" instance=ExtResource("28_royal")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.1, 16.45, -92.4)
 script = ExtResource("12_float")
 bob_height = 0.12
@@ -703,7 +721,7 @@ sway_deg = 2.0
 [node name="Fire" parent="UpperFloor/Torches/TurnL" instance=ExtResource("41_fire")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5, 0)
 
-[node name="TurnR" parent="UpperFloor/Torches" instance=ExtResource("40_torch")]
+[node name="TurnR" parent="UpperFloor/Torches" instance=ExtResource("28_royal")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 12.1, 16.45, -92.4)
 script = ExtResource("12_float")
 bob_height = 0.12
@@ -714,7 +732,7 @@ sway_deg = 2.0
 [node name="Fire" parent="UpperFloor/Torches/TurnR" instance=ExtResource("41_fire")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5, 0)
 
-[node name="LandingB" parent="UpperFloor/Torches" instance=ExtResource("40_torch")]
+[node name="LandingB" parent="UpperFloor/Torches" instance=ExtResource("28_royal")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 12.1, 24.45, -69.6)
 script = ExtResource("12_float")
 bob_height = 0.12
