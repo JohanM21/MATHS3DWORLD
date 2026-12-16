@@ -137,7 +137,8 @@ PARAPETS = [
     (BX0, BX0 + PAR_T, LB1[2], LB1[3], 24.0), (BX1 - PAR_T, BX1, LB1[2], LB1[3], 24.0),
     # upper floor rim, open where B2 arrives
     (-PX, BX0, PY1 - PAR_T, PY1, FLOOR2), (BX1, PX, PY1 - PAR_T, PY1, FLOOR2),
-    (-PX, PX, PY0, PY0 + PAR_T, FLOOR2),
+    # back rim (y = PY0, Godot z = +54) left OPEN: the floor runs straight on
+    # into the Analysis region's black sea (Algebra.tscn > Analysis/BlackWater)
     (-PX, -PX + PAR_T, PY0, PY1, FLOOR2), (PX - PAR_T, PX, PY0, PY1, FLOOR2),
 ]
 

@@ -14,6 +14,9 @@
 ;               over the vault (y 33) + open Greek temple, braziers, temple
 ;               centre statue of Lady Justice (generate_lady_justice.py),
 ;               maths cards (built by blender/scripts/generate_greek_temple.py)
+;   Analysis    start of the ANALYSIS region: past the temple's back steps the
+;               floor's open rim (z 54) floods into an endless black sea
+;               (modules/BlackWater.tscn: mirror + footstep ripples)
 ;   MaterialSwap  names from Blender -> Godot shaders (vault, marble, glass)
 ; PERF (Intel Iris Xe): no real shadows, no volumetric fog, probe renders once;
 ; a box occluder in the upper floor hides the temple from the hall and back.
@@ -59,6 +62,8 @@
 [ext_resource type="PackedScene" path="res://assets/models/castle/torch.glb" id="40_torch"]
 [ext_resource type="PackedScene" path="res://scenes/fx/Fire.tscn" id="41_fire"]
 [ext_resource type="Shader" path="res://shaders/statue_gold.gdshader" id="42_gold"]
+[ext_resource type="PackedScene" path="res://scenes/regions/modules/BlackWater.tscn" id="43_water"]
+[ext_resource type="Script" path="res://scripts/math/analysis_problems.gd" id="44_analysis"]
 
 [sub_resource type="ShaderMaterial" id="Mat_Floor"]
 shader = ExtResource("4_floor")
@@ -146,10 +151,11 @@ profile = ExtResource("2_profile")
 [node name="Player" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.2, 42)
 
-; hall cards + the temple's (UpperFloor/TempleMathArea), one shared HUD/XP.
+; hall cards + the temple's (UpperFloor/TempleMathArea) + the Analysis sea's
+; (Analysis/SeaMathArea, own generator), one shared HUD/XP.
 ; Floor ray from 4 m up: the hall's cards must not land on the upper floor.
 [node name="MathField" parent="."]
-extra_areas = Array[NodePath]([NodePath("../UpperFloor/TempleMathArea")])
+extra_areas = Array[NodePath]([NodePath("../UpperFloor/TempleMathArea"), NodePath("../Analysis/SeaMathArea")])
 floor_probe_height = 4.0
 
 [node name="Castle" parent="." instance=ExtResource("3_hall")]
@@ -173,6 +179,9 @@ render_target_update_mode = 4
 script = ExtResource("9_mirror")
 ground_path = NodePath("../Floor")
 glass_material = SubResource("Mat_Floor")
+; PERF: only while the camera is under the upper floor's slab (y 31.5);
+; from the temple / the sea the hall floor can't be seen anyway
+camera_y_max = 31.5
 
 [node name="MaterialSwap" type="Node" parent="."]
 script = ExtResource("10_swap")
@@ -707,3 +716,26 @@ sway_deg = 2.0
 
 [node name="Fire" parent="UpperFloor/Torches/LandingB" instance=ExtResource("41_fire")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5, 0)
+
+; ANALYSIS region (start): the black sea. Surface y 33.08 = 8 cm over the
+; upper floor (33.0), from z 48: the floor's last metres behind the temple are
+; flooded, then the bed (same height) runs on for 2 km. Its mirror skips
+; everything under the surface (hall, slab + rocks, hall props, void props).
+[node name="Analysis" type="Node3D" parent="."]
+
+[node name="BlackWater" parent="Analysis" instance=ExtResource("43_water")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 33.08, 48)
+
+[node name="WaterMirror" parent="Analysis/BlackWater"]
+plane_y = 33.08
+camera_y_min = 33.08
+hidden_paths = Array[NodePath]([NodePath("../../../Castle"), NodePath("../../../UpperFloor/Stairs"), NodePath("../../../Floaters"), NodePath("../../../Lights"), NodePath("../../../Guardians"), NodePath("../../../Void")])
+
+; Analysis cards (derivatives, limits, integrals) drifting over the sea, from
+; just past the flooded floor edge out to ~80 m; floor = the water bed (y 33).
+[node name="SeaMathArea" type="Marker3D" parent="Analysis"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 33, 90)
+script = ExtResource("39_marea")
+size = Vector2(56, 64)
+problem_count = 10
+generator_script = ExtResource("44_analysis")

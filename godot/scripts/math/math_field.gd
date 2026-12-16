@@ -45,6 +45,11 @@ const XPSystem := preload("res://scripts/xp_system.gd")
 @export var min_spawn_distance := 14.0
 ## Horizontal player->problem distance at which the answer box opens.
 @export var interact_distance := 3.2
+## Max height difference between the player's feet and a card's floor for it to
+## count as near. BUG FIX: distances were horizontal only, so a card on another
+## floor (the hall's cards right under the temple's, and back) opened its box
+## "from nowhere" when the player passed over / under it.
+@export var interact_height := 2.5
 ## Closer than this AND looked at -> the card glows brighter ("you can go there").
 @export var notice_distance := 10.0
 ## Half-angle of the "facing" cone.
@@ -82,6 +87,7 @@ var _dismissed: MathProblem = null  # left with Esc: re-arms once the player wal
 var _tries := 0
 var _open_serial := 0               # guards the delayed close after "Correct!"
 var _rng := RandomNumberGenerator.new()
+var _area_generators := {}          # MathProblem -> its area's own generator
 
 
 func _ready() -> void:
@@ -107,12 +113,15 @@ func _ready() -> void:
 	var exclude: Array[RID] = []
 	if _player is CollisionObject3D:
 		exclude.append((_player as CollisionObject3D).get_rid())
-	# This node's own area first, then every extra MathArea: [centre, radius, size, count].
-	var areas: Array = [[global_position, area_radius, area_size, problem_count]]
+	# This node's own area first, then every extra MathArea:
+	# [centre, radius, size, count, generator (null = this field's)].
+	var areas: Array = [[global_position, area_radius, area_size, problem_count, null]]
 	for path in extra_areas:
 		var a := get_node_or_null(path) as Node3D
 		if a != null:
-			areas.append([a.global_position, a.get("radius"), a.get("size"), a.get("problem_count")])
+			var gen_script: Script = a.get("generator_script")
+			areas.append([a.global_position, a.get("radius"), a.get("size"), a.get("problem_count"),
+				gen_script.new() if gen_script else null])
 	for area in areas:
 		for i in int(area[3]):
 			var p := problem_scene.instantiate() as MathProblem
@@ -124,6 +133,8 @@ func _ready() -> void:
 			p.ray_exclude = exclude
 			p.vanished.connect(_on_problem_vanished)
 			_problems.append(p)
+			if area[4] != null:
+				_area_generators[p] = area[4]
 			# First wave: some can be near the start so there's something to see.
 			_spawn(p, 6.0)
 
@@ -140,12 +151,14 @@ func _process(_delta: float) -> void:
 		if not p.visible:
 			continue
 		var to := p.global_position - ppos
+		# card node = its floor point, player origin = its feet: same level only
+		var same_level := absf(to.y) < interact_height
 		to.y = 0.0
 		var dist := to.length()
 		if p == _dismissed and dist > interact_distance + 2.0:
 			_dismissed = null
 		# Right next to it counts as facing (the camera is behind the avatar).
-		var faced := dist < 1.0 or (look != Vector3.ZERO and look.dot(to / dist) >= cos_limit)
+		var faced := same_level and (dist < 1.0 or (look != Vector3.ZERO and look.dot(to / dist) >= cos_limit))
 		p.set_highlight(faced and dist < notice_distance)
 		if faced and dist < interact_distance and dist < best_dist and p != _dismissed and p.is_available():
 			best = p
@@ -235,7 +248,7 @@ func _on_problem_vanished(p: MathProblem) -> void:
 
 func _spawn(p: MathProblem, min_player_dist: float) -> void:
 	var tier := _pick_tier()
-	var data: Dictionary = _generator.generate(_rng, tier)
+	var data: Dictionary = _area_generators.get(p, _generator).generate(_rng, tier)
 	p.setup(data, _spawn_point(min_player_dist, p), _tier_color(tier), _tier_glyph(tier),
 		legendary_tier > 0 and tier >= legendary_tier)
 

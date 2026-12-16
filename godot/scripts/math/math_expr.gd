@@ -32,6 +32,7 @@ extends RefCounted
 ##   root(3)(8)  nth root        abs(x)  |x|          5!  factorial
 ##   binom(5)(2)  C(n, k)        log_(2)(8)  log base 2 (log(x) = base 10)
 ##   sin cos tan arcsin arccos arctan ln exp   pi π   inf ∞   Greek letters
+##   e   Euler's number (when the problem doesn't use e as a variable)
 ##   u_(n) / x_1  subscripted letter = its own variable ("u_n")
 ##   sum_(k=1)^(n)(body)   prod_(k=1)^(n)(body)   (k is a bound letter)
 ##   int_(a)^(b)(body)dx   (definite: numeric Simpson rule; no limits = indefinite)
@@ -136,6 +137,8 @@ static func check_answer(text: String, problem: Dictionary) -> Dictionary:
 	_collect_vars(ans.node, used)
 	for v in used:
 		if not vars.has(v):
+			if v == "e":
+				continue  # Euler's number (see evaluate), not an unknown letter
 			if vars.is_empty():
 				return _res(false, "No letters here — the answer is a number.", false)
 			return _res(false, "Unknown letter '%s' — this problem only uses %s." % [v, ", ".join(vars)], false)
@@ -198,7 +201,9 @@ static func evaluate(n: Dictionary, env: Dictionary) -> float:
 		"num":
 			return n.v
 		"var":
-			return env.get(n.n, NAN)
+			# a free letter "e" = Euler's number (Analysis: e^x), unless the
+			# problem samples e as one of its own variables (then env has it)
+			return env.get(n.n, exp(1.0) if n.n == "e" else NAN)
 		"neg":
 			return -evaluate(n.a, env)
 		"add":

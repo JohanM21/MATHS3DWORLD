@@ -1,0 +1,61 @@
+[gd_scene format=3]
+
+; BLACK WATER module — an endless, still, ankle-deep black sea you walk in.
+; Root = the water SURFACE on the shore line; the sea runs 2 km along local +Z
+; (and 1 km to each side). Pieces:
+;   Water        2 km PlaneMesh, shaders/black_water.gdshader (mirror + ripples)
+;   Bed          flat collision 8 cm under the surface (you wade, never swim)
+;   WaterMirror  planar reflection (scripts/glass_reflection.gd), 0.5 res,
+;                sky-less: the sky's reflection comes from night_sky's
+;                mirror_below_horizon (set it in the region profile!)
+;   Ripples      footstep rings (scripts/region/water_ripples.gd)
+; In the region scene, override on WaterMirror: plane_y (= this root's world
+; height), camera_y_min (same), hidden_paths (geometry under the surface).
+
+[ext_resource type="Shader" path="res://shaders/black_water.gdshader" id="1_water"]
+[ext_resource type="Script" path="res://scripts/glass_reflection.gd" id="2_mirror"]
+[ext_resource type="Script" path="res://scripts/region/water_ripples.gd" id="3_ripples"]
+
+; render_priority -1: drawn BEFORE other transparent things, so what lies on
+; the bed just under the surface (the maths cards' additive floor circles)
+; still shows on top instead of vanishing under the water
+[sub_resource type="ShaderMaterial" id="Mat_Water"]
+render_priority = -1
+shader = ExtResource("1_water")
+
+[sub_resource type="PlaneMesh" id="Plane_Water"]
+size = Vector2(2000, 2000)
+
+[sub_resource type="BoxShape3D" id="Box_Bed"]
+size = Vector3(2000, 1, 2000)
+
+[node name="BlackWater" type="Node3D"]
+
+[node name="Water" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 1000)
+cast_shadow = 0
+mesh = SubResource("Plane_Water")
+
+; walkable bed: top 8 cm under the surface
+[node name="Bed" type="StaticBody3D" parent="."]
+
+[node name="BedShape" type="CollisionShape3D" parent="Bed"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.58, 1000)
+shape = SubResource("Box_Bed")
+
+; no occlusion culling: the mirrored camera sits under the surface, where
+; occluders built for the normal view would hide what stands above it
+[node name="WaterMirror" type="SubViewport" parent="."]
+transparent_bg = true
+handle_input_locally = false
+size = Vector2i(1152, 648)
+render_target_update_mode = 4
+script = ExtResource("2_mirror")
+ground_path = NodePath("../Water")
+glass_material = SubResource("Mat_Water")
+mirror_occlusion_culling = false
+copy_fog = true
+
+[node name="Ripples" type="Node" parent="."]
+script = ExtResource("3_ripples")
+water_material = SubResource("Mat_Water")

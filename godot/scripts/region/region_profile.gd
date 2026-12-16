@@ -34,6 +34,9 @@ extends Resource
 @export_range(0.0, 3.0) var galaxy_brightness := 1.0
 @export_range(0.0, 2.0) var milky_way_strength := 1.0
 @export var milky_way_normal := Vector3(0.85, 0.3, 0.45)
+## Lower sky = mirror of the upper sky: needed by see-through reflecting water
+## (modules/BlackWater.tscn) so it reflects the real stars at no extra cost.
+@export var sky_mirror_below_horizon := false
 
 @export_group("Light & fog")
 ## Ambient/fog/glow go to the WorldEnvironment; sun/fill only if those nodes exist.

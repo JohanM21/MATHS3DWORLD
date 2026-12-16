@@ -34,6 +34,11 @@ group_uniforms Background;
 uniform vec3 top_color : source_color = vec3(0.004, 0.004, 0.012);
 uniform vec3 horizon_color : source_color = vec3(0.045, 0.02, 0.075); // faint dreamcore glow
 uniform vec3 ground_color : source_color = vec3(0.003, 0.002, 0.01);
+// Mirror the upper sky into the lower hemisphere (dir.y -> |dir.y|), so a
+// see-through water/glass surface shows the EXACT reflection of the stars and
+// galaxies for free (no second sky render). Used by the black sea
+// (black_water.gdshader); ground_color is then unused. Set via RegionProfile.
+uniform bool mirror_below_horizon = false;
 
 group_uniforms Stars;
 uniform float star_density : hint_range(0.0, 2.0) = 1.0;
@@ -518,6 +523,10 @@ vec3 galaxy_layer(vec3 dl, vec3 cf, vec3 up_l, float N, float seed, float densit
 // ---------------------------------------------------------------- main
 void sky() {
 	vec3 dir = normalize(EYEDIR);
+	// lower half = mirror image of the upper half (see mirror_below_horizon)
+	if (mirror_below_horizon) {
+		dir.y = abs(dir.y);
+	}
 	// Angular size of one screen pixel -> resolution-independent crisp stars.
 	float pix = clamp(max(length(dFdx(dir)), length(dFdy(dir))), 2.0e-4, 8.0e-3);
 

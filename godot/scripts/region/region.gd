@@ -60,6 +60,8 @@ func _apply_environment() -> void:
 		sky_mat.set_shader_parameter("galaxy_brightness", profile.galaxy_brightness)
 		sky_mat.set_shader_parameter("milky_way_strength", profile.milky_way_strength)
 		sky_mat.set_shader_parameter("milky_way_normal", profile.milky_way_normal)
+		# lower hemisphere mirrors the upper one (for the black-water sea)
+		sky_mat.set_shader_parameter("mirror_below_horizon", profile.sky_mirror_below_horizon)
 	we.environment = env
 
 
