@@ -25,11 +25,23 @@ extends RefCounted
 ## typed superscripts (x²), sqrt( ), √, ∛, ×, ·, ÷, ":" for division, a decimal
 ## comma (0,5), [ ] { } as brackets, and a missing final ")" is auto-closed.
 ## Implicit multiplication has the same priority as "*" (so 1/2x = x/2,
-## like most calculators); the live preview shows how input was read.
+## like most calculators).
+##
+## Richer notation (what the 2D answer editor math_input.gd produces, also
+## typeable as plain text, AsciiMath-style):
+##   root(3)(8)  nth root        abs(x)  |x|          5!  factorial
+##   binom(5)(2)  C(n, k)        log_(2)(8)  log base 2 (log(x) = base 10)
+##   sin cos tan arcsin arccos arctan ln exp   pi π   inf ∞   Greek letters
+##   u_(n) / x_1  subscripted letter = its own variable ("u_n")
+##   sum_(k=1)^(n)(body)   prod_(k=1)^(n)(body)   (k is a bound letter)
+##   int_(a)^(b)(body)dx   (definite: numeric Simpson rule; no limits = indefinite)
+##   lim_(x->a)(body)      (numeric approach from both sides; a may be ±inf)
 ##
 ## AST nodes are plain Dictionaries ("t" = type):
-##   num {v: float, s: literal text}   var {n}   neg {a}   fn {n: sqrt|cbrt, a}
-##   add / sub / mul / div / pow {a, b}
+##   num {v: float, s: literal text}   var {n}   const {n: pi|inf}   neg {a}
+##   fn {n: sqrt|cbrt|abs|sin|...|log, a, base?}   root {a: index, b: radicand}
+##   add / sub / mul / div / pow / binom {a, b}   fact {a}
+##   sum / prod {v, lo, hi, a}   int {v, lo?, hi?, a}   lim {v, to, a}
 ##   mul.imp = written implicitly, div.obelus = written with ÷ or ":",
 ##   p = node was wrapped in brackets by the user (only used for display).
 
@@ -41,8 +53,20 @@ const _FROM_SUPERSCRIPT := {
 	"⁰": "0", "¹": "1", "²": "2", "³": "3", "⁴": "4",
 	"⁵": "5", "⁶": "6", "⁷": "7", "⁸": "8", "⁹": "9", "⁻": "-",
 }
-# Longest names first so "sqrt" is not read as s·q·r·t.
-const _FUNCTIONS := ["sqrt", "cbrt", "root"]
+const _SUBSCRIPT := {
+	"0": "₀", "1": "₁", "2": "₂", "3": "₃", "4": "₄", "5": "₅", "6": "₆", "7": "₇",
+	"8": "₈", "9": "₉", "+": "₊", "-": "₋", "=": "₌", "a": "ₐ", "e": "ₑ", "o": "ₒ",
+	"x": "ₓ", "h": "ₕ", "k": "ₖ", "l": "ₗ", "m": "ₘ", "n": "ₙ", "p": "ₚ", "s": "ₛ",
+	"t": "ₜ", "i": "ᵢ", "j": "ⱼ", "r": "ᵣ", "u": "ᵤ", "v": "ᵥ",
+}
+# Known words, longest first so "arcsin" isn't read as a·r·c·sin and "sqrt"
+# isn't s·q·r·t. "pi" / "inf" are constants, the others functions/operators.
+const _WORDS := ["arcsin", "arccos", "arctan", "binom", "sqrt", "cbrt", "root", "prod",
+	"sum", "int", "lim", "abs", "sin", "cos", "tan", "exp", "log", "ln", "pi", "inf"]
+const _CONSTANTS := ["pi", "inf"]
+# Greek letters usable as variables (π is the constant).
+const _GREEK := "αβγδεζηθικλμνξορστυφχψωΓΔΘΛΞΣΦΨΩ"
+const _INTEGRAL_STEPS := 256
 # Non-integer sample values: integer samples could hide sign/exponent mistakes.
 const _SAMPLES := [0.731, -1.374, 2.219, -0.583, 1.613, -2.407, 0.377, 3.071]
 const _PRAISE := ["Correct!", "Perfect!", "Well done!", "Exactly!", "Brilliant!", "Flawless."]
@@ -175,12 +199,138 @@ static func evaluate(n: Dictionary, env: Dictionary) -> float:
 			return NAN if absf(d) < 1e-300 else evaluate(n.a, env) / d
 		"pow":
 			return pow(evaluate(n.a, env), evaluate(n.b, env))
+		"const":
+			return PI if n.n == "pi" else INF
 		"fn":
 			var x := evaluate(n.a, env)
-			if n.n == "sqrt":
-				return sqrt(x) if x >= 0.0 else NAN
-			return signf(x) * pow(absf(x), 1.0 / 3.0)  # cube root keeps the sign
+			match n.n:
+				"sqrt":
+					return sqrt(x) if x >= 0.0 else NAN
+				"cbrt":
+					return signf(x) * pow(absf(x), 1.0 / 3.0)  # cube root keeps the sign
+				"abs":
+					return absf(x)
+				"sin":
+					return sin(x)
+				"cos":
+					return cos(x)
+				"tan":
+					return tan(x)
+				"arcsin":
+					return asin(x) if absf(x) <= 1.0 else NAN
+				"arccos":
+					return acos(x) if absf(x) <= 1.0 else NAN
+				"arctan":
+					return atan(x)
+				"exp":
+					return exp(x)
+				"ln":
+					return log(x) if x > 0.0 else NAN
+				"log":
+					var base := evaluate(n.base, env) if n.has("base") else 10.0
+					if x <= 0.0 or base <= 0.0 or is_equal_approx(base, 1.0):
+						return NAN
+					return log(x) / log(base)
+			return NAN
+		"root":
+			var k := evaluate(n.a, env)
+			var x := evaluate(n.b, env)
+			if not _is_int(k) or k < 1.0:
+				return NAN
+			if x < 0.0:
+				return -pow(-x, 1.0 / k) if int(k) % 2 == 1 else NAN  # odd roots of negatives
+			return pow(x, 1.0 / k)
+		"fact":
+			var x := evaluate(n.a, env)
+			if not _is_int(x) or x < 0.0 or x > 170.0:
+				return NAN
+			var r := 1.0
+			for i in range(2, int(x) + 1):
+				r *= i
+			return r
+		"binom":
+			var top := evaluate(n.a, env)
+			var k := evaluate(n.b, env)
+			if not (_is_int(top) and _is_int(k)) or k < 0.0 or top > 1000.0:
+				return NAN
+			if k > top:
+				return 0.0
+			var r := 1.0
+			for i in int(k):
+				r = r * (top - i) / (i + 1)
+			return roundf(r)
+		"sum", "prod":
+			return _eval_series(n, env)
+		"int":
+			return _eval_integral(n, env)
+		"lim":
+			return _eval_limit(n, env)
 	return NAN
+
+
+static func _eval_series(n: Dictionary, env: Dictionary) -> float:
+	var lo := evaluate(n.lo, env)
+	var hi := evaluate(n.hi, env)
+	if not (_is_int(lo) and _is_int(hi)) or hi - lo > 100000.0:
+		return NAN
+	var e := env.duplicate()
+	var acc := 0.0 if n.t == "sum" else 1.0
+	for k in range(int(lo), int(hi) + 1):
+		e[n.v] = float(k)
+		var y := evaluate(n.a, e)
+		acc = acc + y if n.t == "sum" else acc * y
+	return acc
+
+
+# Definite integral by Simpson's rule (exact for polynomials up to degree 3).
+static func _eval_integral(n: Dictionary, env: Dictionary) -> float:
+	if not (n.has("lo") and n.has("hi")):
+		return NAN  # indefinite integral: no single value to compare
+	var a := evaluate(n.lo, env)
+	var b := evaluate(n.hi, env)
+	if not (is_finite(a) and is_finite(b)):
+		return NAN
+	var e := env.duplicate()
+	var h := (b - a) / _INTEGRAL_STEPS
+	var acc := 0.0
+	for i in _INTEGRAL_STEPS + 1:
+		e[n.v] = a + h * i
+		var y := evaluate(n.a, e)
+		if not is_finite(y):
+			return NAN
+		var w := 1.0 if (i == 0 or i == _INTEGRAL_STEPS) else (4.0 if i % 2 == 1 else 2.0)
+		acc += w * y
+	return acc * h / 3.0
+
+
+# Numeric limit: both sides of a finite point (they must agree), or large
+# values for ±∞. Returns ±INF when it clearly diverges.
+static func _eval_limit(n: Dictionary, env: Dictionary) -> float:
+	var to := evaluate(n.to, env)
+	var e := env.duplicate()
+	var vals: Array[float] = []
+	if is_inf(to):
+		for x in [1e5, 1e6, 1e7]:
+			e[n.v] = x * signf(to)
+			vals.append(evaluate(n.a, e))
+	elif is_finite(to):
+		for h in [1e-4, 1e-5, 1e-6]:
+			e[n.v] = to + h
+			var r := evaluate(n.a, e)
+			e[n.v] = to - h
+			var l := evaluate(n.a, e)
+			if is_finite(l) and is_finite(r) and absf(l - r) > 1e-3 * maxf(1.0, absf(r)):
+				return NAN  # left and right limits differ
+			vals.append(r if not is_finite(l) else (l if not is_finite(r) else (l + r) * 0.5))
+	else:
+		return NAN
+	var a := vals[1]
+	var b := vals[2]
+	if not (is_finite(a) and is_finite(b)):
+		return NAN
+	if absf(b) > 1e6 and absf(b) > absf(a) * 2.0:
+		return INF * signf(b)
+	return b
 
 
 ## AST -> display string with real maths symbols.
@@ -189,7 +339,12 @@ static func pretty(n: Dictionary) -> String:
 		"num":
 			return n.s
 		"var":
+			if n.n.contains("_"):
+				var parts: PackedStringArray = n.n.split("_", true, 1)
+				return parts[0] + _subscript(parts[1])
 			return n.n
+		"const":
+			return "π" if n.n == "pi" else "∞"
 		"neg":
 			var inner := pretty(n.a)
 			if n.a.t in ["add", "sub", "neg"]:
@@ -217,12 +372,12 @@ static func pretty(n: Dictionary) -> String:
 			if n.a.t in ["add", "sub"] or (n.a.t == "neg" and n.a.get("p", false)) \
 					or (n.a.t == "div" and not n.a.get("obelus", false)):
 				l = "(" + l + ")"
-			if not n.b.t in ["num", "var", "fn", "pow"]:
+			if not n.b.t in ["num", "var", "const", "fn", "root", "pow"]:
 				r = "(" + r + ")"
 			return l + (" ÷ " if n.get("obelus", false) else "/") + r
 		"pow":
 			var base := pretty(n.a)
-			if not n.a.t in ["num", "var"]:
+			if not n.a.t in ["num", "var", "const"]:
 				base = "(" + base + ")"
 			var e = _int_literal(n.b)
 			if e != null:
@@ -232,10 +387,34 @@ static func pretty(n: Dictionary) -> String:
 				es = "(" + es + ")"
 			return base + "^" + es
 		"fn":
-			var sym := "√" if n.n == "sqrt" else "∛"
-			if n.a.t in ["num", "var"]:
-				return sym + pretty(n.a)
-			return sym + "(" + pretty(n.a) + ")"
+			match n.n:
+				"sqrt":
+					return "√" + _atom(n.a)
+				"cbrt":
+					return "∛" + _atom(n.a)
+				"abs":
+					return "|" + pretty(n.a) + "|"
+			var fname: String = n.n
+			if n.has("base"):
+				fname += _subscript(pretty(n.base))
+			return fname + "(" + pretty(n.a) + ")"
+		"root":
+			var k = _int_literal(n.a)
+			var sym := "√" if k == 2 else ("∛" if k == 3 else ("∜" if k == 4 else _superscript(pretty(n.a)) + "√"))
+			return sym + _atom(n.b)
+		"fact":
+			return _atom(n.a) + "!"
+		"binom":
+			return "C(" + pretty(n.a) + ", " + pretty(n.b) + ")"
+		"sum", "prod":
+			return ("Σ" if n.t == "sum" else "∏") + "(%s=%s…%s) " % [n.v, pretty(n.lo), pretty(n.hi)] + _body(n.a)
+		"int":
+			var lim := ""
+			if n.has("lo") and n.has("hi"):
+				lim = "(%s…%s) " % [pretty(n.lo), pretty(n.hi)]
+			return "∫" + lim + _body(n.a) + " d" + n.v
+		"lim":
+			return "lim(%s→%s) " % [n.v, pretty(n.to)] + _body(n.a)
 	return "?"
 
 
@@ -269,7 +448,15 @@ static func _tokenize(text: String) -> Dictionary:
 			toks.append({"k": "num", "v": s.to_float(), "s": s})
 			i = j
 			continue
-		# Letters: function names, otherwise one variable per letter (xy = x·y).
+		if ch == "π" or ch == "∞":
+			toks.append({"k": "const", "v": "pi" if ch == "π" else "inf"})
+			i += 1
+			continue
+		if _GREEK.contains(ch):
+			toks.append({"k": "var", "v": ch})
+			i += 1
+			continue
+		# Letters: known words, otherwise one variable per letter (xy = x·y).
 		if _is_letter(ch):
 			var j := i
 			while j < n and _is_letter(text[j]):
@@ -278,9 +465,9 @@ static func _tokenize(text: String) -> Dictionary:
 			var w := 0
 			while w < word.length():
 				var matched := false
-				for f in _FUNCTIONS:
+				for f in _WORDS:
 					if word.substr(w, f.length()) == f:
-						toks.append({"k": "fn", "v": "cbrt" if f == "cbrt" else "sqrt"})
+						toks.append({"k": "const" if _CONSTANTS.has(f) else "fn", "v": f})
 						w += f.length()
 						matched = true
 						break
@@ -311,7 +498,27 @@ static func _tokenize(text: String) -> Dictionary:
 			"+":
 				toks.append({"k": "op", "v": "+"})
 			"-", "−", "–":
-				toks.append({"k": "op", "v": "-"})
+				if i + 1 < n and text[i + 1] == ">":
+					toks.append({"k": "arrow", "v": "→"})  # x->0
+					i += 1
+				else:
+					toks.append({"k": "op", "v": "-"})
+			"→":
+				toks.append({"k": "arrow", "v": "→"})
+			"_":
+				toks.append({"k": "op", "v": "_"})
+			"!":
+				toks.append({"k": "op", "v": "!"})
+			"=":
+				toks.append({"k": "=", "v": "="})
+			"∑":
+				toks.append({"k": "fn", "v": "sum"})
+			"∏":
+				toks.append({"k": "fn", "v": "prod"})
+			"∫":
+				toks.append({"k": "fn", "v": "int"})
+			"□":
+				return {"toks": [], "err": "fill in the empty box"}
 			"*", "×", "·", "∙", "⋅":
 				if ch == "*" and i + 1 < n and text[i + 1] == "*":
 					toks.append({"k": "op", "v": "^"})  # ** = power
@@ -392,7 +599,7 @@ class _Parser:
 			elif is_op(t, "/"):
 				pos += 1
 				node = {"t": "div", "a": node, "b": unary(), "obelus": t.get("obelus", false)}
-			elif t.k in ["num", "var", "fn", "("]:
+			elif t.k in ["num", "var", "const", "fn", "("]:
 				node = {"t": "mul", "a": node, "b": power(), "imp": true}
 			else:
 				break
@@ -408,8 +615,84 @@ class _Parser:
 			return unary()
 		return power()
 
+	# Argument of a function: its bracket, or the next power (√2x = √2·x, √x^2 = √(x²)).
+	func fn_arg() -> Dictionary:
+		return primary() if peek().k == "(" else power()
+
+	func expect(kind: String, v := "") -> bool:
+		var t := peek()
+		if t.k == kind and (v == "" or t.v == v):
+			pos += 1
+			return true
+		fail("expected '%s'" % (v if v != "" else kind))
+		return false
+
+	func function(name: String) -> Dictionary:
+		match name:
+			"log":
+				var node := {"t": "fn", "n": "log"}
+				if is_op(peek(), "_"):
+					pos += 1
+					node["base"] = primary()
+				node["a"] = fn_arg()
+				return node
+			"root":
+				var index := primary()
+				return {"t": "root", "a": index, "b": fn_arg()}
+			"binom":
+				var top := primary()
+				return {"t": "binom", "a": top, "b": primary()}
+			"sum", "prod":
+				# sum_(k=1)^(n)(body)
+				if not (expect("op", "_") and expect("(")):
+					return fail("write it as %s_(k=1)^(n)(…)" % name)
+				var v := peek()
+				if v.k != "var":
+					return fail("the %s needs a letter below it, e.g. k = 1" % name)
+				pos += 1
+				if not expect("="):
+					return fail("write the lower limit as k = 1")
+				var lo := expr()
+				if not (expect(")") and expect("op", "^")):
+					return fail("the %s needs an upper limit" % name)
+				var hi := primary()
+				return {"t": name, "v": v.v, "lo": lo, "hi": hi, "a": fn_arg()}
+			"int":
+				var node := {"t": "int"}
+				if is_op(peek(), "_"):
+					pos += 1
+					node["lo"] = primary()
+				if is_op(peek(), "^"):
+					pos += 1
+					node["hi"] = primary()
+				node["a"] = fn_arg()
+				var d := peek()
+				if d.k == "var" and d.v == "d" and pos + 1 < toks.size() and toks[pos + 1].k == "var":
+					node["v"] = toks[pos + 1].v
+					pos += 2
+					return node
+				return fail("an integral ends with dx (d + the variable)")
+			"lim":
+				if not (expect("op", "_") and expect("(")):
+					return fail("write the limit as lim_(x→a)")
+				var v := peek()
+				if v.k != "var":
+					return fail("write the limit as x → a")
+				pos += 1
+				if not expect("arrow"):
+					return fail("write the limit as x → a")
+				var to := expr()
+				if not expect(")"):
+					return fail("missing ')'")
+				return {"t": "lim", "v": v.v, "to": to, "a": fn_arg()}
+		# One-argument functions: sqrt cbrt abs sin cos tan arcsin arccos arctan ln exp.
+		return {"t": "fn", "n": name, "a": fn_arg()}
+
 	func power() -> Dictionary:
 		var base := primary()
+		while err == "" and is_op(peek(), "!"):
+			pos += 1
+			base = {"t": "fact", "a": base}
 		if err == "" and is_op(peek(), "^"):
 			pos += 1
 			return {"t": "pow", "a": base, "b": unary()}
@@ -421,12 +704,21 @@ class _Parser:
 		match t.k:
 			"num":
 				return {"t": "num", "v": t.v, "s": t.s}
+			"const":
+				return {"t": "const", "n": t.v}
 			"var":
+				# A subscripted letter (u_n, x_(1)) is its own variable "u_n".
+				if is_op(peek(), "_"):
+					pos += 1
+					var sub := primary()
+					if sub.t == "num":
+						return {"t": "var", "n": "%s_%s" % [t.v, sub.s]}
+					if sub.t == "var":
+						return {"t": "var", "n": "%s_%s" % [t.v, sub.n]}
+					return fail("a subscript must be a number or a letter")
 				return {"t": "var", "n": t.v}
 			"fn":
-				# √(…) takes the bracket; √2x = √2 · x; √x^2 = √(x²).
-				var arg := primary() if peek().k == "(" else power()
-				return {"t": "fn", "n": t.v, "a": arg}
+				return function(t.v)
 			"(":
 				var inner := expr()
 				if err != "":
@@ -462,7 +754,7 @@ static func _mul_sep(n: Dictionary, right_str: String) -> String:
 	var first := right_str[0] if right_str.length() > 0 else ""
 	if _is_digit(first):
 		return " · "  # "x·2", never "x2"
-	if _rightmost(n.a).t == "fn":
+	if _rightmost(n.a).t in ["fn", "root"]:
 		return "·"  # "√3·x", never the ambiguous "√3x"
 	return ""  # juxtapose: 2x, 3(x + 1), (x − 1)(x + 1), 5√2
 
@@ -474,14 +766,39 @@ static func _rightmost(n: Dictionary) -> Dictionary:
 
 
 static func _has_var(n: Dictionary) -> bool:
-	match n.t:
-		"var":
+	if n.t == "var":
+		return true
+	for c in _children(n):
+		if _has_var(c):
 			return true
-		"num":
-			return false
-		"neg", "fn":
-			return _has_var(n.a)
-	return _has_var(n.a) or _has_var(n.b)
+	return false
+
+
+# Every sub-expression of a node, whatever its type.
+static func _children(n: Dictionary) -> Array:
+	var out := []
+	for key in ["a", "b", "lo", "hi", "to", "base"]:
+		if n.has(key) and n[key] is Dictionary:
+			out.append(n[key])
+	return out
+
+
+static func _atom(n: Dictionary) -> String:
+	return pretty(n) if n.t in ["num", "var", "const"] else "(" + pretty(n) + ")"
+
+
+static func _body(n: Dictionary) -> String:
+	return "(" + pretty(n) + ")" if n.t in ["add", "sub"] else pretty(n)
+
+
+# Unicode subscript if every character has one (x₁, uₙ), else "_text".
+static func _subscript(s: String) -> String:
+	var out := ""
+	for c in s:
+		if not _SUBSCRIPT.has(c):
+			return "_" + s
+		out += _SUBSCRIPT[c]
+	return out
 
 
 # ------------------------------------------------------------- form checking
@@ -704,17 +1021,23 @@ static func _int_literal(n: Dictionary):
 	return null
 
 
-static func _collect_vars(n: Dictionary, out: Dictionary) -> void:
+# Free letters of an expression (the k of a Σ, the x of ∫…dx or lim are bound).
+static func _collect_vars(n: Dictionary, out: Dictionary, bound := {}) -> void:
 	match n.t:
 		"var":
-			out[n.n] = true
-		"num":
-			pass
-		"neg", "fn":
-			_collect_vars(n.a, out)
-		_:
-			_collect_vars(n.a, out)
-			_collect_vars(n.b, out)
+			if not bound.has(n.n):
+				out[n.n] = true
+			return
+		"sum", "prod", "int", "lim":
+			for key in ["lo", "hi", "to"]:
+				if n.has(key):
+					_collect_vars(n[key], out, bound)
+			var inner := bound.duplicate()
+			inner[n.v] = true
+			_collect_vars(n.a, out, inner)
+			return
+	for c in _children(n):
+		_collect_vars(c, out, bound)
 
 
 # --------------------------------------------- multivariate polynomial helper

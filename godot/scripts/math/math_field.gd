@@ -163,7 +163,8 @@ func _on_submitted(text: String) -> void:
 		_tries += 1
 	if _tries >= max_tries:
 		_active_done = true
-		_panel.reveal(MathExpr.display(_active.data.get("answer", "")), _active.data.get("hint", ""))
+		# Raw answer text: the panel draws it as 2D maths (math_view.gd).
+		_panel.reveal(_active.data.get("answer", ""), _active.data.get("hint", ""))
 		return
 	_panel.set_tries(_tries, max_tries)
 	# Amber for "nearly" (right value / wrong form, unreadable input), red for

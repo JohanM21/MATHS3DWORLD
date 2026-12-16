@@ -4,21 +4,48 @@ extends CanvasLayer
 ##
 ## Layout (bottom-centre, neon card style, border = tier colour):
 ##   ♘  FACTORIZE                               try 1/3
-##                 x² − 9                     <- the problem
-##   [ your answer…                         ]  <- LineEdit
-##   reads as  (x − 3)(x + 3)                  <- live preview of the parse
-##   feedback / hint / revealed answer
+##                 x² − 9                     <- the problem, drawn in 2D (math_view.gd)
+##   [ your answer…                         ]  <- 2D maths editor (math_input.gd)
+##   √  ⁿ√  a/b  xⁿ  …  Σ  ∫  lim  π  ≤ …       <- clickable symbol palette
+##   hint about the box being typed in (exponent, lower limit…)
+##   feedback / hint / revealed answer (2D)
 ##   key help line
 ## plus a small "solved" counter in the top-right corner (always visible).
 ##
-## Keys: Enter = submit, Esc = leave (handled here before the LineEdit or the
-## player see it). The LineEdit only takes keyboard focus once every key is
+## Keys: Enter = submit, Esc = leave (handled here before the editor or the
+## player see it). The editor only takes keyboard focus once every key is
 ## released, so a W held while walking up doesn't type "wwww".
 
 signal submitted(text: String)
 signal closed
 
 const MathExpr := preload("res://scripts/math/math_expr.gd")
+const MathView := preload("res://scripts/math/math_view.gd")
+const MathInput := preload("res://scripts/math/math_input.gd")
+
+## Palette: [button, command for MathInput.run_command, tooltip (how to type it)].
+const PALETTE := [
+	["√", "sqrt", "Square root  —  type sqrt(…) or √"],
+	["ⁿ√", "root", "n-th root  —  type root(3)(8) or sqrt[3](8)"],
+	["a⁄b", "frac", "Fraction  —  type /  (takes the term before it)"],
+	["xⁿ", "pow", "Power  —  type ^ (x^2, x^(n+1)) or ²"],
+	["xₙ", "sub", "Subscript  —  type _ (u_n, x_1)"],
+	["|x|", "abs", "Absolute value  —  type | or abs(…)"],
+	["( )", "paren", "Brackets  —  type ("],
+	["Σ", "sum", "Sum  —  type sum_(k=1)^(n) …"],
+	["∏", "prod", "Product  —  type prod_(k=1)^(n) …"],
+	["∫", "int", "Integral  —  type int_0^1 … dx"],
+	["lim", "lim", "Limit  —  type lim_(x->0) …"],
+	["(ⁿₖ)", "binom", "Binomial coefficient  —  type binom(n, k)"],
+	["π", "π", "Pi  —  type pi"],
+	["∞", "∞", "Infinity  —  type inf"],
+	["±", "±", "Plus-minus  —  type +-"],
+	["≤", "≤", "type <="],
+	["≥", "≥", "type >="],
+	["≠", "≠", "type !="],
+	["→", "→", "type ->"],
+	["θ", "θ", "Greek letters  —  type their name: theta, alpha, lambda…"],
+]
 
 const COL_OK := Color(0.5, 1.0, 0.72)
 const COL_BAD := Color(1.0, 0.5, 0.6)
@@ -33,9 +60,10 @@ var _style: StyleBoxFlat
 var _input_style: StyleBoxFlat
 var _task_label: Label
 var _tries_label: Label
-var _expr_label: Label
-var _answer: LineEdit
-var _preview_label: Label
+var _expr_view: MathView
+var _answer: MathInput
+var _reveal_view: MathView
+var _preview_label: Label        # context hint of the editor
 var _feedback_label: Label
 var _hint_label: Label
 var _score_label: Label
@@ -63,12 +91,13 @@ func open(problem: Dictionary, color: Color, glyph: String, max_tries: int) -> v
 	_input_style.border_color = Color(color, 0.85)
 	_task_label.text = "%s   %s" % [glyph, String(problem.get("task", "Solve")).to_upper()]
 	_task_label.add_theme_color_override("font_color", color.lightened(0.2))
-	_expr_label.text = problem.get("prompt", MathExpr.display(problem.get("source", "")))
-	_answer.text = ""
+	_expr_view.set_expression(problem.get("prompt", problem.get("source", "")))
+	_answer.clear()
 	_answer.editable = true
 	_preview_label.text = " "
 	_feedback_label.text = ""
 	_hint_label.text = ""
+	_reveal_view.visible = false
 	set_tries(0, max_tries)
 
 	# Fade in only (no slide: the bottom-anchored box re-lays itself out as
@@ -120,11 +149,13 @@ func show_solved(msg: String) -> void:
 	show_feedback(msg, "ok")
 
 
-## Too many tries: show the answer + rule; Esc continues.
+## Too many tries: show the answer (machine text, drawn in 2D) + rule; Esc continues.
 func reveal(answer_text: String, hint: String) -> void:
 	_locked = true
 	_answer.editable = false
-	show_feedback("Answer:  " + answer_text + "      (Esc to continue)", "warn", hint)
+	show_feedback("The answer was      (Esc to continue)", "warn", hint)
+	_reveal_view.set_expression(answer_text)
+	_reveal_view.visible = true
 
 
 func set_score(solved: int) -> void:
@@ -145,29 +176,32 @@ func _input(event: InputEvent) -> void:
 		close()
 
 
-func _on_text_changed(text: String) -> void:
-	var p := MathExpr.preview(text)
-	if p.text == "":
-		_preview_label.text = " "
-	elif p.ok:
-		_preview_label.text = "reads as   " + p.text
-	else:
-		_preview_label.text = "…  " + p.text
+# The editor is WYSIWYG, so instead of a "reads as" preview this line says
+# what the box being typed in is for (exponent, lower limit, …).
+func _on_answer_changed() -> void:
+	if _preview_label == null:
+		return  # the editor's first clear() runs before the rest of the box is built
+	var h := _answer.context_hint()
+	_preview_label.text = h if h != "" else " "
 
 
-func _on_text_submitted(text: String) -> void:
-	if not _locked:
-		submitted.emit(text)
-	if not _locked:
-		_focus_input.call_deferred()  # keep typing after a wrong try
+# Enter in the editor: unfinished formulas (an empty box, ∫ without dx) are
+# reported here and don't count as a try; otherwise the machine text goes
+# to the field, which checks it with math_expr.gd.
+func _on_answer_submitted() -> void:
+	if _locked:
+		return
+	var r: Dictionary = _answer.get_answer()
+	if not _answer.is_empty() and r.err != "":
+		show_feedback("Not finished yet — %s." % r.err, "warn")
+		return
+	submitted.emit(r.text if not _answer.is_empty() else "")
 
 
 func _focus_input() -> void:
 	if not is_open or _locked:
 		return
 	_answer.grab_focus()
-	if _answer.has_method("edit") and not _answer.is_editing():
-		_answer.edit()  # Godot 4.4+: focus alone doesn't start editing
 
 
 func _shake() -> void:
@@ -243,18 +277,14 @@ func _build() -> void:
 	_tries_label = _make_label(_ui_font, 15, COL_DIM)
 	head.add_child(_tries_label)
 
-	_expr_label = _make_label(_math_font, 42, COL_TEXT)
-	_expr_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	vb.add_child(_expr_label)
+	# The problem, drawn as 2D maths.
+	_expr_view = MathView.new()
+	_expr_view.font_size = 40
+	_expr_view.color = COL_TEXT
+	_expr_view.min_height = 56.0
+	vb.add_child(_expr_view)
 
-	_answer = LineEdit.new()
-	_answer.placeholder_text = "your answer…   e.g.  (x − 3)(x + 3)"
-	_answer.max_length = 120
-	_answer.add_theme_font_override("font", _math_font)
-	_answer.add_theme_font_size_override("font_size", 28)
-	_answer.add_theme_color_override("font_color", COL_TEXT)
-	_answer.add_theme_color_override("font_placeholder_color", Color(0.7, 0.68, 0.9, 0.4))
-	_answer.add_theme_color_override("caret_color", Color(0.6, 0.95, 1.0))
+	# The answer editor, in a dark frame (border = tier colour).
 	_input_style = StyleBoxFlat.new()
 	_input_style.bg_color = Color(0.0, 0.0, 0.0, 0.38)
 	_input_style.border_width_bottom = 2
@@ -263,14 +293,44 @@ func _build() -> void:
 	_input_style.content_margin_right = 14.0
 	_input_style.content_margin_top = 6.0
 	_input_style.content_margin_bottom = 6.0
-	_answer.add_theme_stylebox_override("normal", _input_style)
-	_answer.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-	_answer.add_theme_stylebox_override("read_only", _input_style)
-	if "keep_editing_on_text_submit" in _answer:
-		_answer.set("keep_editing_on_text_submit", true)  # Godot 4.4+: stay in the box after Enter
-	_answer.text_changed.connect(_on_text_changed)
-	_answer.text_submitted.connect(_on_text_submitted)
-	vb.add_child(_answer)
+	var frame := PanelContainer.new()
+	frame.add_theme_stylebox_override("panel", _input_style)
+	vb.add_child(frame)
+	_answer = MathInput.new()
+	_answer.font_size = 30
+	_answer.min_height = 62.0
+	_answer.color = COL_TEXT
+	_answer.placeholder_text = "your answer…    e.g.  sqrt(8),  x^2 − 9,  (x − 3)(x + 3)"
+	_answer.changed.connect(_on_answer_changed)
+	_answer.submitted.connect(_on_answer_submitted)
+	frame.add_child(_answer)
+
+	# Symbol palette: buttons never take focus, so typing continues in the editor.
+	var pal := HBoxContainer.new()
+	pal.alignment = BoxContainer.ALIGNMENT_CENTER
+	pal.add_theme_constant_override("separation", 4)
+	vb.add_child(pal)
+	var normal := StyleBoxFlat.new()
+	normal.bg_color = Color(1.0, 1.0, 1.0, 0.06)
+	normal.set_corner_radius_all(5)
+	normal.content_margin_left = 6.0
+	normal.content_margin_right = 6.0
+	var hover := normal.duplicate()
+	hover.bg_color = Color(0.6, 0.9, 1.0, 0.18)
+	for entry in PALETTE:
+		var b := Button.new()
+		b.text = entry[0]
+		b.tooltip_text = entry[2]
+		b.focus_mode = Control.FOCUS_NONE
+		b.custom_minimum_size = Vector2(32, 30)
+		b.add_theme_font_override("font", _math_font)
+		b.add_theme_font_size_override("font_size", 18)
+		b.add_theme_color_override("font_color", Color(0.85, 0.85, 1.0, 0.85))
+		b.add_theme_stylebox_override("normal", normal)
+		b.add_theme_stylebox_override("hover", hover)
+		b.add_theme_stylebox_override("pressed", hover)
+		b.pressed.connect(_answer.run_command.bind(entry[1]))
+		pal.add_child(b)
 
 	_preview_label = _make_label(_math_font, 20, COL_DIM)
 	vb.add_child(_preview_label)
@@ -279,12 +339,18 @@ func _build() -> void:
 	_feedback_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	vb.add_child(_feedback_label)
 
+	_reveal_view = MathView.new()  # the answer after too many tries
+	_reveal_view.font_size = 32
+	_reveal_view.color = COL_WARN
+	_reveal_view.visible = false
+	vb.add_child(_reveal_view)
+
 	_hint_label = _make_label(_math_font, 18, Color(0.85, 0.8, 1.0, 0.85))
 	_hint_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	vb.add_child(_hint_label)
 
 	var help := _make_label(_ui_font, 13, Color(0.7, 0.68, 0.9, 0.55))
-	help.text = "Enter  submit    ·    Esc  leave    ·    x^2 or x²  power    ·    sqrt(8) or √8  root    ·    2x(x+1)  implicit ×    ·    3/4  fraction"
+	help.text = "Enter submit  ·  Esc leave  ·  sqrt(8)  ·  root(3)(8)  ·  x^2  ·  3/4  ·  sum_(k=1)^(n)  ·  int_0^1 … dx  ·  lim_(x->0)  ·  pi  theta  ·  Tab next box"
 	help.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vb.add_child(help)
 
