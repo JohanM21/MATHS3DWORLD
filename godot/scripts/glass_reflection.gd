@@ -13,14 +13,16 @@ extends SubViewport
 # Height of the reflecting plane (the ground sits at ~Y=0).
 @export var plane_y: float = 0.0
 # Render scale vs. the main window (1.0 = full res/sharpest, lower = cheaper).
-# PERF: fraction of window res for the full second scene render. 0.35 keeps the
-# floor reflection readable while cutting its pixel cost hard (tuned for weak
-# integrated GPUs like Intel Iris Xe).
-@export var resolution_scale: float = 0.35
-# PERF: only re-render the reflection every Nth frame. The floor mirror barely
-# changes frame to frame, so refreshing it at half the main framerate (2) is
-# unnoticeable yet ~halves this already-expensive second scene render.
-@export var update_interval: int = 3
+# Raised 0.35 -> 0.5: at 0.35 the reflection was magnified ~3x and looked soft;
+# 0.5 gives a noticeably crisper mirror. Affordable because the main view's heavy
+# effects (SSAO/SSIL/SDFGI/SSR/volumetric fog, 4 shadow splits) were turned off
+# in Main.tscn, which frees far more GPU time than this costs.
+@export var resolution_scale: float = 0.5
+# Re-render the reflection every Nth frame. Set to 1 (every frame): at 3, with the
+# 30 fps cap, the mirror only refreshed 10x/s, so the player's reflection trailed
+# behind and stepped ("laggy"). At 1 the mirror is in lockstep with the camera.
+# Raise it again only as a last-resort perf knob (reintroduces the stepping).
+@export var update_interval: int = 1
 
 var _mirror_cam: Camera3D
 var _ground_mat: ShaderMaterial

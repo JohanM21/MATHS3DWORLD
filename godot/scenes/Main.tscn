@@ -38,10 +38,15 @@ ambient_light_color = Color(0.7, 0.55, 0.9, 1.0)
 ambient_light_energy = 0.45
 tonemap_mode = 3
 tonemap_white = 6.0
-ssao_enabled = true
+; PERF: SSAO, SSIL, SDFGI, SSR and volumetric fog are OFF (they were still on
+; here despite the earlier perf pass). Together they cost several ms/frame on
+; Intel Iris Xe; that budget now pays for the every-frame, 0.5-res glass mirror
+; (glass_reflection.gd). Their tuning values are kept for easy re-enabling.
+; SSR never touched the glass floor anyway (SSR skips transparent materials).
+ssao_enabled = false
 ssao_radius = 1.5
 ssao_intensity = 1.4
-ssil_enabled = true
+ssil_enabled = false
 ssil_radius = 3.0
 ssil_intensity = 1.2
 fog_enabled = true
@@ -53,15 +58,15 @@ glow_intensity = 0.9
 glow_bloom = 0.12
 glow_hdr_threshold = 1.0
 glow_blend_mode = 2
-volumetric_fog_enabled = true
+volumetric_fog_enabled = false
 volumetric_fog_density = 0.02
 volumetric_fog_albedo = Color(0.8, 0.6, 0.95, 1.0)
 volumetric_fog_sky_affect = 0.0
-sdfgi_enabled = true
+sdfgi_enabled = false
 sdfgi_cascades = 4
 sdfgi_energy = 1.2
 sdfgi_use_occlusion = true
-ssr_enabled = true
+ssr_enabled = false
 ssr_max_steps = 64
 ssr_fade_in = 0.15
 ssr_fade_out = 2.0
@@ -128,7 +133,10 @@ transform = Transform3D(0.8, 0, 0.6, 0.17, 0.95, -0.23, -0.57, 0.3, 0.76, 0, 8, 
 light_color = Color(1.0, 0.8, 0.7, 1.0)
 light_energy = 1.1
 shadow_enabled = true
-directional_shadow_mode = 2
+; PERF: 2 shadow splits (was 2 = PARALLEL_4_SPLITS). Shadows only reach 100 m
+; (just the player), so 4 splits bought nothing, and every split is re-drawn in
+; both the main view AND the glass mirror render each frame.
+directional_shadow_mode = 1
 directional_shadow_blend_splits = true
 
 [node name="FillLight" type="DirectionalLight3D" parent="."]
