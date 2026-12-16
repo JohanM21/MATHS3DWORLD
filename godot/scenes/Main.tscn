@@ -1,8 +1,9 @@
-[gd_scene load_steps=19 format=3]
+[gd_scene load_steps=20 format=3]
 
 [ext_resource type="Script" path="res://scripts/glass_reflection.gd" id="13"]
 [ext_resource type="Script" path="res://scripts/sky_time.gd" id="14"]
 [ext_resource type="Script" path="res://scripts/cathedral.gd" id="15"]
+[ext_resource type="Script" path="res://scripts/math/math_field.gd" id="16"]
 [ext_resource type="Shader" path="res://shaders/night_sky.gdshader" id="9"]
 [ext_resource type="Shader" path="res://shaders/dust_spark.gdshader" id="10"]
 [ext_resource type="Shader" path="res://shaders/glass_ground.gdshader" id="12"]
@@ -191,3 +192,9 @@ size = Vector2i(1152, 648)
 render_target_update_mode = 4
 script = ExtResource("13")
 glass_material = SubResource("ShaderMaterial_GlassGround")
+
+; Maths-problem system of this region (scripts/math/math_field.gd): spawns the
+; floating problem cards around this node and owns the answer box UI. All
+; tuning (count, radius, distances, tiers, generator) is in its exports.
+[node name="MathField" type="Node3D" parent="."]
+script = ExtResource("16")

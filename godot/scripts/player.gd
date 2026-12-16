@@ -25,6 +25,10 @@ var _was_moving: bool = false
 # Per-direction-key double-tap state, for double-tap-and-hold running.
 var _last_tap_time: Dictionary = {}
 var _double_tap_running: Dictionary = {}
+# Maths system hook: math_field.gd sets this to false while the answer box is
+# open, so typed letters (W/A/S/D, Space...) don't walk/jump the character and
+# the mouse doesn't orbit the camera. Gravity and slowing down still apply.
+var controls_enabled := true
 
 func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
@@ -41,6 +45,8 @@ func _find_animation_player() -> AnimationPlayer:
 	return found[0] if found.size() > 0 else null
 
 func _unhandled_input(event: InputEvent) -> void:
+	if not controls_enabled:
+		return  # answering a maths problem: no camera orbit, Esc belongs to the answer box
 	# Mouse orbits the spring arm horizontally (yaw) and vertically (pitch, clamped).
 	if event is InputEventMouseMotion:
 		spring_arm.rotation.y -= event.relative.x * MOUSE_SENSITIVITY
@@ -53,10 +59,11 @@ func _physics_process(delta: float) -> void:
 	if not is_on_floor():
 		velocity.y -= gravity * delta
 
-	if Input.is_action_just_pressed("ui_accept") and is_on_floor():
+	if controls_enabled and Input.is_action_just_pressed("ui_accept") and is_on_floor():
 		velocity.y = JUMP_VELOCITY
 
-	var input_dir := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	# Frozen while typing an answer: no input -> the body glides to a stop below.
+	var input_dir := Input.get_vector("move_left", "move_right", "move_forward", "move_back") if controls_enabled else Vector2.ZERO
 	var has_input := input_dir.length() > 0.1
 
 	# Latch camera yaw on first frame of movement; free-look won't change direction mid-move.
@@ -70,16 +77,21 @@ func _physics_process(delta: float) -> void:
 	var move_dir := (forward * -input_dir.y + right * input_dir.x)
 
 	# Double-tap a direction key and keep holding it to run, same as holding "run".
-	for dir_action in DIRECTION_ACTIONS:
-		if Input.is_action_just_pressed(dir_action):
-			var now := Time.get_ticks_msec() / 1000.0
-			if now - _last_tap_time.get(dir_action, -INF) <= DOUBLE_TAP_WINDOW:
-				_double_tap_running[dir_action] = true
-			_last_tap_time[dir_action] = now
-		elif Input.is_action_just_released(dir_action):
-			_double_tap_running[dir_action] = false
+	# (Skipped while typing, so letters typed in the answer box can't arm a run.)
+	if controls_enabled:
+		for dir_action in DIRECTION_ACTIONS:
+			if Input.is_action_just_pressed(dir_action):
+				var now := Time.get_ticks_msec() / 1000.0
+				if now - _last_tap_time.get(dir_action, -INF) <= DOUBLE_TAP_WINDOW:
+					_double_tap_running[dir_action] = true
+				_last_tap_time[dir_action] = now
+			elif Input.is_action_just_released(dir_action):
+				_double_tap_running[dir_action] = false
+	else:
+		_double_tap_running.clear()
+		_last_tap_time.clear()
 
-	var is_running := Input.is_action_pressed("run") or _double_tap_running.values().has(true)
+	var is_running := controls_enabled and (Input.is_action_pressed("run") or _double_tap_running.values().has(true))
 	var speed := RUN_SPEED if is_running else SPEED
 	if move_dir.length() > 0.01:
 		velocity.x = move_dir.x * speed

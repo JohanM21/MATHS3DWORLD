@@ -1,0 +1,78 @@
+[gd_scene load_steps=9 format=3]
+
+[ext_resource type="Script" path="res://scripts/math/math_problem.gd" id="1"]
+[ext_resource type="Shader" path="res://shaders/math_card.gdshader" id="2"]
+[ext_resource type="Shader" path="res://shaders/math_halo.gdshader" id="3"]
+
+; Serif system font for the maths (Cambria ships with Windows); missing glyphs
+; (chess-piece tier marks, √) fall back to other system fonts automatically.
+; Shared by every card: sub-resources of a packed scene are not duplicated.
+[sub_resource type="SystemFont" id="SystemFont_Math"]
+font_names = PackedStringArray("Cambria", "Segoe UI Symbol", "Times New Roman", "serif")
+
+[sub_resource type="SystemFont" id="SystemFont_Task"]
+font_names = PackedStringArray("Segoe UI", "Segoe UI Symbol", "Arial", "sans-serif")
+font_weight = 600
+
+; render_priority 1: drawn after the alpha-blended glass ground (priority 0) so
+; the floor never washes over the cards. Labels draw above the card (2-3).
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_Card"]
+render_priority = 1
+shader = ExtResource("2")
+
+[sub_resource type="QuadMesh" id="QuadMesh_Card"]
+material = SubResource("ShaderMaterial_Card")
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_Halo"]
+render_priority = 1
+shader = ExtResource("3")
+
+; Flat on the floor (orientation 1 = FACE_Y).
+[sub_resource type="QuadMesh" id="QuadMesh_Halo"]
+material = SubResource("ShaderMaterial_Halo")
+size = Vector2(2.6, 2.6)
+orientation = 1
+
+[node name="MathProblem" type="Node3D"]
+script = ExtResource("1")
+
+[node name="Halo" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.04, 0)
+cast_shadow = 0
+visibility_range_end = 55.0
+mesh = SubResource("QuadMesh_Halo")
+
+[node name="Pivot" type="Node3D" parent="."]
+position = Vector3(0, 1.6, 0)
+
+[node name="Card" type="MeshInstance3D" parent="Pivot"]
+position = Vector3(0, 0.03, 0)
+cast_shadow = 0
+visibility_range_end = 75.0
+mesh = SubResource("QuadMesh_Card")
+
+[node name="Task" type="Label3D" parent="Pivot"]
+position = Vector3(0, 0.31, 0.01)
+cast_shadow = 0
+visibility_range_end = 75.0
+pixel_size = 0.0047
+render_priority = 3
+outline_render_priority = 2
+outline_modulate = Color(0.06, 0.02, 0.14, 0.9)
+text = "♙   FACTORIZE"
+font = SubResource("SystemFont_Task")
+font_size = 44
+outline_size = 10
+
+[node name="Expression" type="Label3D" parent="Pivot"]
+position = Vector3(0, -0.12, 0.01)
+cast_shadow = 0
+visibility_range_end = 75.0
+pixel_size = 0.0062
+render_priority = 3
+outline_render_priority = 2
+outline_modulate = Color(0.06, 0.02, 0.14, 0.9)
+text = "x² − 9"
+font = SubResource("SystemFont_Math")
+font_size = 72
+outline_size = 14
