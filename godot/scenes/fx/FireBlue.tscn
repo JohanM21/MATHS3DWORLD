@@ -1,0 +1,43 @@
+[gd_scene format=3]
+
+; Blue variant of Fire.tscn (inherited scene): only the colours change.
+
+[ext_resource type="PackedScene" path="res://scenes/fx/Fire.tscn" id="1_fire"]
+[ext_resource type="Shader" path="res://shaders/fire.gdshader" id="2_shader"]
+
+[sub_resource type="ShaderMaterial" id="Mat_FlameBlue"]
+render_priority = 1
+shader = ExtResource("2_shader")
+shader_parameter/core_color = Color(0.75, 0.92, 1, 1)
+shader_parameter/body_color = Color(0.2, 0.5, 1, 1)
+shader_parameter/tip_color = Color(0.03, 0.08, 0.5, 1)
+
+[sub_resource type="Gradient" id="Grad_GlowBlue"]
+colors = PackedColorArray(0.3, 0.55, 1, 0.3, 0.05, 0.15, 0.75, 0)
+
+[sub_resource type="GradientTexture2D" id="Tex_GlowBlue"]
+gradient = SubResource("Grad_GlowBlue")
+width = 64
+height = 64
+fill = 1
+fill_from = Vector2(0.5, 0.5)
+fill_to = Vector2(0.5, 0)
+
+[sub_resource type="StandardMaterial3D" id="Mat_GlowBlue"]
+render_priority = 1
+transparency = 1
+blend_mode = 1
+shading_mode = 0
+albedo_texture = SubResource("Tex_GlowBlue")
+billboard_mode = 1
+
+[node name="FireBlue" instance=ExtResource("1_fire")]
+
+[node name="Flame" parent="."]
+material_override = SubResource("Mat_FlameBlue")
+
+[node name="Glow" parent="."]
+material_override = SubResource("Mat_GlowBlue")
+
+[node name="Light" parent="."]
+light_color = Color(0.3, 0.55, 1, 1)

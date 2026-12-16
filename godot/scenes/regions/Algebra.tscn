@@ -12,6 +12,7 @@
 ;   Void        things floating in the starry void beyond the open portal
 ;   UpperFloor  grand staircase out of the portal, up and back onto a floor
 ;               over the vault (y 33) + open Greek temple, braziers, temple
+;               centre statue of Lady Justice (generate_lady_justice.py),
 ;               maths cards (built by blender/scripts/generate_greek_temple.py)
 ;   MaterialSwap  names from Blender -> Godot shaders (vault, marble, glass)
 ; PERF (Intel Iris Xe): no real shadows, no volumetric fog, probe renders once;
@@ -51,12 +52,13 @@
 [ext_resource type="Shader" path="res://shaders/castle_wall.gdshader" id="33_wall"]
 [ext_resource type="PackedScene" path="res://assets/models/castle/upper_floor.glb" id="34_upper"]
 [ext_resource type="PackedScene" path="res://assets/models/castle/greek_temple.glb" id="35_temple"]
-[ext_resource type="PackedScene" path="res://assets/models/castle/icosahedron.glb" id="36_ico"]
-[ext_resource type="PackedScene" path="res://assets/models/castle/brazier.glb" id="37_brazier"]
+[ext_resource type="PackedScene" path="res://assets/models/castle/lady_justice.glb" id="36_justice"]
+[ext_resource type="PackedScene" path="res://scenes/fx/FireBlue.tscn" id="37_fireblue"]
 [ext_resource type="Shader" path="res://shaders/temple_stone.gdshader" id="38_tstone"]
 [ext_resource type="Script" path="res://scripts/math/math_area.gd" id="39_marea"]
 [ext_resource type="PackedScene" path="res://assets/models/castle/torch.glb" id="40_torch"]
 [ext_resource type="PackedScene" path="res://scenes/fx/Fire.tscn" id="41_fire"]
+[ext_resource type="Shader" path="res://shaders/statue_gold.gdshader" id="42_gold"]
 
 [sub_resource type="ShaderMaterial" id="Mat_Floor"]
 shader = ExtResource("4_floor")
@@ -84,6 +86,20 @@ shader_parameter/vein_color = Color(0.95, 0.68, 0.28, 1)
 shader_parameter/streak_color = Color(0.22, 0.1, 0.32, 1)
 shader_parameter/roughness = 0.12
 shader_parameter/emission_energy = 0.35
+
+; Lady Justice: polished gilded bronze (AO baked in vertex colour)
+[sub_resource type="ShaderMaterial" id="Mat_StatueGold"]
+shader = ExtResource("42_gold")
+
+; her plinth: obsidian marble with gold veins (mouldings stay gold)
+[sub_resource type="ShaderMaterial" id="Mat_StatueBase"]
+shader = ExtResource("6_marble")
+shader_parameter/base_color = Color(0.035, 0.03, 0.05, 1)
+shader_parameter/vein_color = Color(0.95, 0.7, 0.32, 1)
+shader_parameter/streak_color = Color(0.2, 0.12, 0.28, 1)
+shader_parameter/vein_scale = 1.4
+shader_parameter/roughness = 0.1
+shader_parameter/emission_energy = 0.2
 
 [sub_resource type="ShaderMaterial" id="Mat_Wall"]
 shader = ExtResource("33_wall")
@@ -166,6 +182,8 @@ swaps = {
 "Marble": SubResource("Mat_Marble"),
 "Plaster": SubResource("Mat_Wall"),
 "StainedGlass": SubResource("Mat_Glass"),
+"StatueBase": SubResource("Mat_StatueBase"),
+"StatueGold": SubResource("Mat_StatueGold"),
 "TempleMarble": SubResource("Mat_TempleMarble"),
 "TempleStone": SubResource("Mat_TempleStone"),
 "Vault": SubResource("Mat_Vault")
@@ -520,13 +538,27 @@ spin_speed = -2.0
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 32.25, 2)
 occluder = SubResource("Occ_UpperFloor")
 
-; Plato's icosahedron hovering over the temple's centre pedestal
-[node name="Icosahedron" parent="UpperFloor" instance=ExtResource("36_ico")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 40.85, 6)
-script = ExtResource("12_float")
-bob_height = 0.5
-spin_speed = 8.0
-sway_deg = 6.0
+; Lady Justice (blindfold, raised scales, lowered sword) on the temple's centre
+; pedestal (top y 35.6), turned to face the staircase arrival (-Z). ~13 m tall
+; (scales ~1 m under the roof tie beam), plinth fitted to the pedestal,
+; 188k tris, one mesh + box collision. Lit by her own warm key + soft fill
+; (no shadows); the shader fakes the gold's reflections.
+[node name="LadyJustice" parent="UpperFloor" instance=ExtResource("36_justice")]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0, 35.6, 6)
+
+[node name="StatueKey" type="SpotLight3D" parent="UpperFloor"]
+transform = Transform3D(-1, 0, 0, 0, 0.8, 0.6, 0, 0.6, -0.8, 0, 51, -6)
+light_color = Color(1, 0.84, 0.6, 1)
+light_energy = 8.0
+spot_range = 32.0
+spot_angle = 26.0
+spot_angle_attenuation = 0.6
+
+[node name="StatueFill" type="OmniLight3D" parent="UpperFloor"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 40, -3)
+light_color = Color(0.85, 0.7, 1, 1)
+light_energy = 1.0
+omni_range = 16.0
 
 ; maths cards wander between the temple's columns (shared with MathField)
 [node name="TempleMathArea" type="Marker3D" parent="UpperFloor"]
@@ -535,81 +567,74 @@ script = ExtResource("39_marea")
 size = Vector2(26, 64)
 problem_count = 8
 
-; fire bowls in the temple aisles. No shadows; the
-; lights fade out with distance so they cost nothing from the hall.
-[node name="Braziers" type="Node3D" parent="UpperFloor"]
+; temple aisles: the same floating torches, burning blue (scenes/fx/FireBlue.tscn)
+[node name="TempleTorches" type="Node3D" parent="UpperFloor"]
 
-[node name="TempleNW" parent="UpperFloor/Braziers" instance=ExtResource("37_brazier")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -11, 34.35, -12)
+[node name="TempleNW" parent="UpperFloor/TempleTorches" instance=ExtResource("40_torch")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -11, 34.8, -12)
+script = ExtResource("12_float")
+bob_height = 0.12
+bob_speed = 0.25
+spin_speed = 10.0
+sway_deg = 2.0
 
-[node name="Light" type="OmniLight3D" parent="UpperFloor/Braziers/TempleNW"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.1, 0)
-light_color = Color(1, 0.62, 0.32, 1)
-light_energy = 2.5
-omni_range = 16.0
-distance_fade_enabled = true
-distance_fade_begin = 60.0
-distance_fade_length = 15.0
+[node name="Fire" parent="UpperFloor/TempleTorches/TempleNW" instance=ExtResource("37_fireblue")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5, 0)
 
-[node name="TempleNE" parent="UpperFloor/Braziers" instance=ExtResource("37_brazier")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 11, 34.35, -12)
+[node name="TempleNE" parent="UpperFloor/TempleTorches" instance=ExtResource("40_torch")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 11, 34.8, -12)
+script = ExtResource("12_float")
+bob_height = 0.12
+bob_speed = 0.25
+spin_speed = 10.0
+sway_deg = 2.0
 
-[node name="Light" type="OmniLight3D" parent="UpperFloor/Braziers/TempleNE"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.1, 0)
-light_color = Color(1, 0.62, 0.32, 1)
-light_energy = 2.5
-omni_range = 16.0
-distance_fade_enabled = true
-distance_fade_begin = 60.0
-distance_fade_length = 15.0
+[node name="Fire" parent="UpperFloor/TempleTorches/TempleNE" instance=ExtResource("37_fireblue")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5, 0)
 
-[node name="TempleW" parent="UpperFloor/Braziers" instance=ExtResource("37_brazier")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -11, 34.35, 6)
+[node name="TempleW" parent="UpperFloor/TempleTorches" instance=ExtResource("40_torch")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -11, 34.8, 6)
+script = ExtResource("12_float")
+bob_height = 0.12
+bob_speed = 0.25
+spin_speed = 10.0
+sway_deg = 2.0
 
-[node name="Light" type="OmniLight3D" parent="UpperFloor/Braziers/TempleW"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.1, 0)
-light_color = Color(1, 0.62, 0.32, 1)
-light_energy = 2.5
-omni_range = 16.0
-distance_fade_enabled = true
-distance_fade_begin = 60.0
-distance_fade_length = 15.0
+[node name="Fire" parent="UpperFloor/TempleTorches/TempleW" instance=ExtResource("37_fireblue")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5, 0)
 
-[node name="TempleE" parent="UpperFloor/Braziers" instance=ExtResource("37_brazier")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 11, 34.35, 6)
+[node name="TempleE" parent="UpperFloor/TempleTorches" instance=ExtResource("40_torch")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 11, 34.8, 6)
+script = ExtResource("12_float")
+bob_height = 0.12
+bob_speed = 0.25
+spin_speed = 10.0
+sway_deg = 2.0
 
-[node name="Light" type="OmniLight3D" parent="UpperFloor/Braziers/TempleE"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.1, 0)
-light_color = Color(1, 0.62, 0.32, 1)
-light_energy = 2.5
-omni_range = 16.0
-distance_fade_enabled = true
-distance_fade_begin = 60.0
-distance_fade_length = 15.0
+[node name="Fire" parent="UpperFloor/TempleTorches/TempleE" instance=ExtResource("37_fireblue")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5, 0)
 
-[node name="TempleSW" parent="UpperFloor/Braziers" instance=ExtResource("37_brazier")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -11, 34.35, 24)
+[node name="TempleSW" parent="UpperFloor/TempleTorches" instance=ExtResource("40_torch")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -11, 34.8, 24)
+script = ExtResource("12_float")
+bob_height = 0.12
+bob_speed = 0.25
+spin_speed = 10.0
+sway_deg = 2.0
 
-[node name="Light" type="OmniLight3D" parent="UpperFloor/Braziers/TempleSW"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.1, 0)
-light_color = Color(1, 0.62, 0.32, 1)
-light_energy = 2.5
-omni_range = 16.0
-distance_fade_enabled = true
-distance_fade_begin = 60.0
-distance_fade_length = 15.0
+[node name="Fire" parent="UpperFloor/TempleTorches/TempleSW" instance=ExtResource("37_fireblue")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5, 0)
 
-[node name="TempleSE" parent="UpperFloor/Braziers" instance=ExtResource("37_brazier")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 11, 34.35, 24)
+[node name="TempleSE" parent="UpperFloor/TempleTorches" instance=ExtResource("40_torch")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 11, 34.8, 24)
+script = ExtResource("12_float")
+bob_height = 0.12
+bob_speed = 0.25
+spin_speed = 10.0
+sway_deg = 2.0
 
-[node name="Light" type="OmniLight3D" parent="UpperFloor/Braziers/TempleSE"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.1, 0)
-light_color = Color(1, 0.62, 0.32, 1)
-light_energy = 2.5
-omni_range = 16.0
-distance_fade_enabled = true
-distance_fade_begin = 60.0
-distance_fade_length = 15.0
+[node name="Fire" parent="UpperFloor/TempleTorches/TempleSE" instance=ExtResource("37_fireblue")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5, 0)
 
 ; floating Olympic-style torches with purple fire along the grand staircase
 ; (landings + both sides of its arrival on the upper floor); they bob gently
