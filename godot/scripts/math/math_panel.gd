@@ -3,7 +3,7 @@ extends CanvasLayer
 ## Built in code so the whole maths system is drop-in (one node in a scene).
 ##
 ## Layout (bottom-centre, neon card style, border = tier colour):
-##   ♘  FACTORIZE                               try 1/3
+##   ♘  FACTORIZE                       [Ask AI]  try 1/3
 ##                 x² − 9                     <- the problem, drawn in 2D (math_view.gd)
 ##   [ your answer…                         ]  <- 2D maths editor (math_input.gd)
 ##   √  ⁿ√  a/b  xⁿ  …  Σ  ∫  lim  π  ≤ …       <- clickable symbol palette
@@ -12,8 +12,10 @@ extends CanvasLayer
 ##   key help line
 ## plus a level/XP bar and "solved" counter in the top-right corner, and a
 ## brief "LEVEL UP" banner, all always visible (not just while a box is open).
+## "Ask AI" opens math_chat.gd (chat with Claude about the problem) in a
+## column on the right; the answer box slides left to make room.
 ##
-## Keys: Enter = submit, Esc = leave (handled here before the editor or the
+## Keys: Enter = submit, Esc = hide the chat if open, else leave (handled here before the editor or the
 ## player see it). The editor only takes keyboard focus once every key is
 ## released, so a W held while walking up doesn't type "wwww".
 
@@ -23,6 +25,7 @@ signal closed
 const MathExpr := preload("res://scripts/math/math_expr.gd")
 const MathView := preload("res://scripts/math/math_view.gd")
 const MathInput := preload("res://scripts/math/math_input.gd")
+const MathChat := preload("res://scripts/math/math_chat.gd")
 
 ## Palette: [button, command for MathInput.run_command, tooltip (how to type it)].
 const PALETTE := [
@@ -53,6 +56,8 @@ const COL_BAD := Color(1.0, 0.5, 0.6)
 const COL_WARN := Color(1.0, 0.84, 0.45)
 const COL_DIM := Color(0.78, 0.74, 0.95, 0.75)
 const COL_TEXT := Color(0.96, 0.95, 1.0)
+const BOX_HALF_W := 410.0
+const CHAT_GAP := 24.0
 
 var is_open := false
 
@@ -71,6 +76,7 @@ var _score_label: Label
 var _level_label: Label
 var _xp_bar: ProgressBar
 var _levelup_label: Label
+var _chat: MathChat
 var _math_font: SystemFont
 var _ui_font: SystemFont
 var _waiting_for_keys := false
@@ -84,6 +90,7 @@ func _ready() -> void:
 	layer = 10
 	_build()
 	_box.visible = false
+	get_viewport().size_changed.connect(_layout_chat)
 	set_process(false)  # only runs while waiting to grab keyboard focus
 
 
@@ -104,6 +111,8 @@ func open(problem: Dictionary, color: Color, glyph: String, max_tries: int) -> v
 	_hint_label.text = ""
 	_reveal_view.visible = false
 	set_tries(0, max_tries)
+	_chat.set_problem(problem, color)  # new conversation for each problem
+	_hide_chat()
 
 	# Fade in only (no slide: the bottom-anchored box re-lays itself out as
 	# its text changes, a position tween would fight that).
@@ -128,6 +137,8 @@ func close() -> void:
 	_waiting_for_keys = false
 	set_process(false)
 	_answer.release_focus()
+	_chat.cancel()
+	_hide_chat()
 	_box.visible = false
 	Input.mouse_mode = _prev_mouse_mode
 	closed.emit()
@@ -199,7 +210,46 @@ func _process(_delta: float) -> void:
 func _input(event: InputEvent) -> void:
 	if is_open and event.is_action_pressed("ui_cancel"):
 		get_viewport().set_input_as_handled()
-		close()
+		if _chat.visible:
+			_hide_chat()
+			_focus_input()
+		else:
+			close()
+
+
+func _toggle_chat() -> void:
+	if _chat.visible:
+		_hide_chat()
+		_focus_input()
+	else:
+		_chat.open_chat()
+		_layout_chat()
+
+
+func _hide_chat() -> void:
+	_chat.close_chat()
+	_layout_chat()
+
+
+# Chat open: it takes a right-hand column (260-460 px, whatever fits beside the
+# 820 px box) and the box shifts left by half of it, so the two never overlap.
+func _layout_chat() -> void:
+	var w := 0.0
+	if _chat.visible:
+		var vp := get_viewport().get_visible_rect().size.x
+		w = clampf(vp - 2.0 * BOX_HALF_W - 3.0 * CHAT_GAP, 260.0, 460.0)
+		_chat.offset_left = -(w + CHAT_GAP)
+	var shift := (w + CHAT_GAP) * 0.5 if w > 0.0 else 0.0
+	_box.offset_left = -BOX_HALF_W - shift
+	_box.offset_right = BOX_HALF_W - shift
+
+
+# What the chat sends along with a question: the answer box, readable.
+func _answer_for_chat() -> String:
+	if _answer.is_empty():
+		return ""
+	var r: Dictionary = _answer.get_answer()
+	return MathExpr.display(r.text) if r.err == "" else "%s (unfinished: %s)" % [r.text, r.err]
 
 
 # The editor is WYSIWYG, so instead of a "reads as" preview this line says
@@ -309,8 +359,8 @@ func _build() -> void:
 	_box.anchor_right = 0.5
 	_box.anchor_top = 1.0
 	_box.anchor_bottom = 1.0
-	_box.offset_left = -410.0
-	_box.offset_right = 410.0
+	_box.offset_left = -BOX_HALF_W
+	_box.offset_right = BOX_HALF_W
 	_box.offset_top = -40.0
 	_box.offset_bottom = -40.0
 	_box.grow_horizontal = Control.GROW_DIRECTION_BOTH
@@ -338,6 +388,29 @@ func _build() -> void:
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(spacer)
+	# Chat button: never takes focus, so typing stays in the editor.
+	var ask := Button.new()
+	ask.text = "✦ Ask AI"
+	ask.tooltip_text = "Chat with Claude about this problem (hints, explanations)"
+	ask.focus_mode = Control.FOCUS_NONE
+	ask.add_theme_font_override("font", _ui_font)
+	ask.add_theme_font_size_override("font_size", 14)
+	ask.add_theme_color_override("font_color", Color(0.85, 0.85, 1.0, 0.9))
+	var ask_style := StyleBoxFlat.new()
+	ask_style.bg_color = Color(1.0, 1.0, 1.0, 0.07)
+	ask_style.set_corner_radius_all(6)
+	ask_style.content_margin_left = 10.0
+	ask_style.content_margin_right = 10.0
+	var ask_hover := ask_style.duplicate()
+	ask_hover.bg_color = Color(0.6, 0.9, 1.0, 0.2)
+	ask.add_theme_stylebox_override("normal", ask_style)
+	ask.add_theme_stylebox_override("hover", ask_hover)
+	ask.add_theme_stylebox_override("pressed", ask_hover)
+	ask.pressed.connect(_toggle_chat)
+	head.add_child(ask)
+	var gap := Control.new()
+	gap.custom_minimum_size = Vector2(14, 0)
+	head.add_child(gap)
 	_tries_label = _make_label(_ui_font, 15, COL_DIM)
 	head.add_child(_tries_label)
 
@@ -417,6 +490,18 @@ func _build() -> void:
 	help.text = "Enter submit  ·  Esc leave  ·  sqrt(8)  ·  root(3)(8)  ·  x^2  ·  3/4  ·  sum_(k=1)^(n)  ·  int_0^1 … dx  ·  lim_(x->0)  ·  pi  theta  ·  Tab next box"
 	help.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vb.add_child(help)
+
+	# Chat column on the right, below the level/XP HUD; hidden until "Ask AI".
+	_chat = MathChat.new()
+	_chat.anchor_left = 1.0
+	_chat.anchor_right = 1.0
+	_chat.anchor_bottom = 1.0
+	_chat.offset_right = -CHAT_GAP
+	_chat.offset_top = 120.0
+	_chat.offset_bottom = -40.0
+	_chat.visible = false
+	_chat.answer_provider = _answer_for_chat
+	root.add_child(_chat)
 
 
 func _make_label(font: Font, size: int, color: Color) -> Label:
