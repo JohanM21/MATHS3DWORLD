@@ -1,0 +1,394 @@
+[gd_scene format=3]
+
+; DISCRETE MATHEMATICS region — "the Buried Temple" (built by
+; blender/scripts/generate_discrete_temple.py; root at the world origin, all
+; numbers below are WORLD coordinates shared with that script).
+; Instanced in Algebra.tscn > Discrete: out on the Analysis black sea a dry
+; stone well with a pylon gate (z 174..200), whose stairs go DOWN under the
+; sea into a vast underground desert with a half-buried hypostyle temple.
+;   Gate         ABOVE the water: platform, steps, pylon (the sea mirror
+;                reflects it) + two braziers
+;   Stairs       UNDER the water: staircase (group "stairs"), shaft, landing
+;                torches in the shaft (Algebra.tscn hides it from the mirror)
+;   Underground  the cave (rock, cracks, dunes) + temple + their lights; only
+;                drawn while ZoneDescent holds the player
+;   DuneMathArea discrete-maths cards on the dunes of the temple (own generator)
+;   Zones        ZoneDescent: shows Underground near the well / below;
+;                ZoneCave: warm dusty fog + hides the upper world (paths set
+;                in Algebra.tscn, they live outside this scene)
+;   MaterialSwap Blender names -> alien_glyphs / sand / rock / sandstone shaders
+; PERF (Intel Iris Xe): no real shadows, no volumetric fog; light shafts are
+; additive quads; the upper world isn't drawn while underground.
+
+[ext_resource type="PackedScene" path="res://assets/models/discrete/discrete_gate.glb" id="1_gate"]
+[ext_resource type="PackedScene" path="res://assets/models/discrete/discrete_stairs.glb" id="2_stairs"]
+[ext_resource type="PackedScene" path="res://assets/models/discrete/discrete_cave.glb" id="3_cave"]
+[ext_resource type="PackedScene" path="res://assets/models/discrete/discrete_temple.glb" id="4_temple"]
+[ext_resource type="PackedScene" path="res://assets/models/discrete/dune_torch.glb" id="5_torch"]
+[ext_resource type="PackedScene" path="res://assets/models/discrete/dune_brazier.glb" id="6_brazier"]
+[ext_resource type="PackedScene" path="res://scenes/fx/FireOrange.tscn" id="7_fire"]
+[ext_resource type="Script" path="res://scripts/region/region_zone.gd" id="8_zone"]
+[ext_resource type="Script" path="res://scripts/region/light_shaft.gd" id="9_shaft"]
+[ext_resource type="Script" path="res://scripts/region/material_swap.gd" id="10_swap"]
+[ext_resource type="Script" path="res://scripts/math/math_area.gd" id="11_marea"]
+[ext_resource type="Script" path="res://scripts/math/discrete_problems.gd" id="12_gen"]
+[ext_resource type="Shader" path="res://shaders/alien_glyphs.gdshader" id="13_glyph"]
+[ext_resource type="Shader" path="res://shaders/sand_dunes.gdshader" id="14_sand"]
+[ext_resource type="Shader" path="res://shaders/cave_rock.gdshader" id="15_rock"]
+[ext_resource type="Shader" path="res://shaders/temple_stone.gdshader" id="16_stone"]
+[ext_resource type="Shader" path="res://shaders/desert_sun.gdshader" id="17_beam"]
+[ext_resource type="Script" path="res://scripts/region/floor_snap.gd" id="18_snap"]
+
+; --- glyph plaster (alien_glyphs.gdshader: 0 column, 1 capital, 2 wall, 3 text)
+[sub_resource type="ShaderMaterial" id="Mat_GlyphColumn"]
+shader = ExtResource("13_glyph")
+shader_parameter/mode = 0
+
+[sub_resource type="ShaderMaterial" id="Mat_Capital"]
+shader = ExtResource("13_glyph")
+shader_parameter/mode = 1
+shader_parameter/flaking = 0.12
+
+; temple walls / pylon / architraves: layout from the buried floor (y -1)
+[sub_resource type="ShaderMaterial" id="Mat_GlyphWall"]
+shader = ExtResource("13_glyph")
+shader_parameter/mode = 2
+shader_parameter/base_y = -1.0
+
+; the sea pylon: layout from the platform top, no ground dust, little soot
+[sub_resource type="ShaderMaterial" id="Mat_GlyphWallSea"]
+shader = ExtResource("13_glyph")
+shader_parameter/mode = 2
+shader_parameter/base_y = 33.45
+shader_parameter/sand_level = -100.0
+shader_parameter/soot = 0.2
+shader_parameter/soot_start = 42.0
+shader_parameter/soot_end = 52.0
+
+[sub_resource type="ShaderMaterial" id="Mat_GlyphText"]
+shader = ExtResource("13_glyph")
+shader_parameter/mode = 3
+shader_parameter/flaking = 0.14
+
+; warm sandstone (stairs, platform, blocks, abaci)
+[sub_resource type="ShaderMaterial" id="Mat_DuneStone"]
+shader = ExtResource("16_stone")
+shader_parameter/stone_color = Color(0.6, 0.5, 0.4, 1)
+shader_parameter/rose_color = Color(0.64, 0.49, 0.37, 1)
+shader_parameter/mortar_color = Color(0.3, 0.2, 0.13, 1)
+shader_parameter/rose_amount = 0.3
+shader_parameter/weathering = 0.4
+
+[sub_resource type="ShaderMaterial" id="Mat_Sand"]
+shader = ExtResource("14_sand")
+
+[sub_resource type="ShaderMaterial" id="Mat_Rock"]
+shader = ExtResource("15_rock")
+
+; dusty warm light falling from the ceiling cracks
+[sub_resource type="ShaderMaterial" id="Mat_Beam"]
+render_priority = 1
+shader = ExtResource("17_beam")
+shader_parameter/color = Color(1, 0.82, 0.55, 1)
+shader_parameter/intensity = 0.48
+shader_parameter/near_fade = 4.0
+
+[node name="Discrete" type="Node3D"]
+
+; ================================================================ ABOVE WATER
+[node name="Gate" parent="." instance=ExtResource("1_gate")]
+
+; braziers in front of the pylon towers: beacons seen from the sea (and in its mirror)
+[node name="BrazierL" parent="Gate" instance=ExtResource("6_brazier")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -11.5, 33.45, 175.3)
+
+[node name="Fire" parent="Gate/BrazierL" instance=ExtResource("7_fire")]
+transform = Transform3D(0.8, 0, 0, 0, 0.8, 0, 0, 0, 0.8, 0, 1.35, 0)
+
+[node name="BrazierR" parent="Gate" instance=ExtResource("6_brazier")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 11.5, 33.45, 175.3)
+
+[node name="Fire" parent="Gate/BrazierR" instance=ExtResource("7_fire")]
+transform = Transform3D(0.8, 0, 0, 0, 0.8, 0, 0, 0, 0.8, 0, 1.35, 0)
+
+; ================================================================ UNDER WATER
+[node name="Stairs" parent="." groups=["stairs"] instance=ExtResource("2_stairs")]
+
+; first landing, in the shaft under the sea bed (y 24.45)
+[node name="TorchL1a" parent="Stairs" instance=ExtResource("5_torch")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5.4, 24.45, 205.8)
+
+[node name="Fire" parent="Stairs/TorchL1a" instance=ExtResource("7_fire")]
+transform = Transform3D(0.5, 0, 0, 0, 0.5, 0, 0, 0, 0.5, 0, 2.45, 0)
+
+[node name="TorchL1b" parent="Stairs" instance=ExtResource("5_torch")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5.4, 24.45, 205.8)
+
+[node name="Fire" parent="Stairs/TorchL1b" instance=ExtResource("7_fire")]
+transform = Transform3D(0.5, 0, 0, 0, 0.5, 0, 0, 0, 0.5, 0, 2.45, 0)
+
+; ================================================================ UNDERGROUND
+[node name="Underground" type="Node3D" parent="."]
+
+[node name="Cave" parent="Underground" instance=ExtResource("3_cave")]
+
+[node name="Temple" parent="Underground" instance=ExtResource("4_temple")]
+
+[node name="Torches" type="Node3D" parent="Underground"]
+
+; landings 2 (y 15.45) and 3 (y 6.45) of the staircase, in the cave
+[node name="TorchL2a" parent="Underground/Torches" instance=ExtResource("5_torch")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5.4, 15.45, 227.8)
+
+[node name="Fire" parent="Underground/Torches/TorchL2a" instance=ExtResource("7_fire")]
+transform = Transform3D(0.5, 0, 0, 0, 0.5, 0, 0, 0, 0.5, 0, 2.45, 0)
+
+[node name="TorchL2b" parent="Underground/Torches" instance=ExtResource("5_torch")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5.4, 15.45, 227.8)
+
+[node name="Fire" parent="Underground/Torches/TorchL2b" instance=ExtResource("7_fire")]
+transform = Transform3D(0.5, 0, 0, 0, 0.5, 0, 0, 0, 0.5, 0, 2.45, 0)
+
+[node name="TorchL3a" parent="Underground/Torches" instance=ExtResource("5_torch")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5.4, 6.45, 249.8)
+
+[node name="Fire" parent="Underground/Torches/TorchL3a" instance=ExtResource("7_fire")]
+transform = Transform3D(0.5, 0, 0, 0, 0.5, 0, 0, 0, 0.5, 0, 2.45, 0)
+
+[node name="TorchL3b" parent="Underground/Torches" instance=ExtResource("5_torch")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5.4, 6.45, 249.8)
+
+[node name="Fire" parent="Underground/Torches/TorchL3b" instance=ExtResource("7_fire")]
+transform = Transform3D(0.5, 0, 0, 0, 0.5, 0, 0, 0, 0.5, 0, 2.45, 0)
+
+; stair-foot plaza (paving top y 2.45)
+[node name="PlazaBrazierL" parent="Underground/Torches" instance=ExtResource("6_brazier")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -8.5, 2.45, 266.5)
+
+[node name="Fire" parent="Underground/Torches/PlazaBrazierL" instance=ExtResource("7_fire")]
+transform = Transform3D(0.8, 0, 0, 0, 0.8, 0, 0, 0, 0.8, 0, 1.35, 0)
+
+[node name="PlazaBrazierR" parent="Underground/Torches" instance=ExtResource("6_brazier")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 8.5, 2.45, 266.5)
+
+[node name="Fire" parent="Underground/Torches/PlazaBrazierR" instance=ExtResource("7_fire")]
+transform = Transform3D(0.8, 0, 0, 0, 0.8, 0, 0, 0, 0.8, 0, 1.35, 0)
+
+; on the dunes (floor_snap.gd drops them on the sand, 30 cm deep): the front
+; gate, the nave, the sanctum door. Slight tilts, like torches stuck in sand.
+[node name="GateTorchL" parent="Underground/Torches" instance=ExtResource("5_torch")]
+transform = Transform3D(0.995, -0.1, 0, 0.1, 0.995, 0, 0, 0, 1, -8.5, 10, 272.5)
+script = ExtResource("18_snap")
+offset = -0.3
+
+[node name="Fire" parent="Underground/Torches/GateTorchL" instance=ExtResource("7_fire")]
+transform = Transform3D(0.5, 0, 0, 0, 0.5, 0, 0, 0, 0.5, 0, 2.45, 0)
+
+[node name="GateTorchR" parent="Underground/Torches" instance=ExtResource("5_torch")]
+transform = Transform3D(0.995, 0.1, 0, -0.1, 0.995, 0, 0, 0, 1, 8.5, 10, 272.5)
+script = ExtResource("18_snap")
+offset = -0.3
+
+[node name="Fire" parent="Underground/Torches/GateTorchR" instance=ExtResource("7_fire")]
+transform = Transform3D(0.5, 0, 0, 0, 0.5, 0, 0, 0, 0.5, 0, 2.45, 0)
+
+[node name="NaveTorch1" parent="Underground/Torches" instance=ExtResource("5_torch")]
+transform = Transform3D(1, 0, 0, 0, 0.995, 0.1, 0, -0.1, 0.995, -4.5, 12, 310)
+script = ExtResource("18_snap")
+offset = -0.3
+
+[node name="Fire" parent="Underground/Torches/NaveTorch1" instance=ExtResource("7_fire")]
+transform = Transform3D(0.5, 0, 0, 0, 0.5, 0, 0, 0, 0.5, 0, 2.45, 0)
+
+[node name="NaveTorch2" parent="Underground/Torches" instance=ExtResource("5_torch")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.5, 12, 335)
+script = ExtResource("18_snap")
+offset = -0.3
+
+[node name="Fire" parent="Underground/Torches/NaveTorch2" instance=ExtResource("7_fire")]
+transform = Transform3D(0.5, 0, 0, 0, 0.5, 0, 0, 0, 0.5, 0, 2.45, 0)
+
+[node name="NaveTorch3" parent="Underground/Torches" instance=ExtResource("5_torch")]
+transform = Transform3D(0.995, -0.1, 0, 0.1, 0.995, 0, 0, 0, 1, -4.5, 12, 360)
+script = ExtResource("18_snap")
+offset = -0.3
+
+[node name="Fire" parent="Underground/Torches/NaveTorch3" instance=ExtResource("7_fire")]
+transform = Transform3D(0.5, 0, 0, 0, 0.5, 0, 0, 0, 0.5, 0, 2.45, 0)
+
+[node name="NaveTorch4" parent="Underground/Torches" instance=ExtResource("5_torch")]
+transform = Transform3D(1, 0, 0, 0, 0.995, -0.1, 0, 0.1, 0.995, 4.5, 12, 385)
+script = ExtResource("18_snap")
+offset = -0.3
+
+[node name="Fire" parent="Underground/Torches/NaveTorch4" instance=ExtResource("7_fire")]
+transform = Transform3D(0.5, 0, 0, 0, 0.5, 0, 0, 0, 0.5, 0, 2.45, 0)
+
+[node name="NaveTorch5" parent="Underground/Torches" instance=ExtResource("5_torch")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4.5, 12, 410)
+script = ExtResource("18_snap")
+offset = -0.3
+
+[node name="Fire" parent="Underground/Torches/NaveTorch5" instance=ExtResource("7_fire")]
+transform = Transform3D(0.5, 0, 0, 0, 0.5, 0, 0, 0, 0.5, 0, 2.45, 0)
+
+[node name="SanctumBrazierL" parent="Underground/Torches" instance=ExtResource("6_brazier")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7.5, 12, 440)
+script = ExtResource("18_snap")
+offset = -0.15
+
+[node name="Fire" parent="Underground/Torches/SanctumBrazierL" instance=ExtResource("7_fire")]
+transform = Transform3D(0.8, 0, 0, 0, 0.8, 0, 0, 0, 0.8, 0, 1.35, 0)
+
+[node name="SanctumBrazierR" parent="Underground/Torches" instance=ExtResource("6_brazier")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7.5, 12, 440)
+script = ExtResource("18_snap")
+offset = -0.15
+
+[node name="Fire" parent="Underground/Torches/SanctumBrazierR" instance=ExtResource("7_fire")]
+transform = Transform3D(0.8, 0, 0, 0, 0.8, 0, 0, 0, 0.8, 0, 1.35, 0)
+
+; amber glow from the sanctum's far door (behind the back wall's opening)
+[node name="SanctumGlow" type="OmniLight3D" parent="Underground"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 6, 452)
+light_color = Color(1, 0.55, 0.22, 1)
+light_energy = 4.0
+omni_range = 18.0
+
+; light falling through the ceiling cracks (generate_discrete_temple.py CRACKS):
+; an additive beam (light_shaft.gd) + a spot for the pool on the sand
+[node name="Shafts" type="Node3D" parent="Underground"]
+
+[node name="Beam1" type="MeshInstance3D" parent="Underground/Shafts"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -30, 31.5, 311.5)
+script = ExtResource("9_shaft")
+length = 33.0
+pool_light = NodePath("../Spot1")
+beam_material = SubResource("Mat_Beam")
+
+[node name="Spot1" type="SpotLight3D" parent="Underground/Shafts"]
+position = Vector3(-30, 30, 311.5)
+rotation = Vector3(-1.5708, 0, 0)
+light_color = Color(1, 0.86, 0.65, 1)
+light_energy = 13.0
+spot_attenuation = 0.48
+spot_range = 40.0
+spot_angle = 11.0
+spot_angle_attenuation = 1.4
+
+[node name="Beam2" type="MeshInstance3D" parent="Underground/Shafts"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 16, 31.5, 350.5)
+script = ExtResource("9_shaft")
+length = 33.0
+pool_light = NodePath("../Spot2")
+beam_material = SubResource("Mat_Beam")
+
+[node name="Spot2" type="SpotLight3D" parent="Underground/Shafts"]
+position = Vector3(16, 30, 350.5)
+rotation = Vector3(-1.5708, 0, 0)
+light_color = Color(1, 0.86, 0.65, 1)
+light_energy = 13.0
+spot_attenuation = 0.48
+spot_range = 40.0
+spot_angle = 11.0
+spot_angle_attenuation = 1.4
+
+[node name="Beam3" type="MeshInstance3D" parent="Underground/Shafts"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 44, 31.5, 389.5)
+script = ExtResource("9_shaft")
+length = 33.0
+pool_light = NodePath("../Spot3")
+beam_material = SubResource("Mat_Beam")
+
+[node name="Spot3" type="SpotLight3D" parent="Underground/Shafts"]
+position = Vector3(44, 30, 389.5)
+rotation = Vector3(-1.5708, 0, 0)
+light_color = Color(1, 0.86, 0.65, 1)
+light_energy = 13.0
+spot_attenuation = 0.48
+spot_range = 40.0
+spot_angle = 11.0
+spot_angle_attenuation = 1.4
+
+[node name="Beam4" type="MeshInstance3D" parent="Underground/Shafts"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -16, 31.5, 415.5)
+script = ExtResource("9_shaft")
+length = 33.0
+pool_light = NodePath("../Spot4")
+beam_material = SubResource("Mat_Beam")
+
+[node name="Spot4" type="SpotLight3D" parent="Underground/Shafts"]
+position = Vector3(-16, 30, 415.5)
+rotation = Vector3(-1.5708, 0, 0)
+light_color = Color(1, 0.86, 0.65, 1)
+light_energy = 13.0
+spot_attenuation = 0.48
+spot_range = 40.0
+spot_angle = 11.0
+spot_angle_attenuation = 1.4
+
+[node name="Beam5" type="MeshInstance3D" parent="Underground/Shafts"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -50, 31.5, 258)
+script = ExtResource("9_shaft")
+length = 33.0
+pool_light = NodePath("../Spot5")
+beam_material = SubResource("Mat_Beam")
+
+[node name="Spot5" type="SpotLight3D" parent="Underground/Shafts"]
+position = Vector3(-50, 27, 258)
+rotation = Vector3(-1.5708, 0, 0)
+light_color = Color(1, 0.86, 0.65, 1)
+light_energy = 13.0
+spot_attenuation = 0.48
+spot_range = 40.0
+spot_angle = 11.0
+spot_angle_attenuation = 1.4
+
+; ================================================================ MATHS
+; discrete-maths cards drifting over the dunes inside the temple
+; (x +-50, z 290..440); y 9 + MathField floor_probe_height 4 -> the floor
+; ray starts at y 13, under every architrave, above every dune.
+[node name="DuneMathArea" type="Marker3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 9, 365)
+script = ExtResource("11_marea")
+size = Vector2(100, 150)
+problem_count = 12
+generator_script = ExtResource("12_gen")
+
+; ================================================================ ZONES
+[node name="Zones" type="Node3D" parent="."]
+
+; from 34 m before the well down to the far end of the cave: Underground drawn
+[node name="ZoneDescent" type="Node3D" parent="Zones"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 25, 310)
+script = ExtResource("8_zone")
+size = Vector3(200, 70, 340)
+show_inside = Array[NodePath]([NodePath("../../Underground")])
+
+; inside the cave (past the shaft, under its ceiling): its own atmosphere; the
+; world above is hidden (hide_inside is filled in by the region scene)
+[node name="ZoneCave" type="Node3D" parent="Zones"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 10.5, 346)
+script = ExtResource("8_zone")
+size = Vector3(200, 41, 268)
+apply_environment = true
+ambient_color = Color(0.86, 0.7, 0.52, 1)
+ambient_energy = 0.75
+fog_color = Color(0.4, 0.27, 0.16, 1)
+fog_density = 0.012
+glow_intensity = 1.1
+blend_time = 2.0
+
+; must stay last: runs after the glbs above are instanced
+[node name="MaterialSwap" type="Node" parent="."]
+script = ExtResource("10_swap")
+swaps = {
+"CaveRock": SubResource("Mat_Rock"),
+"DuneStone": SubResource("Mat_DuneStone"),
+"GlyphColumn": SubResource("Mat_GlyphColumn"),
+"GlyphWall": SubResource("Mat_GlyphWall"),
+"GlyphWallSea": SubResource("Mat_GlyphWallSea"),
+"GlyphWallText": SubResource("Mat_GlyphText"),
+"LotusCapital": SubResource("Mat_Capital"),
+"Sand": SubResource("Mat_Sand")
+}

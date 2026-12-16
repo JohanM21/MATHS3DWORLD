@@ -13,6 +13,7 @@ render_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabl
 uniform vec3 core_color : source_color = vec3(1.0, 0.66, 0.96);   // hot heart (not pure white: no blow-out)
 uniform vec3 body_color : source_color = vec3(0.72, 0.26, 1.0);  // the flame
 uniform vec3 tip_color : source_color = vec3(0.26, 0.02, 0.5);   // cooling licks
+uniform float cup_offset = 0.0; // Orange lamps pivot at the cup, even when the pole leans.
 uniform float energy = 1.7;
 uniform float speed = 1.0;            // upward flow
 uniform float turbulence = 1.0;       // how much the licks wander sideways
@@ -48,9 +49,16 @@ float fbm(vec2 p) {
 
 void vertex() {
 	// Y-axis billboard: face the camera horizontally, keep the quad upright.
-	vec3 right = normalize(cross(vec3(0.0, 1.0, 0.0), INV_VIEW_MATRIX[2].xyz));
+	vec3 right = normalize(vec3(INV_VIEW_MATRIX[0].x, 0.0, INV_VIEW_MATRIX[0].z));
+	vec4 center = MODEL_MATRIX[3];
+	if (cup_offset > 0.0) {
+		// Undo the tilted child offset before rebuilding the upright billboard.
+		center.xyz -= MODEL_MATRIX[1].xyz * cup_offset;
+		VERTEX.y += cup_offset;
+		VERTEX.xy *= vec2(length(MODEL_MATRIX[0].xyz), length(MODEL_MATRIX[1].xyz));
+	}
 	vec3 fwd = normalize(cross(right, vec3(0.0, 1.0, 0.0)));
-	MODELVIEW_MATRIX = VIEW_MATRIX * mat4(vec4(right, 0.0), vec4(0.0, 1.0, 0.0, 0.0), vec4(fwd, 0.0), MODEL_MATRIX[3]);
+	MODELVIEW_MATRIX = VIEW_MATRIX * mat4(vec4(right, 0.0), vec4(0.0, 1.0, 0.0, 0.0), vec4(fwd, 0.0), center);
 	MODELVIEW_NORMAL_MATRIX = mat3(MODELVIEW_MATRIX);
 	// per-fire phase so neighbouring torches never burn in sync
 	phase = fract(dot(NODE_POSITION_WORLD, vec3(0.173, 0.031, 0.237))) * 50.0;

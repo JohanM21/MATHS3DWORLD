@@ -39,6 +39,11 @@ uniform float shallow_depth : hint_range(0.05, 3.0) = 0.6;
 uniform float shallow_transmission : hint_range(0.0, 1.0) = 0.45;
 uniform float plane_size = 2000.0;   // PlaneMesh size (m), for the edge fade
 uniform float edge_fade = 1.5;       // metres of soft fade at the mesh borders
+// Dry openings in the sea (e.g. the Discrete region's stair well): world-space
+// rectangles (min x, min z, max x, max z) where no water is drawn. Filled by
+// scripts/region/water_holes.gd, which also cuts the walkable bed under them.
+uniform int hole_count = 0;
+uniform vec4 holes[4];
 
 group_uniforms Ripples; // filled by water_ripples.gd
 uniform float water_time = 0.0;
@@ -106,6 +111,16 @@ float thickness_at(vec2 uv, vec3 surface_view, mat4 inv_proj) {
 }
 
 void fragment() {
+	// no water inside a hole (the stair well's stone rim hides the cut edge)
+	for (int i = 0; i < 4; i++) {
+		if (i >= hole_count) {
+			break;
+		}
+		vec4 h = holes[i];
+		if (world_pos.x > h.x && world_pos.x < h.z && world_pos.z > h.y && world_pos.z < h.w) {
+			discard;
+		}
+	}
 	vec2 slope = ripple_slope(world_pos.xz);
 	vec3 n = normalize(vec3(-slope.x, 1.0, -slope.y));
 	vec3 v = normalize(CAMERA_POSITION_WORLD - world_pos);

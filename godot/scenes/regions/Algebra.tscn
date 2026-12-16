@@ -17,6 +17,10 @@
 ;   Analysis    start of the ANALYSIS region: past the temple's back steps the
 ;               floor's open rim (z 54) floods into an endless black sea
 ;               (modules/BlackWater.tscn: mirror + footstep ripples)
+;   Discrete    DISCRETE MATHS region (discrete/Discrete.tscn): far out on the
+;               sea a dry well with a pylon gate (the sea has a hole there,
+;               water_holes.gd); its stairs go down under the sea into an
+;               underground desert with a buried hypostyle temple
 ;   MaterialSwap  names from Blender -> Godot shaders (vault, marble, glass)
 ; PERF (Intel Iris Xe): no real shadows, no volumetric fog, probe renders once;
 ; a box occluder in the upper floor hides the temple from the hall and back.
@@ -64,6 +68,7 @@
 [ext_resource type="Shader" path="res://shaders/statue_gold.gdshader" id="42_gold"]
 [ext_resource type="PackedScene" path="res://scenes/regions/modules/BlackWater.tscn" id="43_water"]
 [ext_resource type="Script" path="res://scripts/math/analysis_problems.gd" id="44_analysis"]
+[ext_resource type="PackedScene" path="res://scenes/regions/discrete/Discrete.tscn" id="45_discrete"]
 
 [sub_resource type="ShaderMaterial" id="Mat_Floor"]
 shader = ExtResource("4_floor")
@@ -152,10 +157,11 @@ profile = ExtResource("2_profile")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.2, 42)
 
 ; hall cards + the temple's (UpperFloor/TempleMathArea) + the Analysis sea's
-; (Analysis/SeaMathArea, own generator), one shared HUD/XP.
+; (Analysis/SeaMathArea, own generator) + the buried temple's
+; (Discrete/DuneMathArea, own generator), one shared HUD/XP.
 ; Floor ray from 4 m up: the hall's cards must not land on the upper floor.
 [node name="MathField" parent="."]
-extra_areas = Array[NodePath]([NodePath("../UpperFloor/TempleMathArea"), NodePath("../Analysis/SeaMathArea")])
+extra_areas = Array[NodePath]([NodePath("../UpperFloor/TempleMathArea"), NodePath("../Analysis/SeaMathArea"), NodePath("../Discrete/DuneMathArea")])
 floor_probe_height = 4.0
 
 [node name="Castle" parent="." instance=ExtResource("3_hall")]
@@ -725,11 +731,14 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5, 0)
 
 [node name="BlackWater" parent="Analysis" instance=ExtResource("43_water")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 33.08, 48)
+; dry opening over the Discrete well's platform (world x +-15.7, z 174.3..199.7,
+; 30 cm inside the platform's rim): no water drawn, no bed collision
+holes = Array[Rect2]([Rect2(-15.7, 126.3, 31.4, 25.4)])
 
 [node name="WaterMirror" parent="Analysis/BlackWater"]
 plane_y = 33.08
 camera_y_min = 33.08
-hidden_paths = Array[NodePath]([NodePath("../../../Castle"), NodePath("../../../UpperFloor/Stairs"), NodePath("../../../Floaters"), NodePath("../../../Lights"), NodePath("../../../Guardians"), NodePath("../../../Void")])
+hidden_paths = Array[NodePath]([NodePath("../../../Castle"), NodePath("../../../UpperFloor/Stairs"), NodePath("../../../Floaters"), NodePath("../../../Lights"), NodePath("../../../Guardians"), NodePath("../../../Void"), NodePath("../../../Discrete/Stairs"), NodePath("../../../Discrete/Underground")])
 
 ; Analysis cards (derivatives, limits, integrals) drifting over the sea, from
 ; just past the flooded floor edge out to ~80 m; floor = the water bed (y 33).
@@ -739,3 +748,11 @@ script = ExtResource("39_marea")
 size = Vector2(56, 64)
 problem_count = 10
 generator_script = ExtResource("44_analysis")
+
+; DISCRETE region (start of the next part of the world): the well + pylon gate
+; on the sea at z 174..200, the buried temple below (world coordinates).
+[node name="Discrete" parent="." instance=ExtResource("45_discrete")]
+
+; while in the cave, the world above isn't drawn (it can't be seen from there)
+[node name="ZoneCave" parent="Discrete/Zones"]
+hide_inside = Array[NodePath]([NodePath("../../../Castle"), NodePath("../../../Floor"), NodePath("../../../Moonlight"), NodePath("../../../Lights"), NodePath("../../../Guardians"), NodePath("../../../Floaters"), NodePath("../../../Void"), NodePath("../../../UpperFloor"), NodePath("../../../Analysis/BlackWater")])

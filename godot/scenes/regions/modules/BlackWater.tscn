@@ -9,12 +9,14 @@
 ;                sky-less: the sky's reflection comes from night_sky's
 ;                mirror_below_horizon (set it in the region profile!)
 ;   Ripples      footstep rings (scripts/region/water_ripples.gd)
+;   (root)       water_holes.gd: dry rectangular openings (`holes`)
 ; In the region scene, override on WaterMirror: plane_y (= this root's world
 ; height), camera_y_min (same), hidden_paths (geometry under the surface).
 
 [ext_resource type="Shader" path="res://shaders/black_water.gdshader" id="1_water"]
 [ext_resource type="Script" path="res://scripts/glass_reflection.gd" id="2_mirror"]
 [ext_resource type="Script" path="res://scripts/region/water_ripples.gd" id="3_ripples"]
+[ext_resource type="Script" path="res://scripts/region/water_holes.gd" id="4_holes"]
 
 ; render_priority -1: drawn BEFORE other transparent things, so what lies on
 ; the bed just under the surface (the maths cards' additive floor circles)
@@ -29,7 +31,11 @@ size = Vector2(2000, 2000)
 [sub_resource type="BoxShape3D" id="Box_Bed"]
 size = Vector3(2000, 1, 2000)
 
+; root script: optional dry openings (`holes`, set in the region scene), e.g.
+; the Discrete region's stair well: no water drawn there, bed cut around it
 [node name="BlackWater" type="Node3D"]
+script = ExtResource("4_holes")
+water_material = SubResource("Mat_Water")
 
 [node name="Water" type="MeshInstance3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 1000)
