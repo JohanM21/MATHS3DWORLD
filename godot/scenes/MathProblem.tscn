@@ -1,8 +1,10 @@
-[gd_scene load_steps=9 format=3]
+[gd_scene load_steps=14 format=3]
 
 [ext_resource type="Script" path="res://scripts/math/math_problem.gd" id="1"]
 [ext_resource type="Shader" path="res://shaders/math_card.gdshader" id="2"]
 [ext_resource type="Shader" path="res://shaders/math_halo.gdshader" id="3"]
+[ext_resource type="Shader" path="res://shaders/legendary_sparkle_process.gdshader" id="4"]
+[ext_resource type="Shader" path="res://shaders/legendary_sparkle.gdshader" id="5"]
 
 ; Serif system font for the maths (Cambria ships with Windows); missing glyphs
 ; (chess-piece tier marks, √) fall back to other system fonts automatically.
@@ -32,6 +34,19 @@ shader = ExtResource("3")
 material = SubResource("ShaderMaterial_Halo")
 size = Vector2(2.6, 2.6)
 orientation = 1
+
+; Legendary (hardest tier) sparkles: placement shader (duplicated per card by
+; math_problem.gd, which sets the card size) + one shared star-shaped draw pass.
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_SparkleProcess"]
+shader = ExtResource("4")
+
+; render_priority 4: additive, drawn after the card and its labels.
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_Sparkle"]
+render_priority = 4
+shader = ExtResource("5")
+
+[sub_resource type="QuadMesh" id="QuadMesh_Sparkle"]
+material = SubResource("ShaderMaterial_Sparkle")
 
 [node name="MathProblem" type="Node3D"]
 script = ExtResource("1")
@@ -76,3 +91,17 @@ text = "x² − 9"
 font = SubResource("SystemFont_Math")
 font_size = 72
 outline_size = 14
+
+; Off (hidden, not emitting) unless the problem is legendary — see math_problem.gd.
+; amount must equal the process shader's glint_every (one corner glint per cycle).
+[node name="Sparkles" type="GPUParticles3D" parent="Pivot"]
+visible = false
+cast_shadow = 0
+visibility_range_end = 45.0
+emitting = false
+amount = 30
+lifetime = 2.8
+local_coords = true
+visibility_aabb = AABB(-3, -1.5, -0.5, 6, 3.5, 1)
+process_material = SubResource("ShaderMaterial_SparkleProcess")
+draw_pass_1 = SubResource("QuadMesh_Sparkle")

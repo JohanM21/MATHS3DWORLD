@@ -47,6 +47,8 @@ const XPSystem := preload("res://scripts/xp_system.gd")
 @export var tier_glyphs: PackedStringArray = PackedStringArray(["♙", "♘", "♛"])
 ## XP awarded for solving a tier 1 / 2 / 3 problem (harder = more XP).
 @export var xp_per_tier := PackedInt32Array([10, 25, 50])
+## Tiers >= this get the "legendary" look (sparkles, foil, richer floor circle). 0 = none.
+@export var legendary_tier := 3
 ## Wrong tries before the answer is revealed.
 @export var max_tries := 3
 ## Seconds before a solved problem is replaced by a new one.
@@ -215,7 +217,8 @@ func _on_problem_vanished(p: MathProblem) -> void:
 func _spawn(p: MathProblem, min_player_dist: float) -> void:
 	var tier := _pick_tier()
 	var data: Dictionary = _generator.generate(_rng, tier)
-	p.setup(data, _spawn_point(min_player_dist, p), _tier_color(tier), _tier_glyph(tier))
+	p.setup(data, _spawn_point(min_player_dist, p), _tier_color(tier), _tier_glyph(tier),
+		legendary_tier > 0 and tier >= legendary_tier)
 
 
 # Random point in the area, away from the player and from the other problems.

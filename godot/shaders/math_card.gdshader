@@ -1,6 +1,8 @@
 // Translucent "playing card" behind each floating maths problem (No Game No
 // Life motif): dark indigo glass fill, neon double border with a soft outer
 // glow, diamond pips in the corners and a slow diagonal light sweep.
+// `legendary` (hardest tier): holographic rainbow foil band sweeping the face
+// (like a shiny trading card), a breathing border and a wider, pulsing glow.
 //
 // PERF: unshaded, no depth write, no shadows; drawn on a unit QuadMesh that
 // math_problem.gd scales to the text size. Colour / size / fade / highlight
@@ -15,6 +17,7 @@ instance uniform vec4 tint : source_color = vec4(0.4, 0.9, 1.0, 1.0); // tier co
 instance uniform vec2 card_size = vec2(2.0, 0.9);                      // metres (= node scale)
 instance uniform float fade = 1.0;       // 0 hidden .. 1 shown (spawn / vanish)
 instance uniform float highlight = 0.0;  // 0..1 when the player looks at it from nearby
+instance uniform float legendary = 0.0;  // 1 for the hardest tier (math_problem.gd)
 
 uniform float fill_alpha : hint_range(0.0, 1.0) = 0.62;
 uniform float border_width = 0.02;      // metres
@@ -46,7 +49,9 @@ void fragment() {
 
 	// Soft outer glow, stronger when highlighted.
 	float outer = clamp(max(d, 0.0) / glow_width, 0.0, 1.0);
-	float glow = (1.0 - outer) * (1.0 - outer) * (1.0 - inside) * (0.35 + 0.45 * highlight);
+	float breathe = 0.6 + 0.4 * sin(TIME * 2.2);
+	float glow = (1.0 - outer) * (1.0 - outer) * (1.0 - inside)
+		* (0.35 + 0.45 * highlight + 0.3 * legendary * breathe);
 
 	// Fill: violet at the top fading to deep indigo, plus a slow light sweep.
 	vec3 fill = mix(vec3(0.13, 0.05, 0.24), vec3(0.02, 0.01, 0.07), UV.y);
@@ -54,7 +59,14 @@ void fragment() {
 	float sweep = smoothstep(0.0, 0.04, s) * (1.0 - smoothstep(0.04, 0.1, s));
 	fill += vec3(sweep * sweep_strength) + tint.rgb * 0.05 * (1.0 + highlight);
 
-	vec3 neon = tint.rgb * border_energy * (1.0 + 0.7 * highlight);
+	// Legendary foil: a soft rainbow band, slower and wider than the white sweep.
+	vec3 rainbow = 0.5 + 0.5 * cos(6.28318 * (p.x * 0.25 - p.y * 0.15 + TIME * 0.08 + vec3(0.0, 0.33, 0.67)));
+	float s2 = fract(p.x * 0.22 - p.y * 0.3 - TIME * 0.18);
+	float foil = smoothstep(0.0, 0.12, s2) * (1.0 - smoothstep(0.12, 0.32, s2));
+	fill += rainbow * foil * 0.16 * legendary;
+
+	vec3 neon = tint.rgb * border_energy * (1.0 + 0.7 * highlight) * (1.0 + 0.3 * legendary * breathe);
+	neon = mix(neon, rainbow * border_energy, 0.3 * legendary * foil); // foil catches the border too
 	float neon_amt = clamp(line + line2 + pip, 0.0, 1.0);
 	vec3 col = mix(fill, neon, neon_amt);
 	col = mix(col, neon, step(0.0, d)); // outside the card only the glow remains

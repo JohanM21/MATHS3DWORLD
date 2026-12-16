@@ -8,6 +8,11 @@ extends Node3D
 ## (solved / revealed: grows and fades out, then emits `vanished` so the
 ## field can recycle this node as a new problem elsewhere).
 ##
+## Legendary (hardest tier, chosen by math_field.gd): star sparkles around the
+## rim with a "shiny" corner glint (Pivot/Sparkles, legendary_sparkle*.gdshader),
+## holographic foil on the card and extra rays/beads in the floor circle — all
+## driven by a `legendary` instance uniform, so normal cards pay nothing.
+##
 ## PERF: no physics body or Area3D — the field does one cheap distance/angle
 ## test per problem per frame. The floor height is ray-cast only every
 ## `ground_check_interval` s, shader values are pushed only when they change,
@@ -57,6 +62,7 @@ var _fade := 0.0
 var _highlight := 0.0
 var _highlight_target := 0.0
 var _tint := Color(0.4, 0.9, 1.0)
+var legendary := false
 var _rng := RandomNumberGenerator.new()
 
 @onready var _pivot: Node3D = $Pivot
@@ -64,17 +70,21 @@ var _rng := RandomNumberGenerator.new()
 @onready var _expr_label: Label3D = $Pivot/Expression
 @onready var _task_label: Label3D = $Pivot/Task
 @onready var _halo: MeshInstance3D = $Halo
+@onready var _sparkles: GPUParticles3D = $Pivot/Sparkles
 
 
 func _ready() -> void:
 	_rng.randomize()
 	_phase = _rng.randf() * TAU
 	_ground_timer = _rng.randf() * ground_check_interval  # stagger ray-casts between problems
+	# Own copy of the placement material: it holds this card's size.
+	_sparkles.process_material = _sparkles.process_material.duplicate()
 
 
 ## (Re)initialises this card with a new problem at `pos` (node must be in the tree).
-func setup(problem: Dictionary, pos: Vector3, color: Color, glyph: String) -> void:
+func setup(problem: Dictionary, pos: Vector3, color: Color, glyph: String, is_legendary := false) -> void:
 	data = problem
+	legendary = is_legendary
 	_tint = color
 	global_position = pos
 	_floor_y = _probe_floor(pos, pos.y + 50.0, pos.y - 50.0, pos.y)
@@ -84,6 +94,8 @@ func setup(problem: Dictionary, pos: Vector3, color: Color, glyph: String) -> vo
 
 	_expr_label.text = problem.get("prompt", MathExpr.display(problem.get("source", "")))
 	_task_label.text = "%s   %s" % [glyph, String(problem.get("task", "Solve")).to_upper()]
+	if legendary:
+		_task_label.text = "%s   ✦ %s ✦" % [glyph, String(problem.get("task", "Solve")).to_upper()]
 	_expr_label.modulate = Color(1.0, 1.0, 1.0)
 	_task_label.modulate = color.lightened(0.25)
 
@@ -94,6 +106,8 @@ func setup(problem: Dictionary, pos: Vector3, color: Color, glyph: String) -> vo
 	_card.set_instance_shader_parameter(&"card_size", Vector2(w, card_height))
 	for mi in [_card, _halo]:
 		mi.set_instance_shader_parameter(&"tint", color)
+		mi.set_instance_shader_parameter(&"legendary", 1.0 if legendary else 0.0)
+	_setup_sparkles(w)
 
 	state = State.SPAWNING
 	_fade = 0.0
@@ -104,6 +118,20 @@ func setup(problem: Dictionary, pos: Vector3, color: Color, glyph: String) -> vo
 	visible = true
 	set_process(true)
 	set_physics_process(true)
+
+
+# Sparkles only exist on legendary cards; the rim follows the card's border
+# (the quad minus the shader's 0.12 m glow margin).
+func _setup_sparkles(card_w: float) -> void:
+	_sparkles.visible = legendary
+	if not legendary:
+		_sparkles.emitting = false
+		return
+	var half := Vector2(card_w, card_height) * 0.5 - Vector2(0.12, 0.12)
+	(_sparkles.process_material as ShaderMaterial).set_shader_parameter(&"half_size", half)
+	_sparkles.visibility_aabb = AABB(Vector3(-half.x - 0.6, -half.y - 0.6, -0.5), Vector3(half.x * 2.0 + 1.2, half.y * 2.0 + 1.6, 1.0))
+	_sparkles.restart()
+	_sparkles.emitting = true
 
 
 ## Can the player start answering it right now?
@@ -131,6 +159,7 @@ func release() -> void:
 ## Solved (bright flash) or revealed/skipped: grow, fade out, then recycle.
 func vanish(solved: bool) -> void:
 	state = State.VANISHING
+	_sparkles.emitting = false  # the last sparkles fade out on their own
 	_highlight_target = 1.0
 	if solved:
 		for mi in [_card, _halo]:
