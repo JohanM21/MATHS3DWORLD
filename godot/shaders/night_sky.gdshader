@@ -46,8 +46,20 @@ uniform float star_brightness : hint_range(0.0, 4.0) = 1.0;
 uniform float star_saturation : hint_range(0.0, 2.0) = 1.3;  // colour intensity of stars
 uniform float star_size : hint_range(0.3, 3.0) = 1.0;        // point size, in pixels
 uniform float twinkle_speed : hint_range(0.0, 5.0) = 1.0;
+uniform float twinkle_depth : hint_range(0.0, 0.9) = 0.62;
+
+group_uniforms Nebula;
+uniform sampler2D eagle_nebula : source_color, filter_linear_mipmap, repeat_disable, hint_default_black;
+uniform sampler2D crab_nebula : source_color, filter_linear_mipmap, repeat_disable, hint_default_black;
+uniform sampler2D orion_nebula : source_color, filter_linear_mipmap, repeat_disable, hint_default_black;
+uniform float nebula_brightness : hint_range(0.0, 1.0) = 0.32;
+
+group_uniforms ShootingStars;
+uniform float meteor_interval : hint_range(8.0, 90.0) = 16.0;
+uniform float meteor_brightness : hint_range(0.0, 2.0) = 1.0;
 
 group_uniforms Sparkle;
+uniform float eight_ray_twinkle : hint_range(0.0, 1.0) = 0.9;
 uniform float sparkle_amount : hint_range(0.0, 2.0) = 1.0;   // how many spiked stars
 uniform float spike_length : hint_range(0.0, 2.0) = 1.0;     // diffraction-spike reach
 
@@ -278,7 +290,18 @@ vec3 bright_layer(vec3 dl, vec3 cf, vec3 up_l, float N, float seed, float densit
 
 		float r2 = hash_extra(h);
 		float flux = mix(fmin, fmax, h.z * h.z);
-		flux *= 1.0 + 0.18 * sin(sky_time * twinkle_speed * (0.8 + r2) + h.z * 40.0);
+		// Stable per-star selection. Keep the original rhythm on quieter stars.
+		float depth = mix(0.18, twinkle_depth, smoothstep(0.48, 0.80, h.x));
+		float pulse = 1.0 + depth * sin(sky_time * twinkle_speed * (0.8 + r2) + h.z * 40.0);
+		float ray_scale = 1.0;
+		if (diag > 0.0) {
+			// Each eight-ray star has a slow swell and a faster, drifting glint.
+			float phase = sky_time * twinkle_speed * (1.55 + r2 * 1.25) + h.z * 40.0;
+			float shimmer = 0.68 * sin(phase) + 0.32 * sin(phase * 2.37 + h.y * 19.0);
+			// Deep troughs stay visible even through tonemapping. Keep the centre lit.
+			pulse = 1.0 + eight_ray_twinkle * shimmer;
+			ray_scale += eight_ray_twinkle * (0.42 * shimmer - 0.09);
+		}
 		// bright stars lean to the extremes: hot blue or cool orange
 		float temp = r2 < 0.55 ? r2 * 0.42 : 0.62 + (r2 - 0.55) * 0.84;
 		vec3 tint = star_color(temp);
@@ -299,7 +322,7 @@ vec3 bright_layer(vec3 dl, vec3 cf, vec3 up_l, float N, float seed, float densit
 		float glow = exp(-dpx / (sh * 1.6));
 
 		// diffraction spikes: ~0.55 px wide gaussian lines, length grows with flux
-		float L = min(spike_ang * spike_length * sf / sqrt(fmax) / pix, reach_px * 0.9);
+		float L = min(spike_ang * spike_length * ray_scale * sf / sqrt(fmax) / pix, reach_px * 0.9);
 		float w2 = 0.3;                                   // (0.55 px)^2
 		float ax = abs(x);
 		float ay = abs(y);
@@ -317,7 +340,8 @@ vec3 bright_layer(vec3 dl, vec3 cf, vec3 up_l, float N, float seed, float densit
 		vec3 col = mix(tint, vec3(1.0), 0.55) * core * min(flux, 2.2)
 				+ tint * (halo * 0.10 + glow * 0.02) * flux
 				+ mix(tint, vec3(1.0), 0.3) * spikes * flux * 0.32;
-		acc += col * smoothstep(reach_px, reach_px * 0.55, dpx);
+		// Modulate after the core cap so even the brightest points can dim.
+		acc += col * pulse * smoothstep(reach_px, reach_px * 0.55, dpx);
 	}
 	return acc;
 }
@@ -521,6 +545,54 @@ vec3 galaxy_layer(vec3 dl, vec3 cf, vec3 up_l, float N, float seed, float densit
 }
 
 // ---------------------------------------------------------------- main
+// Preserve each photo's aspect ratio on its own tangent plane.
+vec3 nebula_light(sampler2D photo, vec3 dir, vec3 center, float width, float pix, float floor_level) {
+	float facing = dot(dir, center);
+	if (facing < 0.82 || nebula_brightness <= 0.0) return vec3(0.0);
+	vec3 east = normalize(cross(center, vec3(0.0, 1.0, 0.0)));
+	vec2 size = vec2(textureSize(photo, 0));
+	vec2 p = vec2(dot(dir, east), dot(dir, cross(center, east))) * size.x / (facing * width * size);
+	if (max(abs(p.x), abs(p.y)) >= 1.0) return vec3(0.0);
+	// Fade only the margins. Prefer fine detail while limiting shimmer at distance.
+	vec2 fade = 1.0 - smoothstep(vec2(0.62), vec2(1.0), abs(p));
+	float lod = max(0.0, log2(pix * size.x / (2.0 * width)) - 0.65);
+	vec3 dust = textureLod(photo, p * 0.5 + 0.5, lod).rgb;
+	return max(dust - vec3(floor_level), vec3(0.0)) * fade.x * fade.y * nebula_brightness;
+}
+
+// One short pass per interval across the whole sky. Jitter the timing within
+// each interval so two meteors never overlap or arrive in a regular beat.
+vec3 shooting_star(vec3 dir, float pix) {
+	float event_id = floor(sky_time / meteor_interval);
+	vec4 seed = hash42(vec2(event_id, 37.41));
+	float age = sky_time - (event_id + 0.25 + 0.5 * seed.x) * meteor_interval;
+	float t = age / (0.78 + 0.32 * seed.y);
+	if (t <= 0.0 || t >= 1.0 || meteor_brightness <= 0.0) return vec3(0.0);
+
+	// A fixed celestial path also follows the sky reflected in the black sea.
+	float az = mod(24.0 + event_id * 137.508, 360.0);
+	vec3 center = sky_dir(az, 21.0 + 29.0 * seed.z);
+	float facing = dot(dir, center);
+	if (facing < 0.94) return vec3(0.0);
+	vec3 east = normalize(cross(center, vec3(0.0, 1.0, 0.0)));
+	vec2 p = vec2(dot(dir, east), dot(dir, cross(east, center))) / facing;
+	vec2 travel = normalize(vec2(seed.w < 0.5 ? -1.0 : 1.0, -0.32 - 0.65 * seed.y));
+	float behind = (t - 0.5) * 0.57 - dot(p, travel);
+	float side = abs(dot(p, vec2(-travel.y, travel.x)));
+	float width = max(0.00072, pix * 0.62);
+	if (side > width * 10.0 || behind < -width * 10.0 || behind > 0.24) return vec3(0.0);
+
+	// White-hot point, narrow ice-blue wake and a faint violet tip.
+	float r2 = (behind * behind + side * side) / (width * width);
+	float tail = clamp(behind / 0.24, 0.0, 1.0);
+	float y = side / width;
+	float wake = smoothstep(-width, width, behind) * (1.0 - tail) * (1.0 - tail);
+	vec3 streak = mix(vec3(0.66, 0.88, 1.0), vec3(0.48, 0.28, 1.0), tail);
+	vec3 light = vec3(1.0, 0.96, 0.86) * 4.0 * exp(-0.38 * r2);
+	light += streak * (0.42 * exp(-0.045 * r2) + wake * (1.65 * exp(-y*y) + 0.11 * exp(-0.08*y*y)));
+	return light * meteor_brightness * smoothstep(0.0, 0.22, t) * (1.0 - smoothstep(0.58, 1.0, t));
+}
+
 void sky() {
 	vec3 dir = normalize(EYEDIR);
 	// lower half = mirror image of the upper half (see mirror_below_horizon)
@@ -538,7 +610,9 @@ void sky() {
 		// Reflection/ambient cubemap: just the gradient (cheap, no aliasing).
 		COLOR = base;
 	} else {
-		vec3 col = base;
+		vec3 col = base + nebula_light(eagle_nebula, dir, sky_dir(-6.0, 26.0), 0.22, pix, 0.009);
+		col += 0.68 * nebula_light(crab_nebula, dir, sky_dir(112.0, 32.0), 0.48, pix, 0.006);
+		col += 0.82 * nebula_light(orion_nebula, dir, sky_dir(248.0, 45.0), 0.37, pix, 0.022);
 		vec3 mwn = normalize(milky_way_normal);
 		float mw_boost = 1.2 * milky_way_strength;
 		vec3 up = vec3(0.0, 1.0, 0.0);
@@ -575,6 +649,6 @@ void sky() {
 		gal += hero_galaxies(dir, pix);
 		col += gal * galaxy_brightness;
 
-		COLOR = col;
+		COLOR = col + shooting_star(dir, pix);
 	}
 }

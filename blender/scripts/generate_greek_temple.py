@@ -2,7 +2,7 @@
 Headless Blender script: the Algebra region's UPPER FLOOR. A grand floating
 staircase leaves the castle hall through its far portal, climbs into the
 starry void, turns, and comes back onto a stone floor laid over the hall's
-vault, where an open Greek (Doric) temple stands under the stars.
+vault, where an open Greek temple stands under the stars.
 
 Reuses generate_castle_hall.py as a module (materials, primitives, hall
 dimensions), so the stairs line up with the portal and the floor clears the
@@ -15,11 +15,11 @@ Layout (Godot coords):
                threshold z = -49.2 .. -52 (y 0) -> A1, A2 straight out (x -3..3)
                -> turning landing y 16 (z -87.2 .. -93.2, x -3..13)
                -> B1, B2 back (x 7..13) onto the floor's edge (z = -50, y 33)
-  temple       8 x 17 fluted Doric columns (12 m, 4.4 m spacing) on a 3-step
+  temple       8 x 15 fluted columns (26 m, 5.2 m spacing) on a 3-step
                crepis, stylobate top y = 34.35, centred z = +6; walkable steps
                at both ends (front faces the staircase arrival, -Z); pediments,
                beams-only roof (open to the sky), ruined inner colonnade,
-               centre pedestal (the floating icosahedron is a separate prop).
+               centre pedestal for Lady Justice.
 
 Collision (simple solids, "-colonly" -> Godot StaticBody3D trimesh): every
 flight is a smooth RAMP under the steps (no step jitter for the capsule;
@@ -149,23 +149,23 @@ PARAPETS = [
 # --- temple
 TZ = FLOOR2
 YC = -6.0                     # temple centre (Blender y)
-NX, NY, SP = 8, 17, 4.4       # peristyle columns across / along, axis spacing
-AX = SP * (NX - 1) / 2        # 15.4: column axes x = +-AX
-AY = SP * (NY - 1) / 2        # 35.2: column axes y = YC +- AY
+NX, NY, SP = 8, 15, 5.2       # peristyle columns across / along, axis spacing
+AX = SP * (NX - 1) / 2        # 18.2: column axes x = +-AX
+AY = SP * (NY - 1) / 2        # 36.4: column axes y = YC +- AY
 SX, SY = AX + 1.6, AY + 1.6   # stylobate half sizes
 STEP_H, STEP_D = 0.45, 0.7    # crepis steps (too high to walk: use the stairs or jump)
 ZS = TZ + 3 * STEP_H          # stylobate top (34.35)
-COL_H, COL_R0, COL_R1 = 12.0, 0.95, 0.74
+COL_H, COL_R0, COL_R1 = 26.0, 1.32, 1.06
 ZA0 = ZS + COL_H              # architrave bottom
 ZA1 = ZA0 + 1.35              # frieze bottom
 ZF1 = ZA1 + 1.35              # cornice bottom
 ZC1 = ZF1 + 0.55              # cornice top
 TANP = math.tan(math.radians(13.0))
 HP = (AX + 1.6) * TANP        # pediment rise
-IN_X, IN_N, IN_SP = 7.0, 9, 6.0         # ruined inner colonnade rows x = +-IN_X
+IN_X, IN_N, IN_SP = 8.5, 9, 6.0         # ruined inner colonnade rows x = +-IN_X
 TS_N = 7                                 # walkable temple steps (rise 1.35 / 7)
 TS_R = 3 * STEP_H / TS_N
-TS_W = 6.0                               # their half width
+TS_W = 9.0                               # their half width
 # (y_start, direction): front (+Y, towards the arrival), back. The last riser
 # is on the stylobate edge; at that slope the ramp clears the lower crepis edges.
 TEMPLE_STAIRS = [
@@ -409,10 +409,13 @@ def fluted_ring(x, y, z, r, flutes=20, depth=0.045, jag=None):
 
 
 def column(x, y, h, r0, r1, broken_at=None, rng=None):
-    """Fluted Doric column standing on the stylobate (no base, like the originals).
+    """Fluted shaft with a leaf crown on the outer order.
     broken_at: shaft snapped at that height with a jagged top, no capital."""
-    s = r1 / COL_R1
+    s = r1 / 0.74
     ech, aba = 0.55 * s, 0.42 * s
+    outer = r1 == COL_R1
+    if outer:
+        ech = 2.45
     hs = h - ech - aba
     top = hs if broken_at is None else min(broken_at, hs)
     rings = []
@@ -437,6 +440,26 @@ def column(x, y, h, r0, r1, broken_at=None, rng=None):
     lathe([(r1 * 0.98, zt + 0.08), (r1 * 1.15, zt + 0.08 + ech * 0.3), (r1 * 1.4, zt + 0.08 + ech * 0.7),
            (r1 * 1.55, zt + ech)], 24, "TempleMarble", M)                                 # echinus
     a = r1 * 1.62
+    if outer:
+        # Tiered foot and gilded fillets frame the long flutes.
+        lathe([(1.58, ZS), (1.58, ZS+.24), (1.42, ZS+.34), (1.37, ZS+.68),
+               (1.51, ZS+.8), (1.32, ZS+1)], 32, "TempleMarble", M)
+        for level, radius in ((ZS+.36, 1.46), (ZS+.92, 1.43), (zt-.32, 1.12)):
+            lathe([(radius, level), (radius, level+.09)], 32, "Gold", M)
+        # Two staggered tiers of pointed leaves curl out from the bell.
+        for tier in range(2):
+            for i in range(12):
+                angle = math.tau * (i + .5*tier) / 12
+                leaf = M @ Matrix.Rotation(angle, 4, "Z")
+                z = zt + .78*tier
+                r = r1 + .26*tier
+                rings = []
+                for dz, dr, width in ((0,-.08,.12), (.55,.23,.32), (1.12,.42,.24),
+                                      (1.34,.64,.12), (1.21,.76,.025)):
+                    rings.append([leaf @ Vector((r+dr+u, v, z+dz)) for u,v in
+                                  ((.13,0), (0,width), (-.1,0), (0,-width))])
+                tube(rings, "TempleMarble" if tier else "Gold", smooth=True)
+        box_b(x-a, x+a, y-a, y+a, zt+ech-.12, zt+ech, "Gold")
     box_b(x - a, x + a, y - a, y + a, zt + ech, zt + ech + aba, "TempleMarble")           # abacus
 
 
@@ -540,9 +563,9 @@ def build_temple():
     rng = random.Random(9)
     inner = inner_columns()
     for x, y, broken in inner:
-        column(x, y, 9.0, 0.62, 0.5, broken, rng)
+        column(x, y, 14.0, 0.62, 0.5, broken, rng)
     # architrave pieces still spanning between two standing inner columns
-    zi = ZS + 9.0
+    zi = ZS + 14.0
     for side in (-1, 1):
         row = [c for c in inner if c[0] == side * IN_X]
         for a, b in zip(row, row[1:]):
@@ -573,6 +596,18 @@ def build_temple():
     ring_box(AX + 1.6, AY + 1.6, AX - 1.0, AY - 1.0, ZF1, ZC1, "TempleMarble")
     ring_box(AX + 1.63, AY + 1.63, AX + 1.3, AY + 1.3, ZF1 + 0.06, ZF1 + 0.14, "Gold")
 
+    # Recessed gold ribbon and projecting dentils under the cornice.
+    ring_box(AX+1.19, AY+1.19, AX-1.19, AY-1.19, ZA1-.18, ZA1-.06, "Gold")
+    for side in (-1, 1):
+        for i in range(-35, 36):
+            x = i * SP / 10
+            y = YC + side * (AY + 1.22)
+            box_b(x-.15, x+.15, y-.26, y+.26, ZF1-.28, ZF1, "TempleMarble")
+        for i in range(-70, 71):
+            x = side * (AX + 1.22)
+            y = YC + i * SP / 10
+            box_b(x-.26, x+.26, y-.15, y+.15, ZF1-.28, ZF1, "TempleMarble")
+
     # --- pediments (tympanum + raking cornices) and acroteria at both ends
     hw = AX + 1.3
     for s in (-1, 1):
@@ -597,10 +632,10 @@ def build_temple():
             rf = [(xo, ZC1), (0.0, ZC1 + HP), (0.0, ZC1 + HP + 0.45), (xo, ZC1 + 0.45)]
             solid([(x, y - 0.25, z) for x, z in rf], [(x, y + 0.25, z) for x, z in rf], "TempleMarble")
 
-    # --- centre pedestal (the floating icosahedron hovers above it, in Godot)
-    box_b(-1.6, 1.6, YC - 1.6, YC + 1.6, ZS, ZS + 1.0, "TempleMarble")
-    box_b(-1.62, 1.62, YC - 1.62, YC + 1.62, ZS + 0.82, ZS + 0.9, "Gold")
-    box_b(-1.85, 1.85, YC - 1.85, YC + 1.85, ZS + 1.0, ZS + 1.25, "TempleMarble")
+    # --- centre pedestal for the double-scale statue
+    box_b(-3.4, 3.4, YC - 3.4, YC + 3.4, ZS, ZS + 1.0, "TempleMarble")
+    box_b(-3.44, 3.44, YC - 3.44, YC + 3.44, ZS + 0.82, ZS + 0.9, "Gold")
+    box_b(-3.7, 3.7, YC - 3.7, YC + 3.7, ZS + 1.0, ZS + 1.25, "TempleMarble")
 
     # --- broken blocks on the floor around the temple
     for i, (M, sx, sy, sz) in enumerate(rubble()):
@@ -614,12 +649,12 @@ def build_temple_collision():
     for ys, d in TEMPLE_STAIRS:
         flight_collision(-TS_W, TS_W, ys, d, TZ, TS_N, r=TS_R, parapets=False)
     for x, y in peristyle_axes():
-        box_b(x - 0.9, x + 0.9, y - 0.9, y + 0.9, ZS, ZS + 4.0, None)
+        box_b(x - 1.44, x + 1.44, y - 1.44, y + 1.44, ZS, ZS + 4.0, None)
     for x, y, broken in inner_columns():
         box_b(x - 0.62, x + 0.62, y - 0.62, y + 0.62, ZS, ZS + min(broken or 4.0, 4.0), None)
     for M, r, L in fallen_drums():
         tbox(M, -r, r, -r, r, -L / 2, L / 2, None)
-    box_b(-1.85, 1.85, YC - 1.85, YC + 1.85, ZS, ZS + 1.25, None)
+    box_b(-3.7, 3.7, YC - 3.7, YC + 3.7, ZS, ZS + 1.25, None)
     for M, sx, sy, sz in rubble():
         tbox(M, -sx / 2, sx / 2, -sy / 2, sy / 2, 0.0, sz, None)
 
@@ -760,6 +795,10 @@ if "--preview" in argv:
     bpy.data.objects.remove(cam, do_unlink=True)
     bpy.data.objects.remove(sun_obj, do_unlink=True)
     ico.location = braz.location = (0.0, 0.0, 0.0)
+
+if "--temple-only" in argv:
+    export([temple, temple_col], "greek_temple.glb")
+    sys.exit(0)
 
 export([upper, upper_col], "upper_floor.glb")
 export([build("RoyalTorch", lambda: torch(True))], "royal_torch.glb")

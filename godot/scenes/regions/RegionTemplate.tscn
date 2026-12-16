@@ -7,6 +7,9 @@
 
 [ext_resource type="Script" path="res://scripts/region/region.gd" id="1_region"]
 [ext_resource type="PackedScene" path="res://scenes/Player.tscn" id="2_player"]
+[ext_resource type="Texture2D" path="res://assets/eagle_nebula.png" id="sky_dust"]
+[ext_resource type="Texture2D" path="res://assets/crab_nebula.png" id="sky_crab"]
+[ext_resource type="Texture2D" path="res://assets/orion_nebula.png" id="sky_orion"]
 [ext_resource type="Shader" path="res://shaders/night_sky.gdshader" id="4_sky"]
 [ext_resource type="Shader" path="res://shaders/dust_spark.gdshader" id="5_dust"]
 [ext_resource type="Script" path="res://scripts/sky_time.gd" id="8_skytime"]
@@ -14,6 +17,9 @@
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_NightSky"]
 shader = ExtResource("4_sky")
+shader_parameter/eagle_nebula = ExtResource("sky_dust")
+shader_parameter/crab_nebula = ExtResource("sky_crab")
+shader_parameter/orion_nebula = ExtResource("sky_orion")
 
 [sub_resource type="Sky" id="Sky_1"]
 sky_material = SubResource("ShaderMaterial_NightSky")

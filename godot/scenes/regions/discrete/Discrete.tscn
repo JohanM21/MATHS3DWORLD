@@ -90,7 +90,7 @@ shader = ExtResource("15_rock")
 render_priority = 1
 shader = ExtResource("17_beam")
 shader_parameter/color = Color(1, 0.82, 0.55, 1)
-shader_parameter/intensity = 0.48
+shader_parameter/intensity = 0.34
 shader_parameter/near_fade = 4.0
 
 [node name="Discrete" type="Node3D"]
@@ -269,8 +269,8 @@ beam_material = SubResource("Mat_Beam")
 [node name="Spot1" type="SpotLight3D" parent="Underground/Shafts"]
 position = Vector3(-30, 30, 311.5)
 rotation = Vector3(-1.5708, 0, 0)
-light_color = Color(1, 0.86, 0.65, 1)
-light_energy = 13.0
+light_color = Color(1, 0.90, 0.74, 1)
+light_energy = 16.0
 spot_attenuation = 0.48
 spot_range = 40.0
 spot_angle = 11.0
@@ -286,8 +286,8 @@ beam_material = SubResource("Mat_Beam")
 [node name="Spot2" type="SpotLight3D" parent="Underground/Shafts"]
 position = Vector3(16, 30, 350.5)
 rotation = Vector3(-1.5708, 0, 0)
-light_color = Color(1, 0.86, 0.65, 1)
-light_energy = 13.0
+light_color = Color(1, 0.90, 0.74, 1)
+light_energy = 16.0
 spot_attenuation = 0.48
 spot_range = 40.0
 spot_angle = 11.0
@@ -303,8 +303,8 @@ beam_material = SubResource("Mat_Beam")
 [node name="Spot3" type="SpotLight3D" parent="Underground/Shafts"]
 position = Vector3(44, 30, 389.5)
 rotation = Vector3(-1.5708, 0, 0)
-light_color = Color(1, 0.86, 0.65, 1)
-light_energy = 13.0
+light_color = Color(1, 0.90, 0.74, 1)
+light_energy = 16.0
 spot_attenuation = 0.48
 spot_range = 40.0
 spot_angle = 11.0
@@ -320,8 +320,8 @@ beam_material = SubResource("Mat_Beam")
 [node name="Spot4" type="SpotLight3D" parent="Underground/Shafts"]
 position = Vector3(-16, 30, 415.5)
 rotation = Vector3(-1.5708, 0, 0)
-light_color = Color(1, 0.86, 0.65, 1)
-light_energy = 13.0
+light_color = Color(1, 0.90, 0.74, 1)
+light_energy = 16.0
 spot_attenuation = 0.48
 spot_range = 40.0
 spot_angle = 11.0
@@ -337,8 +337,8 @@ beam_material = SubResource("Mat_Beam")
 [node name="Spot5" type="SpotLight3D" parent="Underground/Shafts"]
 position = Vector3(-50, 27, 258)
 rotation = Vector3(-1.5708, 0, 0)
-light_color = Color(1, 0.86, 0.65, 1)
-light_energy = 13.0
+light_color = Color(1, 0.90, 0.74, 1)
+light_energy = 16.0
 spot_attenuation = 0.48
 spot_range = 40.0
 spot_angle = 11.0
@@ -372,11 +372,11 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 10.5, 346)
 script = ExtResource("8_zone")
 size = Vector3(200, 41, 268)
 apply_environment = true
-ambient_color = Color(0.86, 0.7, 0.52, 1)
-ambient_energy = 0.75
+ambient_color = Color(0.79, 0.72, 0.66, 1)
+ambient_energy = 0.57
 fog_color = Color(0.4, 0.27, 0.16, 1)
-fog_density = 0.012
-glow_intensity = 1.1
+fog_density = 0.0025
+glow_intensity = 0.55
 blend_time = 2.0
 
 ; must stay last: runs after the glbs above are instanced

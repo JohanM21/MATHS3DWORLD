@@ -633,7 +633,7 @@ def build_hall_collision():
 
 # Builds/exports only when run directly: generate_greek_temple.py imports this
 # file as a module to reuse its materials, primitives and hall dimensions.
-if __name__ == "__main__":
+if __name__ == "__main__" and "--chandeliers-only" not in sys.argv:
     print("Building castle hall...")
     hall = build("CastleHall", build_hall)
     col = build("HallCollision-colonly", build_hall_collision)
@@ -648,6 +648,9 @@ def gold_wire(points, radius):
     for i, p in enumerate(points):
         tangent = (points[min(i+1, len(points)-1)] - points[max(i-1, 0)]).normalized()
         axis = tangent.cross(Vector((0, 0, 1))).normalized()
+        if not axis.length_squared:
+            axis = rings[-1][0] - points[i-1] if rings else Vector((1,0,0))
+            axis.normalize()
         up = tangent.cross(axis)
         rings.append([p + radius*(axis*math.cos(a) + up*math.sin(a))
                       for a in (math.tau*j/5 for j in range(5))])
@@ -667,7 +670,16 @@ def chandelier(chain_len):
         lathe([(0,-h),(w,-.15*h),(.78*w,.45*h),(0,h)], 5,
               "Glint" if bright else "Prism", Matrix.Translation(p), False)
 
-    for R, z, n, depth in ((1.64,-.52,16,1.32),(.91,.83,10,.77)):
+    # Cut each bead along the chord so there are no floating stones at the turn.
+    def necklace(points, width):
+        for j, (p, q) in enumerate(zip(points, points[1:])):
+            d = q-p
+            frame = Matrix.Translation((p+q)*.5) @ d.to_track_quat('Z','Y').to_matrix().to_4x4()
+            h = d.length*.54
+            w = width*(1 if j%2 else .81)
+            lathe([(0,-h),(w,-.23*h),(w*.9,.38*h),(0,h)],5,"Prism",frame,False)
+
+    for R, z, n, depth in ((1.92,-.52,16,1.32),(1.02,1.04,10,.83)):
         # Rolled rims, scalloped chains and convex strands converging at the boss.
         # Sweep around the circumference so the basket remains open underneath.
         tube([[Vector((r*math.cos(a),r*math.sin(a),z+h))
@@ -675,22 +687,29 @@ def chandelier(chain_len):
               for a in (math.tau*j/64 for j in range(65))], "Aurum")
         for h in (-.08,.06):
             hoop(R,z+h,.028)
-        hoop(.47*R,z-.84*depth,.038)
+        hoop(.47*R,z-.94*depth,.038)
         hoop(.22*R,z-depth,.045)
         for i in range(n):
             a = math.tau*i/n
             def polar(r, h, angle=a):
                 return Vector((r*math.cos(angle), r*math.sin(angle), h))
 
-            for k in range(3):
-                angle = a + k*math.tau/(3*n)
-                count = 11 if n == 16 else 7
-                for j in range(count):
-                    t = (j+.5)/count
-                    r = R*(.22+.78*math.cos(t*math.pi/2))
-                    p = polar(r,z-.08-(depth-.08)*t,angle)
-                    jewel(p,.052,.092,(i*7+k*3+j)%5 == 0)
-                jewel(polar(R,z-.01,angle),.046,.072,k == 1)
+            for k in range(4):
+                angle = a + k*math.tau/(4*n)
+                count = 13 if n == 16 else 8
+                necklace([polar(R*(.22+.78*math.cos(t)),z-.08-(depth-.08)*math.sin(t),angle)
+                          for t in (math.pi*j/(2*count) for j in range(count+1))],.063 if n==16 else .05)
+                jewel(polar(R+.015,z-.01,angle),.052,.075,k == 1)
+            # A second, taller candle rises between each pair of outer cups.
+            b = a+math.pi/n
+            gold_wire([polar(R+x,z+y,b) for x,y in
+                       ((-.06,0),(.07,.08),(.19,.12),(.28,.23),(.27,.36),(.19,.5),(.18,.62))],.026)
+            cup = Matrix.Translation(polar(R+.18,z+.62,b))
+            lathe([(0,-.08),(.065,-.04),(.045,0),(.115,.065),(.11,.09),(.045,.1)],10,"Aurum",cup)
+            lathe([(.031,.1),(.029,.31),(0,.31)],7,"CandleWax",cup)
+            lathe([(0,.31),(.034,.36),(0,.49)],6,"Flame",cup)
+            jewel(polar(R+.19,z-.19,b),.054,.145)
+            gold_wire([polar(R,z,b),polar(R+.19,z-.045,b)],.012)
             # Each candle sits on a rising S scroll with a second inward curl.
             s = 1 if n == 16 else .78
             def arm(x,y):
@@ -712,15 +731,22 @@ def chandelier(chain_len):
             for j in range(1,8):
                 jewel(swag[j],.041,.12 if j==4 else .053)
             if i%2 == 0:
-                gold_wire([polar(.13+(R-.13)*t,z+1.25*(1-t)**2)
-                           for t in (0,.12,.25,.4,.55,.72,.87,1)],.026)
-    for h in (1.42,2.12):
+                necklace([polar(.16+(R-.16)*t,z+1.25*(1-t)**2)
+                          for t in (j/14 for j in range(15))],.048)
+    # Pierced coronet above the lantern and a graduated fringe below the bowl.
+    for i in range(12):
+        a = math.tau*i/12
+        gold_wire([polar(.32+.36*math.sin(math.pi*t),2.29+.48*math.sin(math.pi*t),a+t*math.tau/12)
+                   for t in (j/10 for j in range(11))],.018)
+        jewel(polar(.68,2.61,a+math.pi/12),.04,.16)
+    for h in (1.58,2.29):
         hoop(.32,h,.038)
     for i in range(18):
         a = math.tau*i/18
         for j in range(5):
-            jewel(Vector((.31*math.cos(a),.31*math.sin(a),1.49+.14*j)),.062,.085,j%2==0)
-        jewel(Vector((.29*math.cos(a),.29*math.sin(a),-1.98)),.048,.18)
+            jewel(polar(.31,1.65+.14*j,a),.062,.085,j%2==0)
+        necklace([polar(.42-.24*t,-1.84-.38*t,a) for t in (0,.33,.66,1)],.047)
+        jewel(polar(.18,-2.36,a),.036,.15 if i%2 else .22)
     jewel(Vector((0,0,-2.32)),.11,.24,True)
     if chain_len:
         box_b(-.035,.035,-.035,.035,1.72,1.2+chain_len,"Aurum")
@@ -839,7 +865,7 @@ if __name__ == "__main__":
     print("Building props...")
     export([build("Chandelier", chandelier, 0.0)], "chandelier.glb")
     export([build("ChandelierHanging", chandelier, 22.0)], "chandelier_hanging.glb")
-    if "--celestial-only" in sys.argv:
+    if "--celestial-only" in sys.argv or "--chandeliers-only" in sys.argv:
         sys.exit(0)
     export([build("Chair", chair, Matrix.Identity(4))], "chair.glb")
     export([build("Table", table, Matrix.Identity(4))], "table.glb")

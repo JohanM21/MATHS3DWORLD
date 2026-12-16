@@ -74,6 +74,19 @@
 
 [ext_resource type="Shader" path="res://shaders/royal_runner.gdshader" id="runner_shader"]
 
+[ext_resource type="Shader" path="res://shaders/chandelier_crystal.gdshader" id="crystal_shader"]
+
+[sub_resource type="ShaderMaterial" id="Mat_ChandelierGold"]
+shader = ExtResource("crystal_shader")
+shader_parameter/gilded = true
+
+[sub_resource type="ShaderMaterial" id="Mat_Crystal"]
+shader = ExtResource("crystal_shader")
+
+[sub_resource type="ShaderMaterial" id="Mat_Glint"]
+shader = ExtResource("crystal_shader")
+shader_parameter/brilliance = 2.8
+
 [sub_resource type="ShaderMaterial" id="Mat_Runner"]
 shader = ExtResource("runner_shader")
 
@@ -213,6 +226,8 @@ camera_y_max = 31.5
 [node name="MaterialSwap" type="Node" parent="."]
 script = ExtResource("10_swap")
 swaps = {
+"Prism": SubResource("Mat_Crystal"),
+"Glint": SubResource("Mat_Glint"),
 "ChessBlack": SubResource("Mat_ChessBlack"),
 "ChessWhite": SubResource("Mat_ChessWhite"),
 "Marble": SubResource("Mat_Marble"),
@@ -251,6 +266,10 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 7, -50)
 light_color = Color(0.6, 0.4, 1, 1)
 light_energy = 2.0
 omni_range = 16.0
+
+[node name="LightGold" type="Node" parent="Lights"]
+script = ExtResource("10_swap")
+swaps = {"Aurum": SubResource("Mat_ChandelierGold")}
 
 [node name="Chandelier1" parent="Lights" instance=ExtResource("13_chand_h")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 9.5, 36)
@@ -483,6 +502,10 @@ script = ExtResource("12_float")
 spin_speed = 6.0
 bob_height = 0.6
 
+[node name="FloatingGold" type="Node" parent="Floaters"]
+script = ExtResource("10_swap")
+swaps = {"Aurum": SubResource("Mat_ChandelierGold")}
+
 [node name="ChandelierAdrift1" parent="Floaters" instance=ExtResource("14_chand")]
 position = Vector3(-6, 16, -40)
 rotation_degrees = Vector3(40, 0, 25)
@@ -574,26 +597,26 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 32.25, 2)
 occluder = SubResource("Occ_UpperFloor")
 
 ; Lady Justice (blindfold, raised scales, lowered sword) on the temple's centre
-; pedestal (top y 35.6), turned to face the staircase arrival (-Z). ~13 m tall
-; (scales ~1 m under the roof tie beam), plinth fitted to the pedestal,
+; pedestal (top y 35.6), turned to face the staircase arrival (-Z). ~25 m tall
+; (uniform scale also enlarges collision), plinth fitted to the pedestal,
 ; 188k tris, one mesh + box collision. Lit by her own warm key + soft fill
 ; (no shadows); the shader fakes the gold's reflections.
 [node name="LadyJustice" parent="UpperFloor" instance=ExtResource("36_justice")]
-transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0, 35.6, 6)
+transform = Transform3D(-2, 0, 0, 0, 2, 0, 0, 0, -2, 0, 35.6, 6)
 
 [node name="StatueKey" type="SpotLight3D" parent="UpperFloor"]
-transform = Transform3D(-1, 0, 0, 0, 0.8, 0.6, 0, 0.6, -0.8, 0, 51, -6)
+transform = Transform3D(-1, 0, 0, 0, 0.91, 0.4146, 0, 0.4146, -0.91, 0, 60, -16)
 light_color = Color(1, 0.84, 0.6, 1)
-light_energy = 8.0
-spot_range = 32.0
-spot_angle = 26.0
+light_energy = 24.0
+spot_range = 52.0
+spot_angle = 32.0
 spot_angle_attenuation = 0.6
 
 [node name="StatueFill" type="OmniLight3D" parent="UpperFloor"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 40, -3)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 45, -12)
 light_color = Color(0.85, 0.7, 1, 1)
-light_energy = 1.0
-omni_range = 16.0
+light_energy = 4.0
+omni_range = 32.0
 
 ; maths cards wander between the temple's columns (shared with MathField)
 [node name="TempleMathArea" type="Marker3D" parent="UpperFloor"]

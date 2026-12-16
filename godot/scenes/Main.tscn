@@ -1,21 +1,28 @@
-[gd_scene load_steps=20 format=3]
+[gd_scene format=3 uid="uid://bfklwmgdbyqjc"]
 
-[ext_resource type="Script" path="res://scripts/glass_reflection.gd" id="13"]
-[ext_resource type="Script" path="res://scripts/sky_time.gd" id="14"]
-[ext_resource type="Script" path="res://scripts/cathedral.gd" id="15"]
-[ext_resource type="Script" path="res://scripts/math/math_field.gd" id="16"]
-[ext_resource type="Shader" path="res://shaders/night_sky.gdshader" id="9"]
-[ext_resource type="Shader" path="res://shaders/dust_spark.gdshader" id="10"]
-[ext_resource type="Shader" path="res://shaders/glass_ground.gdshader" id="12"]
 [ext_resource type="PackedScene" path="res://scenes/Player.tscn" id="1"]
-[ext_resource type="PackedScene" path="res://assets/models/terrain.glb" id="2"]
-[ext_resource type="PackedScene" path="res://assets/models/cathedral.glb" id="11"]
+[ext_resource type="PackedScene" uid="uid://3ukh0wbca4e5" path="res://assets/models/terrain.glb" id="2"]
+[ext_resource type="Texture2D" path="res://assets/eagle_nebula.png" id="sky_dust"]
+[ext_resource type="Texture2D" path="res://assets/crab_nebula.png" id="sky_crab"]
+[ext_resource type="Texture2D" path="res://assets/orion_nebula.png" id="sky_orion"]
+[ext_resource type="Shader" uid="uid://y0o8c7qsb0lf" path="res://shaders/night_sky.gdshader" id="9"]
+[ext_resource type="Shader" uid="uid://lqrcmc56dg25" path="res://shaders/dust_spark.gdshader" id="10"]
+[ext_resource type="PackedScene" uid="uid://bpcpivmtlrll1" path="res://assets/models/cathedral.glb" id="11"]
+[ext_resource type="Shader" uid="uid://bg34rs6mcoxkn" path="res://shaders/glass_ground.gdshader" id="12"]
+[ext_resource type="Script" uid="uid://ctoatrbis5ysl" path="res://scripts/glass_reflection.gd" id="13"]
+[ext_resource type="Script" uid="uid://b7gxh1kd2t6bq" path="res://scripts/sky_time.gd" id="14"]
+[ext_resource type="Script" uid="uid://2yq45vbsl08l" path="res://scripts/cathedral.gd" id="15"]
+[ext_resource type="Script" uid="uid://cvp2k3mxl012x" path="res://scripts/math/math_field.gd" id="16"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_NightSky"]
 shader = ExtResource("9")
-shader_parameter/top_color = Color(0.004, 0.004, 0.012, 1.0)
-shader_parameter/horizon_color = Color(0.045, 0.02, 0.075, 1.0)
-shader_parameter/ground_color = Color(0.003, 0.002, 0.01, 1.0)
+shader_parameter/eagle_nebula = ExtResource("sky_dust")
+shader_parameter/crab_nebula = ExtResource("sky_crab")
+shader_parameter/orion_nebula = ExtResource("sky_orion")
+shader_parameter/top_color = Color(0.004, 0.004, 0.012, 1)
+shader_parameter/horizon_color = Color(0.045, 0.02, 0.075, 1)
+shader_parameter/ground_color = Color(0.003, 0.002, 0.01, 1)
+shader_parameter/mirror_below_horizon = false
 shader_parameter/star_density = 1.0
 shader_parameter/star_brightness = 1.0
 shader_parameter/star_saturation = 1.3
@@ -35,138 +42,105 @@ sky_material = SubResource("ShaderMaterial_NightSky")
 background_mode = 2
 sky = SubResource("Sky_1")
 ambient_light_source = 2
-ambient_light_color = Color(0.7, 0.55, 0.9, 1.0)
+ambient_light_color = Color(0.7, 0.55, 0.9, 1)
 ambient_light_energy = 0.45
 tonemap_mode = 3
 tonemap_white = 6.0
-; PERF: SSAO, SSIL, SDFGI, SSR and volumetric fog are OFF (they were still on
-; here despite the earlier perf pass). Together they cost several ms/frame on
-; Intel Iris Xe; that budget now pays for the every-frame, 0.5-res glass mirror
-; (glass_reflection.gd). Their tuning values are kept for easy re-enabling.
-; SSR never touched the glass floor anyway (SSR skips transparent materials).
-ssao_enabled = false
+ssr_depth_tolerance = 0.2
 ssao_radius = 1.5
 ssao_intensity = 1.4
-ssil_enabled = false
 ssil_radius = 3.0
 ssil_intensity = 1.2
-fog_enabled = true
-fog_light_color = Color(0.8, 0.55, 0.75, 1.0)
-fog_density = 0.0015
-fog_sky_affect = 0.0
+sdfgi_use_occlusion = true
+sdfgi_energy = 1.2
 glow_enabled = true
 glow_intensity = 0.9
 glow_bloom = 0.12
-glow_hdr_threshold = 1.0
 glow_blend_mode = 2
-volumetric_fog_enabled = false
+fog_enabled = true
+fog_light_color = Color(0.8, 0.55, 0.75, 1)
+fog_density = 0.0015
+fog_sky_affect = 0.0
 volumetric_fog_density = 0.02
-volumetric_fog_albedo = Color(0.8, 0.6, 0.95, 1.0)
+volumetric_fog_albedo = Color(0.8, 0.6, 0.95, 1)
 volumetric_fog_sky_affect = 0.0
-sdfgi_enabled = false
-sdfgi_cascades = 4
-sdfgi_energy = 1.2
-sdfgi_use_occlusion = true
-ssr_enabled = false
-ssr_max_steps = 64
-ssr_fade_in = 0.15
-ssr_fade_out = 2.0
-ssr_depth_tolerance = 0.2
-
-[sub_resource type="ShaderMaterial" id="ShaderMaterial_GlassGround"]
-shader = ExtResource("12")
-shader_parameter/base_transparency = 0.04
-shader_parameter/reflection_gain = 1.4
-shader_parameter/fresnel_power = 4.0
-shader_parameter/fresnel_opacity = 0.18
-shader_parameter/glass_tint = Color(0.55, 0.68, 0.9, 1.0)
-shader_parameter/tint_strength = 0.1
-shader_parameter/pane_spacing = 8.0
-shader_parameter/pane_line_width = 0.03
-shader_parameter/pane_line_color = Color(0.8, 0.9, 1.0, 1.0)
-shader_parameter/pane_line_alpha = 0.35
-shader_parameter/ripple_amplitude = 0.02
-shader_parameter/ripple_speed = 0.3
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_1"]
-size = Vector3(130, 3.0, 130)
+size = Vector3(130, 3, 130)
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_Dust"]
+emission_shape = 1
+emission_sphere_radius = 14.0
+direction = Vector3(0, 1, 0)
+spread = 180.0
+initial_velocity_min = 0.05
+initial_velocity_max = 0.2
+gravity = Vector3(0, 0.05, 0)
+scale_min = 0.5
+scale_max = 1.5
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_Dust"]
 render_priority = 0
 shader = ExtResource("10")
-shader_parameter/spark_color = Color(0.9, 0.8, 1.0, 0.7)
+shader_parameter/spark_color = Color(0.9, 0.8, 1, 0.7)
 shader_parameter/glow_strength = 1.0
 
 [sub_resource type="QuadMesh" id="QuadMesh_Dust"]
 material = SubResource("ShaderMaterial_Dust")
 size = Vector2(0.1, 0.1)
 
-[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_Dust"]
-emission_shape = 1
-emission_sphere_radius = 14.0
-gravity = Vector3(0, 0.05, 0)
-initial_velocity_min = 0.05
-initial_velocity_max = 0.2
-direction = Vector3(0, 1, 0)
-spread = 180.0
-scale_min = 0.5
-scale_max = 1.5
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_GlassGround"]
+render_priority = 0
+shader = ExtResource("12")
+shader_parameter/reflection_vp = Projection(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)
+shader_parameter/base_transparency = 0.04
+shader_parameter/reflection_gain = 1.4
+shader_parameter/fresnel_power = 4.0
+shader_parameter/fresnel_opacity = 0.18
+shader_parameter/glass_tint = Color(0.55, 0.68, 0.9, 1)
+shader_parameter/tint_strength = 0.1
+shader_parameter/pane_spacing = 8.0
+shader_parameter/pane_line_width = 0.03
+shader_parameter/pane_line_color = Color(0.8, 0.9, 1, 1)
+shader_parameter/pane_line_alpha = 0.35
+shader_parameter/ripple_amplitude = 0.02
+shader_parameter/ripple_speed = 0.3
 
-[node name="Main" type="Node3D"]
+[node name="Main" type="Node3D" unique_id=1154340745]
 
-[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+[node name="WorldEnvironment" type="WorldEnvironment" parent="." unique_id=2132595029]
 environment = SubResource("Environment_1")
 script = ExtResource("14")
 
-[node name="Sun" type="DirectionalLight3D" parent="."]
+[node name="Sun" type="DirectionalLight3D" parent="." unique_id=1632574158]
 transform = Transform3D(0.8, 0, 0.6, 0.17, 0.95, -0.23, -0.57, 0.3, 0.76, 0, 8, 0)
-light_color = Color(1.0, 0.8, 0.7, 1.0)
+light_color = Color(1, 0.8, 0.7, 1)
 light_energy = 1.1
 shadow_enabled = true
-; PERF: 2 shadow splits (was 2 = PARALLEL_4_SPLITS). Shadows only reach 100 m
-; (just the player), so 4 splits bought nothing, and every split is re-drawn in
-; both the main view AND the glass mirror render each frame.
 directional_shadow_mode = 1
 directional_shadow_blend_splits = true
 
-[node name="FillLight" type="DirectionalLight3D" parent="."]
+[node name="FillLight" type="DirectionalLight3D" parent="." unique_id=1794996803]
 transform = Transform3D(-0.75, 0, -0.5, -0.1, 0.95, 0.15, 0.5, 0.2, -0.75, 0, 8, 0)
-light_color = Color(0.55, 0.6, 0.95, 1.0)
+light_color = Color(0.55, 0.6, 0.95, 1)
 light_energy = 0.3
-shadow_enabled = false
 
-[node name="Ground" type="StaticBody3D" parent="."]
+[node name="Ground" type="StaticBody3D" parent="." unique_id=896694118]
 
-[node name="Terrain" parent="Ground" instance=ExtResource("2")]
+[node name="Terrain" parent="Ground" unique_id=597490899 instance=ExtResource("2")]
 transform = Transform3D(3.25, 0, 0, 0, 1.4, 0, 0, 0, 3.25, 0, 0, 0)
 
-[node name="CollisionShape3D" type="CollisionShape3D" parent="Ground"]
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Ground" unique_id=1196596988]
 shape = SubResource("BoxShape3D_1")
-position = Vector3(0, 0, 0)
 
-; Removed (looked bad): FloatingIslands (test_island.glb x10), AbstractObjects
-; (die/ring/shard/monolith), the horizon Castle, and the Moon (a plain white
-; sphere that read as an out-of-place floating ball). Their .glb files and
-; Blender scripts are still on disk if ever needed again. Kept: Cathedral,
-; Dust sparkles.
-
-[node name="Cathedral" parent="." instance=ExtResource("11")]
-; v2 cathedral (generate_cathedral.py rewrite) is built Z-up in real metres, so
-; no axis-fix rotation is needed any more: just a -64° yaw + uniform scale 2.5.
-; The facade (local -Z) points 55° away from the player, giving the same 3/4
-; view as the Notre-Dame reference (towers on the left, long side + transept
-; rose facing the player). y = 0 puts the stone platform on the glass plane.
+[node name="Cathedral" parent="." unique_id=619279968 instance=ExtResource("11")]
 transform = Transform3D(1.096, 0, -2.247, 0, 2.5, 0, 2.247, 0, 1.096, -70, 0, 460)
-; cathedral.gd exempts the cathedral from fog (it was a flat pink silhouette).
 script = ExtResource("15")
 
-[node name="Player" parent="." instance=ExtResource("1")]
+[node name="Player" parent="." unique_id=202978411 instance=ExtResource("1")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0)
 
-; Dust now rides on the Player (instead of sitting at a fixed world point) so
-; the sparks always surround you in every direction, wherever you walk or
-; look, instead of only existing near one fixed spot in the world.
-[node name="Dust" type="GPUParticles3D" parent="Player"]
+[node name="Dust" type="GPUParticles3D" parent="Player" unique_id=513221506]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2, 0)
 amount = 50
 lifetime = 10.0
@@ -174,7 +148,7 @@ visibility_aabb = AABB(-20, -20, -20, 40, 40, 40)
 process_material = SubResource("ParticleProcessMaterial_Dust")
 draw_pass_1 = SubResource("QuadMesh_Dust")
 
-[node name="GlassReflection" type="SubViewport" parent="."]
+[node name="GlassReflection" type="SubViewport" parent="." unique_id=473379157]
 transparent_bg = true
 handle_input_locally = false
 size = Vector2i(1152, 648)
@@ -182,8 +156,5 @@ render_target_update_mode = 4
 script = ExtResource("13")
 glass_material = SubResource("ShaderMaterial_GlassGround")
 
-; Maths-problem system of this region (scripts/math/math_field.gd): spawns the
-; floating problem cards around this node and owns the answer box UI. All
-; tuning (count, radius, distances, tiers, generator) is in its exports.
-[node name="MathField" type="Node3D" parent="."]
+[node name="MathField" type="Node3D" parent="." unique_id=1426702504]
 script = ExtResource("16")
