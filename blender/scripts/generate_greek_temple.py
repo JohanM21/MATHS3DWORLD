@@ -32,6 +32,10 @@ Outputs (godot/assets/models/castle/):
   greek_temple.glb  temple + scattered blocks + "TempleCollision-colonly"
   icosahedron.glb   floating Platonic solid (crystal faces, gold edges)
   brazier.glb       gold tripod fire bowl (Godot adds the OmniLight)
+  torch.glb         floating Olympic-style torch of the staircase: fluted gold
+                    handle + flared bowl; the fire itself is Godot's reusable
+                    scenes/fx/Fire.tscn (noise shader + embers + light), placed
+                    at TORCH_FLAME_BASE
 
 Materials (Godot material_swap.gd): "TempleStone" -> temple_stone.gdshader,
 "TempleMarble" -> castle_marble.gdshader (warm). Others ship as glTF PBR.
@@ -75,6 +79,12 @@ add_mat("TempleShadow", (0.40, 0.34, 0.33, 1.0), 0.90)
 add_mat("Rock", (0.11, 0.09, 0.14, 1.0), 0.95)
 add_mat("Crystal", (0.30, 0.18, 0.75, 1.0), 0.10, 0.0, (0.55, 0.35, 1.0, 1.0), 1.5)
 # brazier fire: orange, softer than the castle candles' near-white "Flame"
+# torch: polished gold that still reads as gold under its own purple light
+# (less metallic + a faint warm self-glow)
+add_mat("TorchGold", (1.0, 0.8, 0.45, 1.0), 0.25, 0.6, (1.0, 0.72, 0.3, 1.0), 0.35)
+# glowing coal bed filling the torch bowl, under the fire (dark, faint violet glow;
+# bare gold there was lit flat white by the fire's light)
+add_mat("TorchEmbers", (0.06, 0.02, 0.1, 1.0), 0.9, 0.0, (0.5, 0.15, 0.9, 1.0), 0.6)
 add_mat("BrazierFlame", (1.0, 0.5, 0.18, 1.0), 0.5, 0.0, (1.0, 0.42, 0.1, 1.0), 2.5)
 
 
@@ -543,6 +553,30 @@ def brazier():
     lathe([(0.0, 1.42), (0.38, 1.46), (0.42, 1.66), (0.3, 1.96), (0.12, 2.26), (0.0, 2.48)], 12, "BrazierFlame")
 
 
+# Height (above the torch origin) where Fire.tscn sits: just under the bowl's
+# rim, so the fire rises out of the bowl. Keep in sync with Algebra.tscn.
+TORCH_FLAME_BASE = 1.5
+
+
+def torch():
+    """Olympic-style torch (reference: the user's torch image), origin at the
+    bottom of the handle; it floats in Godot (floater.gd), light added there."""
+    # handle: fluted, tapering DOWN like a hand-held torch
+    lathe([(0.0, 0.0), (0.05, 0.015), (0.075, 0.06)], 16, "TorchGold")
+    rings = []
+    for k in range(5):
+        z = 0.06 + 1.14 * k / 4
+        rings.append(fluted_ring(0.0, 0.0, z, 0.075 + 0.055 * k / 4, flutes=14, depth=0.1))
+    tube(rings, "TorchGold", smooth=True)
+    # collar rings + flared bowl
+    lathe([(0.15, 1.2), (0.158, 1.24), (0.15, 1.28)], 24, "TorchGold")
+    lathe([(0.135, 1.28), (0.135, 1.32)], 24, "TorchGold")
+    lathe([(0.12, 1.32), (0.17, 1.40), (0.27, 1.49), (0.40, 1.57), (0.50, 1.63), (0.52, 1.66),
+           (0.47, 1.67), (0.38, 1.60), (0.0, 1.52)], 28, "TorchGold")
+    lathe([(0.0, 1.59), (0.46, 1.652), (0.0, 1.61)], 28, "TorchEmbers")             # coal bed
+    # (no fire geometry: real-looking fire is a shader in Godot, scenes/fx/Fire.tscn)
+
+
 # ============================================================================
 # BUILD + (optional) PREVIEW + EXPORT
 # ============================================================================
@@ -553,6 +587,7 @@ temple = build("GreekTemple", build_temple)
 temple_col = build("TempleCollision-colonly", build_temple_collision)
 ico = build("Icosahedron", icosahedron)
 braz = build("Brazier", brazier)
+torch_obj = build("Torch", torch)
 
 argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 if "--preview" in argv:
@@ -609,4 +644,5 @@ export([upper, upper_col], "upper_floor.glb")
 export([temple, temple_col], "greek_temple.glb")
 export([ico], "icosahedron.glb")
 export([braz], "brazier.glb")
+export([torch_obj], "torch.glb")
 print("Done.")

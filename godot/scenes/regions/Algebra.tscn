@@ -55,6 +55,8 @@
 [ext_resource type="PackedScene" path="res://assets/models/castle/brazier.glb" id="37_brazier"]
 [ext_resource type="Shader" path="res://shaders/temple_stone.gdshader" id="38_tstone"]
 [ext_resource type="Script" path="res://scripts/math/math_area.gd" id="39_marea"]
+[ext_resource type="PackedScene" path="res://assets/models/castle/torch.glb" id="40_torch"]
+[ext_resource type="PackedScene" path="res://scenes/fx/Fire.tscn" id="41_fire"]
 
 [sub_resource type="ShaderMaterial" id="Mat_Floor"]
 shader = ExtResource("4_floor")
@@ -533,7 +535,7 @@ script = ExtResource("39_marea")
 size = Vector2(26, 64)
 problem_count = 8
 
-; fire bowls: temple aisles, staircase arrival, landings. No shadows; the
+; fire bowls in the temple aisles. No shadows; the
 ; lights fade out with distance so they cost nothing from the hall.
 [node name="Braziers" type="Node3D" parent="UpperFloor"]
 
@@ -609,74 +611,74 @@ distance_fade_enabled = true
 distance_fade_begin = 60.0
 distance_fade_length = 15.0
 
-[node name="ArrivalL" parent="UpperFloor/Braziers" instance=ExtResource("37_brazier")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5.2, 33, -47.5)
+; floating Olympic-style torches with purple fire along the grand staircase
+; (landings + both sides of its arrival on the upper floor); they bob gently
+; (floater.gd). Fire = scenes/fx/Fire.tscn (noise flame, embers, flickering
+; purple light) at y 1.5 = TORCH_FLAME_BASE in generate_greek_temple.py.
+[node name="Torches" type="Node3D" parent="UpperFloor"]
 
-[node name="Light" type="OmniLight3D" parent="UpperFloor/Braziers/ArrivalL"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.1, 0)
-light_color = Color(1, 0.62, 0.32, 1)
-light_energy = 2.0
-omni_range = 14.0
-distance_fade_enabled = true
-distance_fade_begin = 60.0
-distance_fade_length = 15.0
+[node name="ArrivalL" parent="UpperFloor/Torches" instance=ExtResource("40_torch")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5.2, 33.45, -47.5)
+script = ExtResource("12_float")
+bob_height = 0.12
+bob_speed = 0.25
+spin_speed = 10.0
+sway_deg = 2.0
 
-[node name="ArrivalR" parent="UpperFloor/Braziers" instance=ExtResource("37_brazier")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14.8, 33, -47.5)
+[node name="Fire" parent="UpperFloor/Torches/ArrivalL" instance=ExtResource("41_fire")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5, 0)
 
-[node name="Light" type="OmniLight3D" parent="UpperFloor/Braziers/ArrivalR"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.1, 0)
-light_color = Color(1, 0.62, 0.32, 1)
-light_energy = 2.0
-omni_range = 14.0
-distance_fade_enabled = true
-distance_fade_begin = 60.0
-distance_fade_length = 15.0
+[node name="ArrivalR" parent="UpperFloor/Torches" instance=ExtResource("40_torch")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14.8, 33.45, -47.5)
+script = ExtResource("12_float")
+bob_height = 0.12
+bob_speed = 0.25
+spin_speed = 10.0
+sway_deg = 2.0
 
-[node name="LandingA" parent="UpperFloor/Braziers" instance=ExtResource("37_brazier")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.1, 8, -69.6)
+[node name="Fire" parent="UpperFloor/Torches/ArrivalR" instance=ExtResource("41_fire")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5, 0)
 
-[node name="Light" type="OmniLight3D" parent="UpperFloor/Braziers/LandingA"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.1, 0)
-light_color = Color(1, 0.62, 0.32, 1)
-light_energy = 1.5
-omni_range = 10.0
-distance_fade_enabled = true
-distance_fade_begin = 60.0
-distance_fade_length = 15.0
+[node name="LandingA" parent="UpperFloor/Torches" instance=ExtResource("40_torch")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.1, 8.45, -69.6)
+script = ExtResource("12_float")
+bob_height = 0.12
+bob_speed = 0.25
+spin_speed = 10.0
+sway_deg = 2.0
 
-[node name="TurnL" parent="UpperFloor/Braziers" instance=ExtResource("37_brazier")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.1, 16, -92.4)
+[node name="Fire" parent="UpperFloor/Torches/LandingA" instance=ExtResource("41_fire")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5, 0)
 
-[node name="Light" type="OmniLight3D" parent="UpperFloor/Braziers/TurnL"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.1, 0)
-light_color = Color(1, 0.62, 0.32, 1)
-light_energy = 1.5
-omni_range = 10.0
-distance_fade_enabled = true
-distance_fade_begin = 60.0
-distance_fade_length = 15.0
+[node name="TurnL" parent="UpperFloor/Torches" instance=ExtResource("40_torch")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.1, 16.45, -92.4)
+script = ExtResource("12_float")
+bob_height = 0.12
+bob_speed = 0.25
+spin_speed = 10.0
+sway_deg = 2.0
 
-[node name="TurnR" parent="UpperFloor/Braziers" instance=ExtResource("37_brazier")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 12.1, 16, -92.4)
+[node name="Fire" parent="UpperFloor/Torches/TurnL" instance=ExtResource("41_fire")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5, 0)
 
-[node name="Light" type="OmniLight3D" parent="UpperFloor/Braziers/TurnR"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.1, 0)
-light_color = Color(1, 0.62, 0.32, 1)
-light_energy = 1.5
-omni_range = 10.0
-distance_fade_enabled = true
-distance_fade_begin = 60.0
-distance_fade_length = 15.0
+[node name="TurnR" parent="UpperFloor/Torches" instance=ExtResource("40_torch")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 12.1, 16.45, -92.4)
+script = ExtResource("12_float")
+bob_height = 0.12
+bob_speed = 0.25
+spin_speed = 10.0
+sway_deg = 2.0
 
-[node name="LandingB" parent="UpperFloor/Braziers" instance=ExtResource("37_brazier")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 12.1, 24, -69.6)
+[node name="Fire" parent="UpperFloor/Torches/TurnR" instance=ExtResource("41_fire")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5, 0)
 
-[node name="Light" type="OmniLight3D" parent="UpperFloor/Braziers/LandingB"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.1, 0)
-light_color = Color(1, 0.62, 0.32, 1)
-light_energy = 1.5
-omni_range = 10.0
-distance_fade_enabled = true
-distance_fade_begin = 60.0
-distance_fade_length = 15.0
+[node name="LandingB" parent="UpperFloor/Torches" instance=ExtResource("40_torch")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 12.1, 24.45, -69.6)
+script = ExtResource("12_float")
+bob_height = 0.12
+bob_speed = 0.25
+spin_speed = 10.0
+sway_deg = 2.0
+
+[node name="Fire" parent="UpperFloor/Torches/LandingB" instance=ExtResource("41_fire")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5, 0)
