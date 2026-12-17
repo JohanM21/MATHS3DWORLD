@@ -36,6 +36,9 @@ func _ready() -> void:
 		drum.top_radius = 49-j*12
 		drum.bottom_radius = 56 if j==0 else 51-j*12
 		drum.height = 52
+		# Leave the interior open where the lift crosses the shell joint.
+		drum.cap_top = j != 0
+		drum.cap_bottom = j != 1
 		drum.material = _material(DARK)
 		var shell := MeshInstance3D.new()
 		shell.mesh = drum

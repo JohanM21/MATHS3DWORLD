@@ -20,9 +20,52 @@ const ROUTE := [Vector2(0,11),Vector2(-7,11),Vector2(0,11),Vector2(0,29),Vector2
 var elapsed := 0.
 var player: CharacterBody3D
 var display := ShaderMaterial.new()
+const DOCK := Vector3(0, HEIGHT, 23)
+@export var spawn_on_ring := false
+var chamber := ShaderMaterial.new()
+var halo: Node3D
+
+func _build_seraph() -> void:
+	# The chamber's lower cap also closes the data room overhead.
+	var room := preload("res://assets/models/seraph.glb").instantiate()
+	add_child(room)
+	room.position.y = HEIGHT
+	chamber.shader = preload("res://shaders/seraph.gdshader")
+	chamber.set_shader_parameter("chamber",true)
+	var armour := ShaderMaterial.new()
+	# Keep reflection and carbon weave calculations off the room surfaces.
+	armour.shader = preload("res://shaders/seraph_armour.gdshader")
+	halo = room.get_node("Nimbus")
+	for mesh in room.get_children():
+		mesh.material_override = chamber if mesh.name == &"Chamber" else armour
+		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# Four shared meshes. The inner sockets line up with the shoulder feeds.
+	var reactor: MeshInstance3D = room.get_node("Tokamak")
+	var fusion := ShaderMaterial.new()
+	fusion.shader = armour.shader
+	fusion.set_shader_parameter("reactor",true)
+	reactor.material_override = fusion
+	for i in 4:
+		var unit := reactor if i == 0 else reactor.duplicate() as MeshInstance3D
+		if i > 0:
+			room.add_child(unit)
+		unit.rotation.y = PI/4. + i*PI/2.
+		unit.position = unit.basis * Vector3(18.55,10.8,0)
+	# Overlap the walking surfaces at seams. Keep the centre hollow.
+	for i in 64:
+		frame = Transform3D(Basis(Vector3.UP,i*TAU/64.),Vector3.UP*HEIGHT)
+		_solid(Vector3(0,-.5,22),Vector3(3.1,1,16))
+		_solid(Vector3(0,1.8,14),Vector3(1.43,3.6,.35))
+		_solid(Vector3(0,2,28.6),Vector3(2.86,4,.4))
+	frame = Transform3D.IDENTITY
 
 func _ready() -> void:
 	player = get_node("../../../../Player")
+	if spawn_on_ring:
+		# Stand just inside the dock with room behind for the six-metre camera arm.
+		player.global_position = to_global(DOCK + Vector3(0,.08,-2.5))
+		player.get_node("SpringArm3D").rotation = Vector3(.045,global_rotation.y,0)
+		player.get_node("Avatar1").rotation.y = global_rotation.y + PI
 	display.shader = preload("res://shaders/data_memory.gdshader")
 	# Fit inside the first drum. Keep the second floor's batches separate for culling.
 	tower = get_parent()
@@ -40,12 +83,7 @@ func _ready() -> void:
 	_solid(ground.position,deck.size)
 	deck_material = mat
 	_build_lift()
-	# Crossed slabs cover the octagon without poking through the outer drum.
-	for i in 2:
-		frame = Transform3D(Basis(Vector3.UP,i*PI/4.),Vector3.ZERO)
-		_box(Vector3(0,36,0),Vector3(74,1,40),INK)
-		_box(Vector3(0,36,0),Vector3(40,1,74),INK)
-	frame = Transform3D.IDENTITY
+	_build_seraph()
 	for i in 8:
 		frame = Transform3D(Basis(Vector3.UP,i*PI/4.),Vector3.ZERO)
 		_bank(i)
@@ -265,7 +303,15 @@ func _process(delta: float) -> void:
 	var level := _level()
 	prompt.visible = level >= 0
 	prompt.text = "[ E ]    ASCEND    /    01    DATA CENTER" if level == 0 else "[ Q ]    DESCEND    /    00    SIGMA"
-	if to_local(player.global_position).y < -8:
+	if level == 1:
+		prompt.text = "[ E ]    02    SERAPH     /     [ Q ]    00    SIGMA"
+	elif level == 2:
+		prompt.text = "[ Q ]    DESCEND    /    01    DATA CENTER"
+	var altitude := to_local(player.global_position).y
+	if altitude > 36:
+		halo.rotation.y += delta*.18
+		return
+	if altitude < -8:
 		return
 	elapsed += delta
 	for i in sleds.size():
@@ -316,6 +362,8 @@ func _level() -> int:
 	if riding or not player.get("controls_enabled"):
 		return -1
 	var p := to_local(player.global_position)
+	if absf(p.y-HEIGHT) < .35 and p.distance_to(DOCK) < 6.:
+		return 2
 	if Vector2(p.x,p.z).length() > 6.:
 		return -1
 	if absf(p.y+HEIGHT) < .35:
@@ -326,11 +374,12 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if not event is InputEventKey or not event.pressed or event.echo:
 		return
 	var level := _level()
-	if (level == 0 and event.keycode == KEY_E) or (level == 1 and event.keycode == KEY_Q):
+	var up: bool = event.keycode == KEY_E
+	if (up and level in [0,1]) or (event.keycode == KEY_Q and level in [1,2]):
 		get_viewport().set_input_as_handled()
-		_ride(level)
+		_ride(level,up)
 
-func _ride(level: int) -> void:
+func _ride(level: int, up: bool) -> void:
 	# Keep the camera live while the platform owns player movement.
 	riding = true
 	field.set_process(false)
@@ -342,13 +391,26 @@ func _ride(level: int) -> void:
 	platform.visible = true
 	var start := to_local(player.global_position)
 	var tween := create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
-	tween.tween_method(_travel.bind(level,start),0.,1.,6.)
+	if level == 2 or (level == 1 and up):
+		tween.tween_method(_upper_travel.bind(up,start),0.,1.,8.)
+	else:
+		tween.tween_method(_travel.bind(level,start),0.,1.,6.)
 	await tween.finished
 	platform.visible = false
 	arm.collision_mask = mask
 	player.set_physics_process(true)
 	field.set_process(true)
 	riding = false
+
+func _upper_travel(t: float, up: bool, start: Vector3) -> void:
+	# Slide beneath the reactor before rising. Reverse the same path on descent.
+	var u := t if up else 1.-t
+	var origin := Vector3.ZERO if up else DOCK
+	var centre := Vector3(0,HEIGHT*smoothstep(.38,.93,u),DOCK.z*smoothstep(.11,.38,u))
+	centre.y += .16*smoothstep(.06,.11,u)*(1.-smoothstep(.38,.48,u))
+	chamber.set_shader_parameter("hatch",6.35*smoothstep(.4,.53,u)*(1.-smoothstep(.93,1.,u)))
+	platform.position = centre-Vector3.UP*.22
+	player.global_position = to_global(centre+Vector3.UP*.03+(start-origin)*(1.-smoothstep(0.,.07,t)))
 
 func _travel(t: float, level: int, start: Vector3) -> void:
 	# Align the gyroscopes before departure and close the hatch after docking.
