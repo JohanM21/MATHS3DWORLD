@@ -1,5 +1,8 @@
 [gd_scene format=3]
 
+[ext_resource type="Script" path="res://scripts/region/data_arena.gd" id="data_room"]
+[ext_resource type="Script" path="res://scripts/math/data_problems.gd" id="data_math"]
+
 [ext_resource type="PackedScene" path="res://scenes/regions/GeometryTopology.tscn" id="46_geometry"]
 [ext_resource type="Script" path="res://scripts/region/sigma_tower.gd" id="48_tower"]
 [ext_resource type="Script" path="res://scripts/region/sigma_tunnel.gd" id="47_sigma"]
@@ -216,7 +219,7 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.2, 42)
 ; (Discrete/DuneMathArea, own generator), one shared HUD/XP.
 ; Floor ray from 4 m up: the hall's cards must not land on the upper floor.
 [node name="MathField" parent="."]
-extra_areas = Array[NodePath]([NodePath("../UpperFloor/TempleMathArea"), NodePath("../Analysis/SeaMathArea"), NodePath("../Discrete/DuneMathArea"), NodePath("../GeometryTopology/EntryMath"), NodePath("../GeometryTopology/CoreMath"), NodePath("../UpperFloor/SigmaTunnel/Tower/ArenaMath")])
+extra_areas = Array[NodePath]([NodePath("../UpperFloor/TempleMathArea"), NodePath("../Analysis/SeaMathArea"), NodePath("../Discrete/DuneMathArea"), NodePath("../GeometryTopology/EntryMath"), NodePath("../GeometryTopology/CoreMath"), NodePath("../UpperFloor/SigmaTunnel/Tower/ArenaMath"), NodePath("../UpperFloor/SigmaTunnel/Tower/DataArena/Problems")])
 floor_probe_height = 4.0
 
 [node name="Castle" parent="." instance=ExtResource("3_hall")]
@@ -622,6 +625,17 @@ script = ExtResource("47_sigma")
 [node name="Tower" type="StaticBody3D" parent="UpperFloor/SigmaTunnel"]
 position = Vector3(0, 0, -250)
 script = ExtResource("48_tower")
+
+[node name="DataArena" type="StaticBody3D" parent="UpperFloor/SigmaTunnel/Tower"]
+position = Vector3(0, 66, 0)
+script = ExtResource("data_room")
+
+[node name="Problems" type="Marker3D" parent="UpperFloor/SigmaTunnel/Tower/DataArena"]
+script = ExtResource("39_marea")
+size = Vector2(0, 0)
+radius = 18.0
+problem_count = 8
+generator_script = ExtResource("data_math")
 
 [node name="ArenaMath" type="Marker3D" parent="UpperFloor/SigmaTunnel/Tower"]
 script = ExtResource("39_marea")

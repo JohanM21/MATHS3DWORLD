@@ -10,6 +10,8 @@ const WIDTH := 41.42136
 var frame := Transform3D.IDENTITY
 var batches := {}
 var rotors: Array[Node3D] = []
+var lift_alignment := 0.
+var emblem: Label3D
 
 func _ready() -> void:
 	var deck := BoxMesh.new()
@@ -87,8 +89,9 @@ func _bay(i: int) -> void:
 		_box(Vector3(0,level,-43.45),Vector3(36,.18,.2),tint)
 		for k in 19:
 			_box(Vector3(k*2-18,level+3,-49),Vector3(1.35,1.1,.2),GOLD if (k+level+i)%5==0 else DARK)
-	_box(Vector3(0,62,-25),Vector3(4,3,50),STEEL)
-	_box(Vector3(0,60.45,-25),Vector3(.6,.15,50),ICE)
+	# Leave the shaft clear for the platform and trailing camera.
+	_box(Vector3(0,62,-30),Vector3(4,3,40),STEEL)
+	_box(Vector3(0,60.45,-30),Vector3(.6,.15,40),ICE)
 	for j in 4:
 		var z := -50.+12*j
 		for k in 5:
@@ -121,14 +124,15 @@ func _reactor() -> void:
 		_flush(rotor)
 	frame = Transform3D.IDENTITY
 	_text("Σ",21,.105,ICE,0)
+	emblem = get_child(-1)
 	# Suspended induction coils descend from the ceiling.
 	for k in 48:
 		frame = Transform3D(Basis(Vector3.UP,TAU*k/48.),Vector3.ZERO)
 		for j in 5:
-			var r := 6.+j*4
+			var r := 11.+j*4
 			_box(Vector3(0,39+j*5,-r),Vector3(r*.133,2,3),STEEL)
 			_box(Vector3(0,37.95+j*5,-r),Vector3(r*.121,.15,.65),ROSE if j%2 else ICE)
-		_box(Vector3(0,50,-5),Vector3(.42,26,.42),ICE if k%4==0 else DARK)
+		_box(Vector3(0,50,-9),Vector3(.42,26,.42),ICE if k%4==0 else DARK)
 	_flush(self)
 
 func _track(rotor: Node3D,radius: float,width: float,tint: Color,index: int) -> void:
@@ -152,8 +156,9 @@ func _process(delta: float) -> void:
 	for j in rotors.size():
 		var rotor := rotors[j]
 		rotor.rotation.y += delta*(.21+j*.09)*(-1 if j==1 else 1)
-		rotor.rotation.x = .27+j*.46
-		rotor.rotation.z += delta*.18
+		rotor.rotation.x = lerpf(.27+j*.46,-PI/2.,lift_alignment)
+		rotor.rotation.z = lerp_angle(rotor.rotation.z+delta*.18,0.,lift_alignment)
+	emblem.scale = Vector3.ONE * maxf(.001,1.-lift_alignment)
 
 func _text(value: String,y: float,scale_px: float,color: Color,z := -48.9) -> void:
 	var label := Label3D.new()

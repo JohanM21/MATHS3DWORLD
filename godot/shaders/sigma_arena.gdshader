@@ -2,6 +2,7 @@ shader_type spatial;
 render_mode unshaded, fog_disabled;
 
 varying vec2 p;
+uniform float hatch_radius = 0.;
 void vertex(){
 	p = VERTEX.xz;
 }
@@ -13,6 +14,7 @@ float line(float d,float w){
 void fragment(){
 	if(abs(p.x)+abs(p.y)>71.0) discard;
 	float r = length(p);
+	if(r < hatch_radius) discard;
 	float a = atan(p.y,p.x);
 	vec2 q = abs(fract(p/4.0)-0.5)*4.0;
 	float seam = line(min(q.x,q.y),0.025);
