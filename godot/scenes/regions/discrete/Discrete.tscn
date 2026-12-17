@@ -90,7 +90,7 @@ shader = ExtResource("15_rock")
 render_priority = 1
 shader = ExtResource("17_beam")
 shader_parameter/color = Color(1, 0.82, 0.55, 1)
-shader_parameter/intensity = 0.34
+shader_parameter/intensity = 0.44
 shader_parameter/near_fade = 4.0
 
 [node name="Discrete" type="Node3D"]
@@ -270,10 +270,10 @@ beam_material = SubResource("Mat_Beam")
 position = Vector3(-30, 30, 311.5)
 rotation = Vector3(-1.5708, 0, 0)
 light_color = Color(1, 0.90, 0.74, 1)
-light_energy = 16.0
+light_energy = 12.0
 spot_attenuation = 0.48
 spot_range = 40.0
-spot_angle = 11.0
+spot_angle = 13.0
 spot_angle_attenuation = 1.4
 
 [node name="Beam2" type="MeshInstance3D" parent="Underground/Shafts"]
@@ -287,10 +287,10 @@ beam_material = SubResource("Mat_Beam")
 position = Vector3(16, 30, 350.5)
 rotation = Vector3(-1.5708, 0, 0)
 light_color = Color(1, 0.90, 0.74, 1)
-light_energy = 16.0
+light_energy = 12.0
 spot_attenuation = 0.48
 spot_range = 40.0
-spot_angle = 11.0
+spot_angle = 13.0
 spot_angle_attenuation = 1.4
 
 [node name="Beam3" type="MeshInstance3D" parent="Underground/Shafts"]
@@ -304,10 +304,10 @@ beam_material = SubResource("Mat_Beam")
 position = Vector3(44, 30, 389.5)
 rotation = Vector3(-1.5708, 0, 0)
 light_color = Color(1, 0.90, 0.74, 1)
-light_energy = 16.0
+light_energy = 12.0
 spot_attenuation = 0.48
 spot_range = 40.0
-spot_angle = 11.0
+spot_angle = 13.0
 spot_angle_attenuation = 1.4
 
 [node name="Beam4" type="MeshInstance3D" parent="Underground/Shafts"]
@@ -321,10 +321,10 @@ beam_material = SubResource("Mat_Beam")
 position = Vector3(-16, 30, 415.5)
 rotation = Vector3(-1.5708, 0, 0)
 light_color = Color(1, 0.90, 0.74, 1)
-light_energy = 16.0
+light_energy = 12.0
 spot_attenuation = 0.48
 spot_range = 40.0
-spot_angle = 11.0
+spot_angle = 13.0
 spot_angle_attenuation = 1.4
 
 [node name="Beam5" type="MeshInstance3D" parent="Underground/Shafts"]
@@ -338,10 +338,10 @@ beam_material = SubResource("Mat_Beam")
 position = Vector3(-50, 27, 258)
 rotation = Vector3(-1.5708, 0, 0)
 light_color = Color(1, 0.90, 0.74, 1)
-light_energy = 16.0
+light_energy = 12.0
 spot_attenuation = 0.48
 spot_range = 40.0
-spot_angle = 11.0
+spot_angle = 13.0
 spot_angle_attenuation = 1.4
 
 ; ================================================================ MATHS
@@ -363,6 +363,8 @@ generator_script = ExtResource("12_gen")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 25, 310)
 script = ExtResource("8_zone")
 size = Vector3(200, 70, 340)
+; Above the cave past the well, keep its columns out of the DNA arch reflection.
+cutout = AABB(-101, 7, -106, 202, 30, 278)
 show_inside = Array[NodePath]([NodePath("../../Underground")])
 
 ; inside the cave (past the shaft, under its ceiling): its own atmosphere; the
@@ -372,7 +374,7 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 10.5, 346)
 script = ExtResource("8_zone")
 size = Vector3(200, 41, 268)
 apply_environment = true
-ambient_color = Color(0.79, 0.72, 0.66, 1)
+ambient_color = Color(0.77, 0.73, 0.71, 1)
 ambient_energy = 0.57
 fog_color = Color(0.4, 0.27, 0.16, 1)
 fog_density = 0.0025

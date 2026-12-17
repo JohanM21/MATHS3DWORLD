@@ -74,6 +74,7 @@
 [ext_resource type="PackedScene" path="res://assets/models/castle/torch.glb" id="40_torch"]
 [ext_resource type="Shader" path="res://shaders/statue_gold.gdshader" id="42_gold"]
 [ext_resource type="PackedScene" path="res://scenes/regions/modules/BlackWater.tscn" id="43_water"]
+[ext_resource type="Script" path="res://scripts/region/fractal_sea.gd" id="fractal"]
 [ext_resource type="Script" path="res://scripts/math/analysis_problems.gd" id="44_analysis"]
 [ext_resource type="PackedScene" path="res://scenes/regions/discrete/Discrete.tscn" id="45_discrete"]
 
@@ -210,9 +211,9 @@ radius = 1.25
 [node name="Algebra" instance=ExtResource("1_template")]
 profile = ExtResource("2_profile")
 
-; spawn at the entrance, looking down the hall towards the portal (-Z)
+; Spawn on the sea beside the desert well, looking toward the fractal.
 [node name="Player" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.2, 42)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 33.15, 207)
 
 ; hall cards + the temple's (UpperFloor/TempleMathArea) + the Analysis sea's
 ; (Analysis/SeaMathArea, own generator) + the buried temple's
@@ -629,7 +630,7 @@ script = ExtResource("48_tower")
 [node name="DataArena" type="StaticBody3D" parent="UpperFloor/SigmaTunnel/Tower"]
 position = Vector3(0, 66, 0)
 script = ExtResource("data_room")
-spawn_on_ring = true
+spawn_on_ring = false
 
 [node name="Problems" type="Marker3D" parent="UpperFloor/SigmaTunnel/Tower/DataArena"]
 script = ExtResource("39_marea")
@@ -808,6 +809,10 @@ transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, 12.825, 24, -69.6)
 ; flooded, then the bed (same height) runs on for 2 km. Its mirror skips
 ; everything under the surface (hall, slab + rocks, hall props, void props).
 [node name="Analysis" type="Node3D" parent="."]
+
+[node name="FractalSea" type="Node3D" parent="Analysis"]
+position = Vector3(0, 33.08, 210)
+script = ExtResource("fractal")
 
 [node name="BlackWater" parent="Analysis" instance=ExtResource("43_water")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 33.08, 48)

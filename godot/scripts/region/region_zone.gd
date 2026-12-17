@@ -13,6 +13,8 @@ extends Node3D
 
 ## Full box size; the box is centred on this node (axis-aligned, no rotation).
 @export var size := Vector3(20, 20, 20)
+## Optional cutout relative to the centre, e.g. the sea over a buried room.
+@export var cutout := AABB()
 ## Body to watch. Empty = the scene's node named "Player".
 @export var target_path: NodePath
 @export var show_inside: Array[NodePath] = []
@@ -80,6 +82,8 @@ func _is_inside() -> bool:
 	if _target == null:
 		return false
 	var p := _target.global_position - global_position
+	if cutout.has_volume() and cutout.has_point(p):
+		return false
 	var h := size * 0.5
 	return absf(p.x) <= h.x and absf(p.y) <= h.y and absf(p.z) <= h.z
 

@@ -58,6 +58,7 @@ uniform vec3 crest_color : source_color = vec3(0.55, 0.5, 0.8);
 uniform float crest_strength : hint_range(0.0, 2.0) = 0.6;
 group_uniforms;
 
+uniform float flight_fade = 0.0;
 varying vec3 world_pos;
 
 void vertex() {
@@ -167,5 +168,5 @@ void fragment() {
 	// soft borders (incl. the near edge over the void / on the temple floor)
 	vec2 to_edge = min(UV, 1.0 - UV) * plane_size;
 	ALBEDO = col;
-	ALPHA = smoothstep(0.0, edge_fade, min(to_edge.x, to_edge.y));
+	ALPHA = (1.0 - flight_fade) * smoothstep(0.0, edge_fade, min(to_edge.x, to_edge.y));
 }

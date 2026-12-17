@@ -50,6 +50,12 @@ var _double_tap_running: Dictionary = {}
 # open, so typed letters (W/A/S/D, Space...) don't walk/jump the character and
 # the mouse doesn't orbit the camera. Gravity and slowing down still apply.
 var controls_enabled := true
+var flying := false
+var flight_offset := Vector3.ZERO
+var flight_depth := 0.0
+# One long cycle of the twists and folds in fractal_flight.gdshader.
+const FLIGHT_SCALE := 0.023
+const FLIGHT_PERIOD := 64.0 / FLIGHT_SCALE
 # Stairs state: +1 going up, -1 going down, 0 not on stairs (see _stairs_direction).
 var _stairs_dir := 0
 var _stairs_hold := 0.0
@@ -81,6 +87,21 @@ func _unhandled_input(event: InputEvent) -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED else Input.MOUSE_MODE_CAPTURED
 
 func _physics_process(delta: float) -> void:
+	if flying:
+		# The fractal renderer consumes the displacement, including pitch.
+		var axes := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+		var direction := spring_arm.global_basis * Vector3(axes.x, 0, axes.y)
+		direction.y += float(Input.is_key_pressed(KEY_SPACE)) - float(Input.is_key_pressed(KEY_CTRL))
+		var speed_air := 18.0 if Input.is_action_pressed("run") else 6.0
+		velocity = direction.limit_length() * speed_air if controls_enabled else Vector3.ZERO
+		# Wrap at the shader's repeat distance to retain sub-metre precision.
+		flight_depth += velocity.z * delta
+		flight_offset = (flight_offset + velocity * delta).posmod(FLIGHT_PERIOD)
+		if Vector2(velocity.x, velocity.z).length() > 0.01:
+			avatar.rotation.y = lerp_angle(avatar.rotation.y, atan2(velocity.x, velocity.z), 10.0 * delta)
+		_was_moving = false
+		_update_animation(false, false)
+		return
 	if not is_on_floor():
 		velocity.y -= gravity * delta
 
