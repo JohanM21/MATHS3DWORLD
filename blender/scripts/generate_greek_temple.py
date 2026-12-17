@@ -161,7 +161,9 @@ PARAPETS = [
     (-PX, BX0, PY1 - PAR_T, PY1, FLOOR2), (BX1, PX, PY1 - PAR_T, PY1, FLOOR2),
     # back rim (y = PY0, Godot z = +54) left OPEN: the floor runs straight on
     # into the Analysis region's black sea (Algebra.tscn > Analysis/BlackWater)
-    (-PX, -PX + PAR_T, PY0, PY1, FLOOR2), (PX - PAR_T, PX, PY0, PY1, FLOOR2),
+    (-PX, -PX + PAR_T, PY0, PY1, FLOOR2),
+    # Sigma tunnel entrance at Godot (24, 33, -40), shared by mesh and collision.
+    (PX - PAR_T, PX, PY0, 35, FLOOR2), (PX - PAR_T, PX, 45, PY1, FLOOR2),
 ]
 
 # --- temple
@@ -1225,6 +1227,8 @@ if "--temple-only" in argv:
     sys.exit(0)
 
 export([upper, upper_col], "upper_floor.glb")
+if "--floor-only" in argv:
+    sys.exit(0)
 export([build("RoyalTorch", lambda: torch(True))], "royal_torch.glb")
 if "--stairs-only" in argv:
     sys.exit(0)

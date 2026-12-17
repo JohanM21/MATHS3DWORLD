@@ -1,6 +1,7 @@
 [gd_scene format=3]
 
 [ext_resource type="PackedScene" path="res://scenes/regions/GeometryTopology.tscn" id="46_geometry"]
+[ext_resource type="Script" path="res://scripts/region/sigma_tunnel.gd" id="47_sigma"]
 
 ; ALGEBRA region — "The Hall of Unknowns": a surreal Gothic castle hall.
 ; = core RegionTemplate (player, maths, night sky env) + algebra profile
@@ -611,6 +612,11 @@ spin_speed = -2.0
 ; Both glbs are in group "stairs": player.gd plays the stair clips on their
 ; ramp collision. Built by blender/scripts/generate_greek_temple.py.
 [node name="UpperFloor" type="Node3D" parent="."]
+
+[node name="SigmaTunnel" type="StaticBody3D" parent="UpperFloor"]
+position = Vector3(24, 33, -40)
+rotation = Vector3(0, -1.5707963, 0)
+script = ExtResource("47_sigma")
 
 [node name="Stairs" parent="UpperFloor" groups=["stairs"] instance=ExtResource("34_upper")]
 
