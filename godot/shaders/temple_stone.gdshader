@@ -16,6 +16,9 @@ uniform float joint_width = 0.03;
 uniform float tint_variation = 0.16;
 uniform float rose_amount : hint_range(0.0, 1.0) = 0.35;
 uniform float weathering : hint_range(0.0, 1.0) = 0.25;
+// Algebra only. Keep the original dusk finish for the Discrete region.
+uniform bool sunlit = false;
+uniform bool carved = false;
 
 varying vec3 world_pos;
 varying vec3 world_nrm;
@@ -66,4 +69,31 @@ void fragment() {
 
 	ALBEDO = mix(col, mortar_color, joint);
 	ROUGHNESS = mix(0.8, 0.95, joint);
+	if (sunlit) {
+		vec3 n = normalize(world_nrm);
+		// Continuous mineral layers across mouldings, with no masonry grid on carved stone.
+		vec2 q = world_pos.xz + world_pos.y * vec2(.63, -.87);
+		float cloud = vnoise(q * .41);
+		float fleck = vnoise(q * 5.3);
+		float grain = mix(vnoise(q * 54.0), .5, smoothstep(.008,.04,length(fwidth(q))));
+		float strata = vnoise(q * vec2(.57, 2.8) + cloud * 3.2 + fleck * .18);
+		float vein = 1.0 - smoothstep(.0,.066,abs(strata-.48));
+		float patina = .45 * cloud + .2 * fleck + (carved ? .08 : .26 * h);
+		vec3 marble = mix(vec3(.94,.815,.605), vec3(.54,.32,.135), patina);
+		marble *= .94 + .12 * grain - .105 * vein;
+		// Filter narrow joints over a pixel footprint at shallow camera angles.
+		vec2 footprint = max(fwidth(p), vec2(joint_width));
+		vec2 distance_to_edge = min(f, 1.0-f) * bs;
+		vec2 seams = (1.0-smoothstep(vec2(0.0),footprint,distance_to_edge)) * joint_width / footprint;
+		float seam = carved ? 0.0 : max(seams.x,seams.y);
+		marble *= 1.0 - .68 * seam;
+		// Match the direction of the caryatids' sunlight without lighting the hall.
+		float sun = max(dot(n,normalize(vec3(-.6,.72,-.45))),0.0);
+		vec3 sky = vec3(.27,.225,.165) * (1.0 + .24 * n.y);
+		// Ochre bounce from the paving catches the underside of each cornice.
+		sky += vec3(.16,.095,.035) * max(-n.y,0.0);
+		EMISSION = marble * (sky + vec3(.89,.755,.56) * sun);
+		ALBEDO = marble * .30;
+		ROUGHNESS = .67 + .13 * fleck + .12 * seam;
+	}
 }

@@ -1,0 +1,38 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://assets/models/castle/firebearer.glb" id="1_body"]
+[ext_resource type="PackedScene" path="res://scenes/fx/RoyalFire.tscn" id="2_fire"]
+[ext_resource type="Script" path="res://scripts/region/firebearer.gd" id="3_mount"]
+
+[sub_resource type="StandardMaterial3D" id="stone"]
+resource_name = "Carrara"
+
+[sub_resource type="CylinderMesh" id="pier"]
+material = SubResource("stone")
+top_radius = 1.28
+bottom_radius = 1.05
+height = 1.07
+
+[sub_resource type="CylinderShape3D" id="support"]
+radius = 1.2
+height = 1.88
+
+[node name="Firebearer" type="Node3D"]
+script = ExtResource("3_mount")
+
+[node name="Support" type="StaticBody3D" parent="."]
+
+[node name="Collision" type="CollisionShape3D" parent="Support"]
+position = Vector3(0, 0.94, 0)
+shape = SubResource("support")
+
+[node name="Pier" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.535, 0)
+mesh = SubResource("pier")
+
+[node name="Statue" parent="." instance=ExtResource("1_body")]
+position = Vector3(0, 1.07, 0)
+scale = Vector3(2.49, 2.49, 2.49)
+
+[node name="Fire" parent="." instance=ExtResource("2_fire")]
+scale = Vector3(0.94, 0.94, 0.94)

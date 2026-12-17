@@ -53,6 +53,11 @@ ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
 BODY_BLEND = os.path.join(ROOT, "blender", "assets", "body_female_realistic.blend")
 OUT = os.path.join(ROOT, "godot", "assets", "models", "castle", "lady_justice.glb")
 ARGV = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+BEARER = "--firebearer" in ARGV
+if BEARER:
+    sys.path.insert(0, HERE)
+    import firebearer
+    BODY_BLEND = os.path.join(ROOT, "blender", "assets", "body_male_realistic.blend")
 
 SCALE = 5.2          # 1.64 m base body -> an imposing ~8.5 m figure (temple columns 12 m;
                      # the scales stay ~1 m under the roof tie beam above the pedestal)
@@ -93,7 +98,7 @@ with bpy.data.libraries.load(BODY_BLEND) as (src, dst):
     dst.objects = list(src.objects)
 for o in dst.objects:
     bpy.context.scene.collection.objects.link(o)
-BODY = bpy.data.objects["GEO-body_female_realistic"]
+BODY = bpy.data.objects["GEO-body_male_realistic" if BEARER else "GEO-body_female_realistic"]
 EYES = [o for o in dst.objects if o is not BODY]
 upd()
 BASE = [v.co.copy() for v in BODY.data.vertices]       # A-pose cage (multires level 0)
@@ -152,6 +157,10 @@ def find_joints():
     J["clav"] = Vector((-0.025, 0.01, 1.39))
     J["shoulder"] = Vector((-0.165, 0.01, 1.335))
     e0, w0 = Vector((-0.245, 0.02, 1.06)), Vector((-0.335, 0.0, 0.855))
+    if BEARER:
+        J["shoulder"] = Vector((-.185,0,1.355))
+        J["neck"].z, J["head"].z, J["head_top"].z = 1.43,1.54,1.69
+        e0,w0 = Vector((-.274,.004,1.113)),Vector((-.363,-.055,.9))
     J["elbow"] = slab(e0, (e0 - J["shoulder"]).normalized(), 0.008, 0.06)
     J["wrist"] = slab(w0, (w0 - J["elbow"]).normalized(), 0.006, 0.045)
     # leg
@@ -181,7 +190,7 @@ def find_fingers(J):
     s = {i: (BASE[i] - W).dot(a) for i in hand}
     thumb, fingers = None, None
     t = 0.02
-    while t < 0.14 and fingers is None:
+    while t < (0.18 if BEARER else 0.14) and fingers is None:
         comps = components([i for i in hand if s[i] > t])
         if thumb is None and len(comps) >= 2:
             thumb = min(comps, key=len)
@@ -264,6 +273,8 @@ def build_rig():
     arm.select_set(True)
     bpy.context.view_layer.objects.active = arm
     bpy.ops.object.parent_set(type="ARMATURE_AUTO")
+    if BEARER:
+        BODY.modifiers[-1].use_deform_preserve_volume = True
     for s in ("R", "L"):
         hand_weights(s)
     print(f"[rig] weighted {len(BODY.vertex_groups)} groups")
@@ -436,6 +447,9 @@ def arm(s, up_dir, fa_dir, little, dev):
     roll = signed_angle(crease(s), tgt, a)
     rot(f"uparm.{s}", a, roll)
     aim(f"farm.{s}", fa)
+    if BEARER and s == "R":
+        # The open hand is oriented directly in pose(), without a fist twist.
+        return
     # hand dir h = forearm deviated in the palm plane; rod axis g at the hand's
     # own (rest) angle A from h, on the little-finger side
     f = bdir(f"farm.{s}")
@@ -483,25 +497,58 @@ def ground_free_foot(s, ground):
     rot(f"foot.{s}", R, best[0])
 
 
+POT = globals().get("CARYATID")
+
+
 def pose():
-    fist("R")
+    if not BEARER:
+        fist("R")
     fist("L")
     # contrapposto: weight on the left leg, pelvis drops on the free (right) side
-    rot("hips", F, -3.0)
-    rot("hips", U, 4.0)
+    rot("hips", F, -3.0 if POT is None else (-3,-1,-5,-2,-4,-1)[POT])
+    rot("hips", U, 4.0 if POT is None else (4,-9,10,-6,8,-4)[POT])
     rot("spine", F, 2.5)
     rot("chest", F, 2.5)
     aim("thigh.L", V((-0.99, U), (0.05, L), (0.02, F)))
     aim("shin.L", V((-0.995, U), (0.03, L)))
     aim("foot.L", V((0.93, F), (-0.30, U), (0.12, L)))
-    aim("thigh.R", V((-0.95, U), (0.28, F), (0.04, R)))
-    aim("shin.R", V((-0.97, U), (-0.14, F), (0.06, R)))
+    stride = .28 if POT is None else (.28,.08,.19,.34,.12,.24)[POT]
+    aim("thigh.R", V((-0.95, U), (stride, F), (0.04, R)))
+    aim("shin.R", V((-0.97, U), (stride-.42, F), (0.06, R)))
     aim("foot.R", V((0.92, F), (-0.30, U), (0.22, R)))
     # head: tipped toward the scales, chin a little down
     rot("neck", F, -3.0)
-    rot("head", F, -5.0)
-    rot("head", U, 10.0)
-    rot("head", R, 6.0)
+    rot("head", F, -5.0 if POT is None else (-5,5,0,7,-4,3)[POT])
+    rot("head", U, 10.0 if POT is None else (-22,24,12,-16,26,-25)[POT])
+    rot("head", R, 6.0 if POT is None else (8,-8,16,-7,11,14)[POT])
+    if BEARER:
+        rot("head", U, -30)
+        rot("head", R, -15)
+        arm("L", .27*L-U, .28*F-U, -F, 0)
+        arm("R", .50*R+.70*F-.76*U, .32*R+F+.65*U, R, 0)
+        # Supinate the forearm, then cup the fingers toward the flame.
+        direction = (F+.32*R+.17*U).normalized()
+        across = direction.cross(U).normalized()
+        orient_hand("R", direction, (-across-.45*direction).normalized())
+        for finger in FINGERS:
+            for k in (1,2,3):
+                rot(f"{finger}{k}.R", across, 7)
+        return
+    if POT is not None:
+        # Alternate the presenting hand. Reach forward to stay within the bay.
+        poses = (
+            ((.15*R-U+.32*F,F+.65*U+.4*L),(.18*L-U,.48*F-U)),
+            ((.18*R-U,F+.85*L+.32*U),(.27*L+F+.15*U,.35*F+U)),
+            ((.26*R+F-.5*U,F-.35*U+.32*L),(.24*L-U,F+.85*U+.6*R)),
+            ((.23*R+F+.26*U,.6*F+U),(.22*L-U,F-.55*U)),
+            ((.21*R-U,.36*F-U),(.17*L-U+.22*F,F+U+.22*R)),
+            ((.19*R-U,F+.96*U+.25*L),(.3*L+F-.4*U,F-.32*U+.4*R)),
+        )
+        for side,(upper,fore) in zip("RL",poses[POT]):
+            if upper.dot(U)>0:
+                rot("clav."+side,F,-8 if side=="R" else 8)
+            arm(side,upper,fore,-U,-12)
+        return
     # RIGHT arm raised high with the balance
     rot("clav.R", F, -12.0)
     # almost straight, as in the reference; thumb up, slight ulnar deviation:
@@ -835,6 +882,11 @@ N_AROUND = 128
 THETAS = [TAU * i / N_AROUND for i in range(N_AROUND)]
 TH_FRONT, TH_LEFT, TH_BACK = -math.pi / 2, 0.0, math.pi / 2
 Z_BELT = PJ["spine"][0].z - 0.005
+if BEARER:
+    Z_BELT -= .115
+    firebearer.anatomy(FIG, PJ, centre)
+    FIGV = [v.co.copy() for v in FIG.data.vertices]
+    FIGBVH = BVHTree.FromPolygons(FIGV, [tuple(p.vertices) for p in FIG.data.polygons])
 WIND = V((0.35, L), (-0.92, F), (0.10, U))          # breeze from the front-right
 TH_WIND = math.atan2(WIND.y, WIND.x)
 THICK = 0.0055                                      # fabric thickness
@@ -845,12 +897,16 @@ def adiff(a, b):
 
 
 def z_top(th):
+    if BEARER:
+        return Z_BELT+.067+.026*math.cos(th)
     """Chiton top edge: over the bust, dipping under the arms, small V in front."""
     return (1.285 - 0.15 * abs(math.cos(th)) ** 4
             - 0.03 * max(0.0, math.cos(adiff(th, TH_FRONT))) ** 8 + 0.004 * math.sin(3 * th))
 
 
 def z_hem(th):
+    if BEARER:
+        return .19+.33*max(0,math.cos(th-TH_FRONT+.52))**3+.06*math.sin(th*2)
     """Hem height: on the rock behind, lifted in front so the toes show."""
     return (0.006 + 0.052 * max(0.0, math.cos(adiff(th, TH_FRONT))) ** 3
             + 0.010 * (0.5 + 0.5 * math.sin(5 * th + 1.3)) + 0.03 * max(0.0, math.cos(adiff(th, TH_WIND))) ** 2)
@@ -1013,7 +1069,8 @@ def build_straps():
     g.build()
 
 
-build_straps()
+if not BEARER:
+    build_straps()
 
 
 def band(geo, bvh, center, axis, hw, n=64, out=0.003, bulge=0.0015, hull=False, ref=None, rmax=0.4):
@@ -1150,6 +1207,8 @@ def build_hair():
         g2.v[v] = HD @ g2.v[v]
     g2.build()
 
+    if POT is not None:
+        return
     # blindfold over the eyes: taut across the nose bridge, over the hair behind
     g3 = Geo("Blindfold")
     tilt = Matrix.Rotation(math.radians(-16), 3, Vector((1, 0, 0)))
@@ -1183,7 +1242,8 @@ def build_hair():
     print(f"[hair] cap {len(cap.data.polygons)} faces")   # not decimated: it would tear the hairline
 
 
-build_hair()
+if not BEARER:
+    build_hair()
 
 
 def build_ringlets():
@@ -1209,7 +1269,8 @@ def build_ringlets():
     g.build()
 
 
-build_ringlets()
+if not BEARER:
+    build_ringlets()
 print("[hair] cap, chignon, blindfold, ringlets built")
 
 
@@ -1322,8 +1383,9 @@ def build_sword():
     g.build()
 
 
-build_scales()
-build_sword()
+if POT is None and not BEARER:
+    build_scales()
+    build_sword()
 print("[attributes] scales + sword built")
 
 
@@ -1371,7 +1433,8 @@ def build_base():
     p.build()
 
 
-build_base()
+if POT is None and not BEARER:
+    build_base()
 
 
 # ============================================================================
@@ -1386,6 +1449,8 @@ def hide_covered():
     rows = CHITON
     for v in bm.verts:
         p = v.co
+        if BEARER and not (.56 < p.z < Z_BELT):
+            continue
         if not (0.25 < p.z < 1.08):              # shins stay: seen from below through the lifted hem
             continue
         c = centre(p.z)
@@ -1411,6 +1476,9 @@ dec.ratio = 0.32
 bpy.ops.object.modifier_apply(modifier=dec.name)
 FIG.data.shade_smooth()
 PARTS.append(FIG)
+if BEARER:
+    firebearer.export(sys.modules[__name__])
+    sys.exit(0)
 
 
 # ============================================================================
@@ -1445,7 +1513,8 @@ def finish():
     return st, co
 
 
-STATUE, COLL = finish()
+if POT is None:
+    STATUE, COLL = finish()
 
 
 def bake_ao(obj):
@@ -1542,7 +1611,29 @@ def export():
     print(f"Exported {OUT}")
 
 
-if "--preview" in ARGV:
+if POT is not None:
+    # Save linked sculptures once per pose, with separate finishes for the folds and jewellery.
+    mats = [bpy.data.materials.new(n) for n in ("Parian", "Mantle", "Electrum")]
+    for ob in PARTS:
+        activate(ob)
+        dec = ob.modifiers.new("Carving", "DECIMATE")
+        dec.ratio = 0.24 if ob == FIG else (0.13 if ob.name == "Chiton" else 0.09)
+        bpy.ops.object.modifier_apply(modifier=dec.name)
+        ob.data.materials.clear()
+        ob.data.materials.append(mats[1 if ob.name == "Chiton" else 2 if ob.name in ("Armlet", "Girdle", "Straps") else 0])
+    activate(FIG)
+    for ob in PARTS:
+        ob.select_set(True)
+    bpy.ops.object.join()
+    FIG.name = "Muse%d" % POT
+    for side in "RL":
+        p, axis = grip(side)
+        FIG[side] = list(p)
+        FIG[side+"axis"] = list(axis)
+    FIG["top"] = list(max((v.co.copy() for v in FIG.data.vertices), key=lambda v: v.z))
+    print(FIG.name, FIG.dimensions[:], FIG["top"][:], FIG["R"][:], FIG["Raxis"][:])
+    bpy.data.libraries.write(CACHE, {FIG})
+elif "--preview" in ARGV:
     if "--bake" in ARGV:
         bake_ao(STATUE)
     preview(ARGV[ARGV.index("--preview") + 1])

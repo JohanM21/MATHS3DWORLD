@@ -21,6 +21,7 @@ uniform vec3 env_sky : source_color = vec3(1.0, 0.86, 0.62);
 uniform vec3 env_horizon : source_color = vec3(0.62, 0.42, 0.30);
 uniform vec3 env_ground : source_color = vec3(0.10, 0.07, 0.10);
 uniform float env_energy = 0.55;
+uniform float chased_finish : hint_range(0.0,1.0) = 0.0;
 // divine glow
 uniform vec3 rim_color : source_color = vec3(1.0, 0.80, 0.45);
 uniform float rim_energy = 0.35;
@@ -49,9 +50,16 @@ void fragment() {
 	vec3 n = normalize(world_nrm);
 	vec3 v = normalize(CAMERA_POSITION_WORLD - world_pos);
 	vec3 r = reflect(-v, n);
+	// Stair ribbons have no baked AO. Shade downward facets as tarnished bronze.
+	float bronze = chased_finish * (1.0 - smoothstep(-.76,.18,n.y));
+	ALBEDO = mix(ALBEDO,patina_color,bronze*.68);
+	ROUGHNESS += bronze*.14;
 	// warm gradient + two soft bright bands (like windows in a studio)
 	vec3 env = mix(env_horizon, env_sky, smoothstep(-0.05, 0.7, r.y));
 	env = mix(env_ground, env, smoothstep(-0.6, -0.05, r.y));
+	// A narrow reflected light along the rail picks out the folds of each leaf.
+	float glint = max(0.0,1.0-abs(abs(r.x)-.77)*9.0);
+	env += chased_finish * vec3(1.35,1.22,.96) * glint * glint;
 	env += env_sky * 0.9 * exp(-pow((r.y - 0.35) * 7.0, 2.0)) * (0.6 + 0.4 * r.x);
 	float ndv = clamp(dot(n, v), 0.0, 1.0);
 	vec3 fres = mix(ALBEDO, vec3(1.0), pow(1.0 - ndv, 5.0));       // Schlick, F0 = gold

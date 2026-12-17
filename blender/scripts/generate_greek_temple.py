@@ -15,7 +15,7 @@ Layout (Godot coords):
                threshold z = -49.2 .. -52 (y 0) -> A1, A2 straight out (x -3..3)
                -> turning landing y 16 (z -87.2 .. -93.2, x -3..13)
                -> B1, B2 back (x 7..13) onto the floor's edge (z = -50, y 33)
-  temple       8 x 15 fluted columns (26 m, 5.2 m spacing) on a 3-step
+  temple       8 x 15 caryatids (26 m, 5.2 m spacing) on a 3-step
                crepis, stylobate top y = 34.35, centred z = +6; walkable steps
                at both ends (front faces the staircase arrival, -Z); pediments,
                beams-only roof (open to the sky), ruined inner colonnade,
@@ -54,6 +54,24 @@ from mathutils import Matrix, Vector
 
 sys.dont_write_bytecode = True   # importing the castle script must not leave a __pycache__ behind
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import runpy
+import hashlib
+
+# The rig resets Blender, so bake reusable poses before creating the architecture.
+rig = os.path.join(sys.path[0], "generate_lady_justice.py")
+with open(rig, "rb") as source:
+    version = hashlib.sha256(source.read()).hexdigest()[:12]
+poses = []
+if "--stairs-only" not in sys.argv:
+    for i in range(6):
+        cache = os.path.abspath(os.path.join(os.path.dirname(rig), "../../godot/.godot", f"muse_{version}_{i}.blend"))
+        os.makedirs(os.path.dirname(cache), exist_ok=True)
+        if not os.path.exists(cache):
+            runpy.run_path(rig, init_globals={"CARYATID": i, "CACHE": cache})
+        poses.append(cache)
+if "--poses-only" in sys.argv:
+    sys.exit(0)
+sys.path.insert(0, os.path.dirname(rig))
 import generate_castle_hall as C  # noqa: E402  (only defines things: its builds are __main__-guarded)
 from generate_castle_hall import box_b, tbox, solid, lathe, tube, build, export  # noqa: E402
 
@@ -209,17 +227,55 @@ def runner(cx, a, b, z, rise=0):
             box_b(x-half, x+half, a-d*height, a, z-rise, z+height, mat)
 
 
-def carving(path, widths, sides=8):
+def carving(path, widths, sides=8, mat="Filigree"):
     # Transport the cross section around a scroll without twisting its flutes.
     rings = []
     axis = Vector((1, 0, 0))
     for i, point in enumerate(path):
         tangent = (path[min(i+1, len(path)-1)] - path[max(i-1, 0)]).normalized()
+        if abs(axis.dot(tangent)) > .999:
+            axis = tangent.orthogonal().normalized()
         axis = (axis - tangent*axis.dot(tangent)).normalized()
         normal = tangent.cross(axis)
         rings.append([point + widths[i]*(axis*math.cos(a)+normal*math.sin(a))
                       for a in (j*math.tau/sides for j in range(sides))])
-    tube(rings, "Filigree", smooth=True)
+    tube(rings, mat, smooth=True)
+
+
+def gold_band(points, axis, width, depth=.014, closed=False):
+    # Faceted ribbon with a raised centre ridge to catch a moving highlight.
+    rings = []
+    for i,p in enumerate(points):
+        a = points[i-1] if i or closed else p
+        b = points[(i+1)%len(points)] if closed or i+1<len(points) else p
+        across = axis.cross(b-a).normalized()
+        face = (b-a).cross(across).normalized()
+        w = width(i/(len(points)-1)) if callable(width) else width
+        rings.append([p+across*(u*w)+face*(v*depth) for u,v in
+                      ((-1,-.5),(0,-1),(1,-.5),(1,.5),(0,1.35),(-1,.5))])
+    tube(rings + rings[:1] if closed else rings,"Filigree",smooth=True)
+
+
+def orbit(center, normal, radius, width, count=24):
+    axis = normal.normalized()
+    u = axis.orthogonal().normalized()
+    v = axis.cross(u)
+    gold_band([center+radius*(u*math.cos(a)+v*math.sin(a))
+               for a in (math.tau*j/count for j in range(count))],axis,width,width*.62,True)
+
+
+def armillary(center, side, scale):
+    # Intersecting meridian, polar and ecliptic bands around an octahedral sun.
+    for normal,r,w in [((0,1,0),.44,.034),((1,0,0),.41,.026),
+                       ((side*.46,.23,1),.43,.032),((side*.8,1,-.55),.33,.019)]:
+        orbit(center,Vector(normal),r*scale,w*scale,32)
+    m = Matrix.Translation(center) @ Matrix.Scale(scale,4)
+    lathe([(.026,-.49),(.026,.45),(.07,.5),(0,.64)],8,"Filigree",m,False)
+    lathe([(0,-.17),(.17,0),(0,.17)],4,"Filigree",m,False)
+    for j in range(12):
+        a = math.tau*j/12
+        ray = Vector((math.cos(a),0,math.sin(a)))*scale
+        carving([center+ray*r for r in (.105,.17,.245 if j%2 else .32)],[.034,.022,.003],5)
 
 
 def gallery(x, ys, ye, zs, ze, n, side):
@@ -237,14 +293,15 @@ def gallery(x, ys, ye, zs, ze, n, side):
         # Match the landing cap without compressing the last few balusters.
         return .55*math.exp(-t/1.1) - .16*math.exp((t-span)/.32)
 
-    for h, inset, radius in [(1.26,0,.115),(1.15,.087,.039),(1.15,-.087,.039)]:
+    for h, inset, radius in [(1.26,0,.115),(1.15,.087,.039),(1.15,-.087,.039),
+                              (1.3,.102,.018),(1.3,-.102,.018)]:
         path = []
         for i in range(41):
             f = i/40
             # Flatten both ends where the slope meets the landing.
             bend = rail_bend(f*span)
             path.append(pos(span*f, (ze-zs)*f+h+bend, inset))
-        carving(path, [radius]*len(path), 12)
+        carving(path, [radius]*len(path), 12, "Carrara" if not inset else "Filigree")
 
     for i in range(n):
         f = i/(n-1)
@@ -257,10 +314,58 @@ def gallery(x, ys, ye, zs, ze, n, side):
                    (.22,h+.07),(.13,h+.13),(.09,h+.19)], 12, "Filigree", m)
             lathe([(.15,.58),(.17,.65),(.15,h-.16)], 12, "Carrara", m)
             lathe([(.08,h+.17),(.17,h+.30),(.135,h+.42),(0,h+.64)], 10, "Filigree", m)
+            if i != n-1:
+                scale = 1.12 if not i else .76
+                armillary(pos(t,(ze-zs)*f+h+.46+.44*scale),side,scale)
+            # A crown of curved petals around each spear finial.
+            for k in range(8):
+                a = k*math.pi/4
+                carving([pos(t,(ze-zs)*f+h+v)+Vector((math.cos(a),math.sin(a),0))*r
+                         for r,v in [(.09,.15),(.18,.24),(.2,.34),(.145,.43),(.105,.49)]],
+                        [.02,.049,.043,.028,.004],6)
+    # Two woven panels per four-metre bay, alternating the eye and the infinite knot.
+    axis = Vector((-side,0,0))
+    for i in range(0,n-1,5):
+        half = min(5,n-1-i)*span/(2*(n-1))
+        mid = i*span/(n-1)+half
+        def motif(u,v,inset=0):
+            t = mid+half*u
+            return pos(t,(ze-zs)*t/span+.41+v*(.76+rail_bend(t)),inset)
+        center = motif(0,.5)
+        orbit(center,axis,.258,.026)
+        orbit(center,axis,.205,.013,20)
+        if i%10 == 0:
+            orbit(center,axis,.079,.026,16)
+            for s in (-1,1):
+                gold_band([center+Vector((.012*side,.21*math.cos(a),s*.098*math.sin(a)))
+                           for a in (j*math.pi/10 for j in range(11))],axis,.019)
         else:
-            lathe([(.1,.30),(.115,.47),(.07,.51),(.065,.55),(.12,.64),(.105,.72),
-                   (.052,.83),(.046,.95+extra),(.1,1.04+extra),(.11,1.2+extra)],
-                  8, "Filigree", m)
+            gold_band([center+Vector((.037*math.cos(a),.21*math.sin(a),.09*math.sin(2*a)))
+                       for a in (j*math.tau/32 for j in range(32))],axis,.024,.016,True)
+        for s in (-1,1):
+            # Gilded scrolls contract by the golden ratio each quarter turn.
+            path = [motif(s*u,v) for u,v in ((.2,.5),(.26,.35),(.32,.23),(.39,.14),(.47,.08),(.56,.055))]
+            for j in range(34):
+                a = j*math.pi/12
+                r = 1.618034**(-2*a/math.pi)
+                path.append(motif(s*(.64+.42*r*math.sin(a)),.54-.48*r*math.cos(a),.04*r))
+            gold_band(path,axis,lambda f:.052-.039*f,.023)
+            gold_band([motif(s*u,v,-.028) for u,v in
+                       ((0,.84),(.15,.98),(.32,.94),(.53,.71),(.77,.37),(.91,.34),(1,.50))],
+                      axis,.033,.021)
+            # Paired laurel leaves on the arch, with a folded central vein.
+            for k in range(4):
+                u=.29+.122*k
+                v=.96-.145*k
+                for sign in (-1,1):
+                    gold_band([motif(s*(u+.17*f),v-.19*f+sign*.205*f,-.028+.064*math.sin(math.pi*f))
+                               for f in (0,.25,.5,.75,1)],axis,
+                              lambda f:.004+.043*math.sin(math.pi*f),.021)
+            carving([motif(s,v) for v in (0,.48,1)],[.056,.032,.056],6)
+        # Fit the sockets to the actual curved handrail height at each medallion.
+        for s in (-1,1):
+            carving([motif(0,.5+s*.5),center+Vector((0,0,s*.305)),
+                     center+Vector((0,0,s*.25))],[.068,.034,.054],8)
     # Large spiralling newel and smaller counter-scroll, mirrored on each side.
     for t, h, radius, sign in ((-.68,1.12,.69,1),(-.28,.62,.40,-1)):
         path, widths = [], []
@@ -296,7 +401,21 @@ def flight_visual(x0, x1, ys, d, zs, n, r=RISE, t=TREAD, depth=DEPTH, top_ext=0.
     nx0, nx1 = (x0 + PAR_T, x1 - PAR_T) if parapets else (x0, x1)
     for i in range(n):
         y, z = ys + d * i * t, zs + (i + 1) * r
-        box_b(nx0, nx1, y - d * 0.02, y + d * 0.05, z - 0.03, z + 0.012, "Filigree" if parapets else "Gold")
+        if not parapets:
+            box_b(nx0, nx1, y - d * 0.02, y + d * 0.05, z - 0.03, z + 0.012, "Gold")
+            continue
+        # Bow the exposed ends of the first treads while keeping the runner straight.
+        for side in (-1,1):
+            def edge(u,front,h):
+                bow = .125*max(0,1-i/6)**2*u*u
+                return ((x0+x1)/2+side*(1.74+u*((nx1-nx0)/2-1.74)),
+                        y-d*(front+bow),z+h)
+            samples = [j/8 for j in range(9)] if i<6 else [0,1]
+            profile = [(-.16,-.002),(.016,.003),(.033,-.006),(.041,-.021),
+                       (.034,-.037),(.009,-.05),(.009,-r),(-.16,-r)]
+            tube([[edge(u,p,h) for p,h in profile] for u in samples],"Carrara")
+            tube([[edge(u,.039+.009*math.cos(a),-.023+.009*math.sin(a))
+                   for a in (k*math.pi/4 for k in range(8))] for u in samples],"Filigree",True)
     if parapets:
         for i in range(n):
             y = ys + d*i*t
@@ -549,6 +668,306 @@ def rubble():
     return out
 
 
+for name, color in (("Parian", (.91,.79,.63)), ("Mantle", (.36,.61,.66)),
+                    ("Electrum", (.94,.54,.14)), ("Basalt", (.055,.055,.10))):
+    add_mat(name, (*color, 1), .5)
+
+muses, figures = [], []
+for cache in poses:
+    with bpy.data.libraries.load(cache) as (src, dst):
+        dst.objects = src.objects
+    muse = dst.objects[0]
+    for slot in muse.material_slots:
+        slot.material = C.MATS[slot.material.name.split(".")[0]]
+    muses.append(muse)
+
+
+def instrument(center, frame, index, size):
+    # Six variations of each discipline. Curves are solid gold wire in local space.
+    kind, n = index % 9, 2 + index // 9
+    def point(x, y, z):
+        return center + frame @ Vector((x,y,z))*size
+
+    def line(points, radius=.025, mat="Electrum"):
+        carving(points, [radius*size]*len(points), 5, mat)
+
+    def curve(fn, steps=48, **kw):
+        line([point(*fn(math.tau*k/steps)) for k in range(steps+1)], **kw)
+
+    def gem(p, r=.09, mat="Glint"):
+        sphere(*p, r*size, mat, 10)
+
+    c, s = math.cos, math.sin
+    if kind == 0:  # Orrery, with an inclined ecliptic
+        gem(center,.22)
+        for k in range(8):
+            r = .34 + .094*k
+            def orbit(t):
+                return (r*c(t), r*s(t)*.67, r*s(t)*.74 + .04*c(t+n)*k)
+            curve(orbit, 32, radius=.014)
+            gem(point(*orbit(k*2.4+n)), .05+.042*(k in (4,5)), "Prism" if k%2 else "Crystal")
+    elif kind == 1:  # Double helix
+        def strand(t, a):
+            return (.42*c(t*n+a), .42*s(t*n+a), t/math.pi-1)
+        for a in (0, math.pi):
+            curve(lambda t: strand(t,a), 80, radius=.05)
+        for k in range(17):
+            line([point(*strand(math.tau*k/16,a)) for a in (0,math.pi)], mat="Prism")
+    elif kind == 2:  # Kepler's nested solids
+        for j in range(2):
+            pts = [point(.64*c(t), .64*s(t), z) for z in (-.68,.68)
+                   for t in (math.tau*k/(n+1)+j*.55 for k in range(n+1))]
+            for k,p in enumerate(pts):
+                line([p,pts[k-n-1],pts[(k+1)%len(pts)]])
+                gem(p,.06)
+    elif kind == 3:  # Torus knots
+        curve(lambda t: ((.68+.29*c((n+1)*t))*c(n*t), .36*s((n+1)*t),
+                         (.68+.29*c((n+1)*t))*s(n*t)), 160, radius=.061)
+    elif kind == 4:  # The hourglass
+        for sign in (-1,1):
+            curve(lambda t: (.57*c(t),.57*s(t),sign*.85), radius=.055)
+            gem(point(0,0,.49*sign),.25,"Prism")
+        for k in range(n+4):
+            a = math.tau*k/(n+4)
+            line([point(.57*c(a)*i,.57*s(a)*i,.85*i) for i in (-1,1)])
+    elif kind == 5:  # Rose curves
+        curve(lambda t: (c(t)*s(n*t),.17*c(n*t),s(t)*s(n*t)), 144, radius=.044)
+        gem(center,.16)
+    elif kind == 6:  # Armillary sphere
+        for k in range(n):
+            a = math.pi*k/n
+            curve(lambda t: (c(a)*c(t),s(a)*c(t),s(t)))
+        gem(center,.44,"Crystal")
+    elif kind == 7:  # Harmonic motion
+        curve(lambda t: (.83*c(n*t),.3*s(t),.85*s((n+1)*t+.4)), 160, radius=.043)
+    else:  # Phyllotaxis
+        for k in range(n+2):
+            curve(lambda t: (.15*t*c(t+math.tau*k/(n+2)),.04*t,.15*t*s(t+math.tau*k/(n+2))))
+        gem(center,.15)
+
+
+def pedestal(mood, tones):
+    from math import sin, cos, tau
+    stone = "BearerStone"
+    lathe([(1.89,0),(1.89,.18),(1.81,.25),(1.7,.26),(1.79,.35),
+           (1.79,.42),(1.69,.5),(1.53,.54),(1.46,.68),(1.55,.72),
+           (1.55,.79),(1.42,.84)],48,stone)
+    lathe([(1.39,3.64),(1.43,3.7),(1.43,3.78),(1.29,3.83),
+           (1.4,4.27),(1.69,4.68),(1.86,4.74),(1.86,4.8),
+           (1.78,4.83),(1.93,4.89),(1.93,4.96)],48,stone)
+
+    def radial(a,r,z):
+        return Vector((r*sin(a),-r*cos(a),z))
+
+    # Folded, scalloped leaves in staggered whorls, curling back at the tips.
+    for z,r,h,n,offset in ((.79,1.42,.92,16,0),(3.78,1.3,.73,12,.5),
+                           (3.92,1.31,.8,12,0)):
+        for i in range(n):
+            rings=[]
+            height=h*.58 if z<1 and i in (0,1,n-1) else h
+            for t,w,d in ((0,.45,-.08),(.24,.91,.08),(.39,.65,.13),
+                          (.52,1,.19),(.64,.62,.22),(.76,.79,.27),
+                          (.95,.4,.39),(.98,.24,.49),(.94,.035,.57)):
+                rings.append([radial(tau*(i+offset+u*w*.54)/n,r+d+v,z+t*height)
+                              for u,v in ((-1,-.08),(-.45,0),(0,-.045),(.45,0),
+                                          (1,-.08),(0,-.18))])
+            tube(rings,stone,True)
+            angle=tau*(i+offset)/n
+            carving([radial(angle,r+d,z+t*height) for t,d in
+                     ((0,-.04),(.24,.08),(.52,.19),(.76,.27),(.95,.39),(.98,.5))],
+                    [.035,.043,.045,.04,.027,.008],6,stone)
+    for i in range(8):
+        a = tau*(i+.5)/8
+        for side in (-1,1):
+            path=[radial(a-side*.12,1.38,4.02)]
+            for j in range(18):
+                t=j/17
+                b=-2.6+t*7.9
+                radius=.33-.29*t
+                path.append(radial(a+side*(.14+radius*cos(b)/1.8),
+                                   1.82+.08*t,4.47+radius*sin(b)))
+            carving(path,[.07]+[.096-.06*j/17 for j in range(18)],6,stone)
+
+    # Two shared arrangements. The outer heads lean away from the central cry.
+    # Azimuth, height, size, roll, upward tilt and expression.
+    blooms=(
+        (-.32,1.72,.44,.34,.06,2),(.075,1.56,.43,-.15,-.06,0),(.42,1.84,.47,-.36,.11,3),
+        (-.78,2.23,.42,-.59,.18,0),(-.43,2.39,.51,-.31,.1,1),
+        (0,2.46,.63,-.14,.14,4),(.43,2.53,.48,.35,.06,2),(.78,2.32,.43,.58,.15,1),
+        (-.45,3.12,.47,-.51,.21,4),(-.08,3.32,.44,-.19,.19,3),(.32,3.22,.49,.5,.23,0))
+    # Sculpt one radial height field. Fine samples cover only the carved sector.
+    import numpy as np
+    a=np.r_[np.linspace(-1.22,1.22,245),np.linspace(1.22,tau-1.22,49)[1:-1]][None,:]
+    h=np.linspace(.78,3.81,211)[:,None]
+    radius=np.interp(h,[.78,1,3.68,3.81],[1.48,1.45,1.31,1.38])
+    relief=np.zeros_like(h+a)
+    shade=np.zeros_like(relief)
+    for angle,z,size,roll,lift,expression in blooms:
+        if mood:
+            angle,roll=-angle,-roll
+            expression=(2,3,1,0,4)[expression]
+        dx=(a-angle)*1.44/size
+        dz=(h-z)/size
+        x=abs(dx*cos(roll)-dz*sin(roll))
+        y=dx*sin(roll)+dz*cos(roll)-lift*.28
+        def oval(cx,cy,w,t):
+            return np.exp(-((x-cx)/w)**2-((y-cy)/t)**2)
+        # Broad shoulders of stone taper into the flutes around each mask.
+        jaw=np.clip(-y/.58,0,1)
+        base=oval(0,0,.49-.095*jaw-.035*(size>.5),.78)
+        face=.27*base+.068*oval(.285,-.055,.16,.165)+.09*oval(0,-.61,.245,.2)
+        still=expression in (1,2)
+        strain=0 if still else 1
+        # A single blank almond of marble nested in a shallow socket.
+        u=(x-.212)/.126
+        v=(y-.14-.008*u)/.074
+        distance=np.sqrt(u*u+v*v+.95*u*u*v*v)
+        eye=np.maximum(0,1-distance**2)
+        socket=oval(.212,.15,.17,.126)
+        face+=.053*eye-.042*socket
+        eye_shadow=.19*socket*(1-eye)+.21*np.exp(-((distance-1)/.32)**2)
+        face+=.076*oval(0,.055,.094,.28)+.108*oval(0,-.095,.115,.103)
+        face+=.058*oval(.105,-.12,.06,.052)-.05*oval(.077,-.145,.034,.024)
+        # A continuous lip rim surrounds a bowl, or a quiet horizontal seam.
+        w,t=((.15,.122),(.162,.016),(.148,.014),(.125,.151),(.17,.198))[expression]
+        line=-.35-t*.44-(.012+.012*strain)*(x/w)**2
+        d=np.sqrt((x/w)**2+((y-line)/t)**2)
+        cavity=np.clip((1.08-d)*3,0,1)
+        face+=.046*oval(0,line,.23,t+.07)
+        if still:
+            face-=.024*oval(0,line,.17,.025)
+        else:
+            face+=.026*np.exp(-((d-1.09)/.25)**2)-.14*cavity
+        # Smooth maximum melts adjacent cheeks together without ridges.
+        face*=size
+        blend=np.minimum(.045,np.minimum(face,relief))
+        weight=np.clip(.5+(face-relief)/(2*blend+1e-10),0,1)
+        relief+=weight*(face-relief)+blend*weight*(1-weight)
+        shade=np.maximum(shade,(.48 if still else .96)*cavity+eye_shadow)
+    flutes=.065*abs(np.sin(12*a))*np.exp(-45*relief)
+    r=radius*(1-flutes)+relief
+    start=len(C.cur.bm.verts)
+    tube(np.stack((r*np.sin(a),-r*np.cos(a),np.broadcast_to(h,r.shape)),axis=-1).tolist(),stone,True)
+    for i,value in enumerate(shade.flat):
+        if value>.01:
+            tones[start+i]=1-float(value)
+
+
+plinths=[]
+if muses:
+    import firebearer
+    from mathutils.bvhtree import BVHTree
+    add_mat("BearerStone",(.94,.92,.86,1),.45)
+    tree=C.MATS["BearerStone"].node_tree
+    ao=tree.nodes.new("ShaderNodeVertexColor")
+    ao.layer_name="AO"
+    tree.links.new(ao.outputs["Color"],tree.nodes["Principled BSDF"].inputs["Base Color"])
+    for mood in range(2):
+        tones={}
+        plinth=build("Relief",pedestal,mood,tones)
+        firebearer.occlusion(plinth.data,sys.modules[__name__])
+        # Deep recesses exceed the short ambient occlusion ray length.
+        colors=plinth.data.color_attributes.active_color.data
+        for i,factor in tones.items():
+            value=colors[i].color[0]*factor
+            colors[i].color=(value,value,value,1)
+        # Collapse redundant samples on the plain back and between features.
+        simplify=plinth.modifiers.new("Carved stone","DECIMATE")
+        simplify.ratio=.32
+        bpy.context.view_layer.objects.active=plinth
+        bpy.ops.object.modifier_apply(modifier=simplify.name)
+        plinths.append(plinth.data)
+        bpy.data.objects.remove(plinth,do_unlink=True)
+
+
+def caryatid(x,y,h,yaw,index):
+    if not muses:
+        return
+    # The end rows are interleaved in peristyle_axes. Stagger both rows.
+    pose=(round((x+AX)/SP)+(3 if y<YC else 0))%6 if abs(y-YC)>AY-.1 else (index+2)%6
+    ob = muses[pose].copy()
+    bpy.context.collection.objects.link(ob)
+    figures.append(ob)
+    scale = h/26
+    # Exclude lifted hands from the bearing surface below the capital.
+    crown=max(v.co.z for v in ob.data.vertices if abs(v.co.y)<.22 and abs(v.co.x)<.15)
+    base = ZS + 5.2*scale
+    # Turn alternate figures toward the centre of each pair.
+    yaw += (-.16,.08,-.14,-.08,.16,.14)[pose]
+    rot = Matrix.Rotation(yaw,3,'Z')
+    ob.location = (x,y,base)
+    ob.rotation_euler.z = yaw
+    ob.scale = ((7.45+.12*(index%5))*scale,9*scale,17.9*scale/crown)
+    frame = rot @ Matrix.Diagonal(ob.scale)
+    # The forward foot projects beyond the drum. Fit the cap to the posed feet.
+    feet = [frame @ v.co for v in ob.data.vertices if v.co.z < .06]
+    dx = max(1.95*scale,max(abs(v.x) for v in feet)+.12*scale)
+    dy = max(1.95*scale,max(abs(v.y) for v in feet)+.12*scale)
+    box_b(x-dx,x+dx,y-dy,y+dy,base-.31*scale,base+.075*scale,"Parian")
+    def world(v):
+        return ob.location + frame @ Vector(v)
+
+    def mould(profile,mat):
+        lathe([(r*scale,z*scale) for r,z in profile],32,mat,Matrix.Translation((x,y,ZS)))
+
+    relief=bpy.data.objects.new("Relief",plinths[(index//2+index)%len(plinths)])
+    bpy.context.collection.objects.link(relief)
+    relief.location=(x,y,ZS)
+    # Face the approaches on the end rows and the central aisle on the sides.
+    relief.rotation_euler.z=yaw if abs(y-YC)>AY-.1 else yaw+math.pi
+    relief.scale=(scale,)*3
+    figures.append(relief)
+    mould([(1.02,22.94),(1.18,23.22),(1.13,23.6),(1.72,24.45),
+           (1.8,24.83),(1.61,25.24)],"Parian")
+    for z,r in ((23.25,1.22),(24.65,1.83),(25.12,1.72)):
+        mould([(r,z),(r,z+.14)],"Electrum")
+    w = 1.94*scale
+    box_b(x-w,x+w,y-w,y+w,ZS+25.2*scale,ZS+h,"Basalt")
+    teeth = 9+index%8
+    for k in range(teeth):
+        a = math.tau*k/teeth
+        carving([Vector((x+r*scale*math.cos(a),y+r*scale*math.sin(a),ZS+z*scale))
+                 for r,z in ((1.13,23.5),(1.56,24.18),(1.74,24.6))],
+                [.04*scale,.16*scale,.025*scale],5,"Electrum")
+    primary=("R","L","R","R","L","L")[pose]
+    for side in "RL":
+        hand = world(ob[side])
+        axis = (frame @ Vector(ob[side+"axis"])).normalized()*scale
+        if side==primary and pose in (1,2,3,5):
+            # Mount the ornament on the outside of the lifted fist, clear of the cornice.
+            axis=-axis
+        reach=1.38 if pose in (0,4) else 1.84
+        head = hand-axis*(reach if side==primary else .85)
+        mount = Matrix.Translation(hand) @ (-axis).to_track_quat('Z','Y').to_matrix().to_4x4()
+        if side==primary:
+            lathe([(.13,-.81),(.17,-.72),(.09,-.61),(.09,.64),(.18,.72),
+                   (.12,.89),(.07,reach)],12,"Electrum",mount)
+            instrument(head,rot,index,(.88 if pose in (0,4) else 1.05)*scale)
+        elif pose in (0,3):
+            # A rolled manuscript, with gilded rollers beyond the grip.
+            lathe([(.135,-1.02),(.135,1.02)],20,"Parian",mount)
+            for sign in (-1,1):
+                lathe([(.16,sign+.09*k) for k in (-1,1)],16,"Electrum",mount)
+                sphere(*(hand+axis*sign*1.14),.12,"Electrum",12)
+        elif pose in (1,5):
+            # The chains hang vertically regardless of wrist orientation.
+            head+=rot @ Vector((0,-.85,0))
+            carving([head,hand-axis*.85,hand+axis*.62],[.07,.09,.09],10,"Electrum")
+            drop=Vector((0,0,1))
+            for j in range(3):
+                a=math.tau*j/3
+                rim=head+Vector((.47*math.cos(a),.47*math.sin(a),-1.39))
+                carving([head,rim],[.026]*2,6,"Electrum")
+            lathe([(.14,-1.68),(.42,-1.53),(.52,-1.39),(.49,-1.34)],24,
+                  "Electrum",Matrix.Translation(head))
+            sphere(*(head-drop*1.24),.32,"Crystal",16)
+        else:
+            # Sceptre with a faceted crystal and a counterweight.
+            lathe([(.08,-1.4),(.13,-1.31),(.09,-1.19),(.09,.68),
+                   (.26,.81),(.18,.92)],12,"Electrum",mount)
+            lathe([(.13,.87),(.28,1.1),(.2,1.35),(0,1.75)],6,"Crystal",mount,False)
+
+
 def build_temple():
     # --- crepis (3 steps) + walkable steps at both ends
     for k in range(3):
@@ -558,12 +977,16 @@ def build_temple():
         flight_visual(-TS_W, TS_W, ys, d, TZ, TS_N, r=TS_R, depth=1.3, top_ext=0.6, parapets=False)
 
     # --- peristyle + ruined inner rows
-    for x, y in peristyle_axes():
-        column(x, y, COL_H, COL_R0, COL_R1)
+    for i,(x,y) in enumerate(peristyle_axes()):
+        yaw = (math.pi if y>YC else 0) if abs(y-YC)>AY-.1 else math.copysign(math.pi/2,x)
+        caryatid(x,y,COL_H,yaw,i)
     rng = random.Random(9)
     inner = inner_columns()
     for x, y, broken in inner:
-        column(x, y, 14.0, 0.62, 0.5, broken, rng)
+        if broken:
+            column(x, y, 14.0, 0.62, 0.5, broken, rng)
+        else:
+            caryatid(x,y,14.,-math.copysign(math.pi/2,x),len(figures))
     # architrave pieces still spanning between two standing inner columns
     zi = ZS + 14.0
     for side in (-1, 1):
@@ -649,9 +1072,10 @@ def build_temple_collision():
     for ys, d in TEMPLE_STAIRS:
         flight_collision(-TS_W, TS_W, ys, d, TZ, TS_N, r=TS_R, parapets=False)
     for x, y in peristyle_axes():
-        box_b(x - 1.44, x + 1.44, y - 1.44, y + 1.44, ZS, ZS + 4.0, None)
+        box_b(x - 1.61, x + 1.61, y - 1.61, y + 1.61, ZS, ZS + 5.2, None)
     for x, y, broken in inner_columns():
-        box_b(x - 0.62, x + 0.62, y - 0.62, y + 0.62, ZS, ZS + min(broken or 4.0, 4.0), None)
+        r = .62 if broken else .89
+        box_b(x-r, x+r, y-r, y+r, ZS, ZS + min(broken or 4.0, 4.0), None)
     for M, r, L in fallen_drums():
         tbox(M, -r, r, -r, r, -L / 2, L / 2, None)
     box_b(-3.7, 3.7, YC - 3.7, YC + 3.7, ZS, ZS + 1.25, None)
@@ -797,14 +1221,14 @@ if "--preview" in argv:
     ico.location = braz.location = (0.0, 0.0, 0.0)
 
 if "--temple-only" in argv:
-    export([temple, temple_col], "greek_temple.glb")
+    export([temple, temple_col, *figures], "greek_temple.glb")
     sys.exit(0)
 
 export([upper, upper_col], "upper_floor.glb")
 export([build("RoyalTorch", lambda: torch(True))], "royal_torch.glb")
 if "--stairs-only" in argv:
     sys.exit(0)
-export([temple, temple_col], "greek_temple.glb")
+export([temple, temple_col, *figures], "greek_temple.glb")
 export([ico], "icosahedron.glb")
 export([braz], "brazier.glb")
 export([torch_obj], "torch.glb")

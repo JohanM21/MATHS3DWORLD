@@ -109,12 +109,12 @@ visibility_aabb = AABB(-1.5, -0.5, -1.5, 3, 4, 3)
 process_material = SubResource("Proc_Ember")
 draw_pass_1 = SubResource("Quad_Ember")
 
-; above the bowl (not inside it: that made a white hot spot on the gold)
+; Keep the carved face readable when the palm is close to the head.
 [node name="Light" type="OmniLight3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.0, 0)
 script = ExtResource("2_flicker")
 light_color = Color(1, 0.61, 0.31, 1)
-light_energy = 1.8
+light_energy = 0.78
 omni_range = 11.0
 distance_fade_enabled = true
 distance_fade_begin = 60.0
