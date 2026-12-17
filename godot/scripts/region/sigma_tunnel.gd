@@ -38,11 +38,9 @@ func _ready() -> void:
 		_box(self, Vector3(side*17.92,.1,-LENGTH/2), Vector3(.12,.2,LENGTH), neon, false)
 	_box(self, Vector3(0,9.5,-.65), Vector3(20,1,1.3), steel)
 	_box(self, Vector3(0,9.24,-.65), Vector3(10.6,.12,1.36), neon, false)
-	_box(self, Vector3(0,2,-LENGTH-.2), Vector3(36,BASE,.4), steel)
 	_portal(steel,neon)
 	_arch(steel)
 	_screen(steel)
-	_label("∞", Vector3(0,9,.15-LENGTH), .065, Color(.25,1.2,1.7))
 
 func _portal(steel: Material, neon: Material) -> void:
 	for mode in 3:
@@ -141,23 +139,20 @@ func _arch(steel: Material) -> void:
 	mat.set_shader_parameter("life", preload("res://assets/sigma_ads_life.png"))
 	mat.set_shader_parameter("length_m", LENGTH)
 	_visual(self,shell.commit(),mat,Vector3.ZERO)
-	# Cap both ends with circular segments matching the vault.
-	for front in [true,false]:
-		var points := PackedVector3Array()
-		var limit := acos((9.-BASE)/RADIUS) if front else PI/2.
-		for i in 49:
-			var a := lerpf(-limit,limit,i/48.)
-			points.append(Vector3(RADIUS*sin(a),BASE+RADIUS*cos(a),0.))
-		var cap := ImmediateMesh.new()
-		cap.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
-		for i in range(1,48):
-			cap.surface_add_vertex(points[0])
-			cap.surface_add_vertex(points[i])
-			cap.surface_add_vertex(points[i+1])
-		cap.surface_end()
-		var finish := steel.duplicate() as StandardMaterial3D
-		finish.cull_mode = BaseMaterial3D.CULL_DISABLED
-		_visual(self,cap,panels[0] if front else finish,Vector3(0,0,.025 if front else -LENGTH))
+	# Leave the tower end open.
+	var points := PackedVector3Array()
+	var limit := acos((9.-BASE)/RADIUS)
+	for i in 49:
+		var a := lerpf(-limit,limit,i/48.)
+		points.append(Vector3(RADIUS*sin(a),BASE+RADIUS*cos(a),0.))
+	var cap := ImmediateMesh.new()
+	cap.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in range(1,48):
+		cap.surface_add_vertex(points[0])
+		cap.surface_add_vertex(points[i])
+		cap.surface_add_vertex(points[i+1])
+	cap.surface_end()
+	_visual(self,cap,panels[0],Vector3(0,0,.025))
 
 func _screen(steel: Material) -> void:
 	_box(self,Vector3(0,-.25,-LENGTH/2),Vector3(36,.5,LENGTH),steel)

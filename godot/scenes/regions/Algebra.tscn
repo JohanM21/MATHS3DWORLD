@@ -1,6 +1,7 @@
 [gd_scene format=3]
 
 [ext_resource type="PackedScene" path="res://scenes/regions/GeometryTopology.tscn" id="46_geometry"]
+[ext_resource type="Script" path="res://scripts/region/sigma_tower.gd" id="48_tower"]
 [ext_resource type="Script" path="res://scripts/region/sigma_tunnel.gd" id="47_sigma"]
 
 ; ALGEBRA region — "The Hall of Unknowns": a surreal Gothic castle hall.
@@ -215,7 +216,7 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.2, 42)
 ; (Discrete/DuneMathArea, own generator), one shared HUD/XP.
 ; Floor ray from 4 m up: the hall's cards must not land on the upper floor.
 [node name="MathField" parent="."]
-extra_areas = Array[NodePath]([NodePath("../UpperFloor/TempleMathArea"), NodePath("../Analysis/SeaMathArea"), NodePath("../Discrete/DuneMathArea"), NodePath("../GeometryTopology/EntryMath"), NodePath("../GeometryTopology/CoreMath")])
+extra_areas = Array[NodePath]([NodePath("../UpperFloor/TempleMathArea"), NodePath("../Analysis/SeaMathArea"), NodePath("../Discrete/DuneMathArea"), NodePath("../GeometryTopology/EntryMath"), NodePath("../GeometryTopology/CoreMath"), NodePath("../UpperFloor/SigmaTunnel/Tower/ArenaMath")])
 floor_probe_height = 4.0
 
 [node name="Castle" parent="." instance=ExtResource("3_hall")]
@@ -617,6 +618,16 @@ spin_speed = -2.0
 position = Vector3(24, 33, -40)
 rotation = Vector3(0, -1.5707963, 0)
 script = ExtResource("47_sigma")
+
+[node name="Tower" type="StaticBody3D" parent="UpperFloor/SigmaTunnel"]
+position = Vector3(0, 0, -250)
+script = ExtResource("48_tower")
+
+[node name="ArenaMath" type="Marker3D" parent="UpperFloor/SigmaTunnel/Tower"]
+script = ExtResource("39_marea")
+size = Vector2(0, 0)
+radius = 21.0
+problem_count = 8
 
 [node name="Stairs" parent="UpperFloor" groups=["stairs"] instance=ExtResource("34_upper")]
 
