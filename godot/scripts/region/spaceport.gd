@@ -1,11 +1,12 @@
 ﻿extends Node
 # One concourse outside the playable map. Keep the current world and XP alive
-# during visits. Only Arithmetic uses a separate scene.
+# during visits. Arithmetic and Sunvale travel as separate scenes.
 const HUB := Vector3(3000, 500, 0)
 const NAMES := ["Arithmetic", "Algebra", "Analysis", "Discrete Maths", "Geometry & Topology", "Sigma Tower"]
 const LAND := [Vector3(0,1,0), Vector3(0,0.3,36), Vector3(0,33.3,90), Vector3(0,13,340), Vector3(-117,93.3,-38), Vector3(24,33.3,-55)]
 const MAIN := "res://scenes/Main.tscn"
 const ALG := "res://scenes/regions/Algebra.tscn"
+const VALE := "res://scenes/regions/Sunvale.tscn"
 const INK := Color("111d35")
 const STEEL := Color("465579")
 const PEARL := Color("c7d7ec")
@@ -14,6 +15,8 @@ const GOLD := Color(2.5,1.15,.22)
 const JADE := Color("12ff86")
 const ROSE := Color("ff246e")
 @onready var player = get_parent()
+var left_pressed_at := -1
+var travelling := false
 var hall: StaticBody3D
 var origin: Vector3
 var view: Vector3
@@ -59,6 +62,20 @@ func _land(index: int):
 	player.reset_physics_interpolation()
 
 func _unhandled_key_input(event):
+	if travelling:
+		return
+	# Match the printed A on AZERTY. On QWERTY a tap travels and a hold
+	# still strafes. Inside Sunvale A is free for ordinary movement again.
+	if not event.echo and event.keycode == KEY_A and get_tree().current_scene.scene_file_path != VALE:
+		var since := left_pressed_at
+		left_pressed_at = -1
+		if not player.controls_enabled or not player.is_physics_processing() or event.is_command_or_control_pressed() or event.alt_pressed:
+			return
+		if event.pressed and event.is_action("move_left"):
+			left_pressed_at = Time.get_ticks_msec()
+		elif event.pressed or (since >= 0 and Time.get_ticks_msec() - since < 240):
+			_travel(VALE)
+		return
 	if not event.pressed or event.echo or not player.controls_enabled or player.flying:
 		return
 	if event.keycode == KEY_T:
@@ -83,16 +100,27 @@ func _unhandled_key_input(event):
 				_close()
 				_land(gate)
 			else:
-				# Carry only session progress across the Arithmetic scene boundary.
-				var field = get_tree().current_scene.find_child("MathField",true,false)
-				if field:
-					get_tree().set_meta("transit_progress", Vector3i(field._xp.level,field._xp.xp,field.solved_count))
-				get_tree().set_meta("arrival",gate)
-				if get_tree().change_scene_to_file(target) != OK:
-					get_tree().remove_meta("arrival")
-					get_tree().remove_meta("transit_progress")
+				_travel(target,gate)
 	if event.keycode == KEY_T:
 		get_viewport().set_input_as_handled()
+
+func _travel(target: String, destination := -1):
+	var tree := get_tree()
+	get_viewport().set_input_as_handled()
+	travelling = true
+	# Finish any pending floor-snap rays before removing the old world.
+	await tree.physics_frame
+	if not is_inside_tree():
+		return
+	var field = tree.current_scene.find_child("MathField",true,false)
+	if field:
+		tree.set_meta("transit_progress", Vector3i(field._xp.level,field._xp.xp,field.solved_count))
+	if destination >= 0:
+		tree.set_meta("arrival",destination)
+	if tree.change_scene_to_file(target) != OK:
+		travelling = false
+		tree.remove_meta("arrival")
+		tree.remove_meta("transit_progress")
 
 func _open():
 	origin = player.global_position

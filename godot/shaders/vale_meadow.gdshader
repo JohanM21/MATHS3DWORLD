@@ -1,0 +1,63 @@
+shader_type spatial;
+render_mode cull_disabled, diffuse_lambert, specular_disabled;
+#include "res://shaders/vale_map.gdshaderinc"
+#include "res://shaders/vale_wind.gdshaderinc"
+uniform sampler2D blades : filter_linear_mipmap,repeat_disable;
+uniform bool flowers = false;
+uniform vec3 walker;
+varying vec3 paint;
+varying float glint;
+void vertex() {
+    // Recycle individual clumps beyond the fade radius. Roots remain still.
+    vec2 sample_pos=INSTANCE_CUSTOM.xy*42.;
+    vec2 delta=mod(sample_pos-CAMERA_POSITION_WORLD.xz+21.,42.)-21.;
+    vec2 p=CAMERA_POSITION_WORLD.xz+delta;
+    vec4 data=field(p);
+    float h=elevation(data);
+    float seed=INSTANCE_CUSTOM.w;
+    float scale=INSTANCE_CUSTOM.z;
+    vec3 patch=textureLod(pigment,p*.008,0.).rgb;
+    float size=(1.-smoothstep(14.,21.,length(delta)))*smoothstep(.39,1.32,length(delta));
+    size*=(1.-smoothstep(.17,.61,data.b))*(1.-city(p))*smoothstep(1.9,4.6,h)*(1.-smoothstep(110.,155.,h));
+    float t=clamp(VERTEX.y*2.,0.,1.);
+    float gust=breeze(p,TIME);
+    vec3 local=VERTEX;
+    float a=seed*TAU;
+    local.xz=mat2(vec2(cos(a),sin(a)),vec2(-sin(a),cos(a)))*local.xz;
+    float height=.51+.39*scale+.52*patch.b;
+    local.y*=height;
+    local.xz+=vec2(.17,.055)*t*t*gust*height;
+    local.y-=.056*gust*gust*t*t;
+    vec2 away=p-walker.xz;
+    float contact=1.-smoothstep(.06,.68,length(vec3(away,walker.y-h)));
+    local.xz+=away*contact*t*.89;
+    local.y-=contact*t*.25;
+    vec3 root=mix(vec3(.044,.094,.021),vec3(.148,.182,.049),patch.r);
+    if (flowers) {
+        size*=smoothstep(.52,.72,patch.r+.17*scale);
+        vec3 petals=mix(vec3(.265,.221,.50),vec3(.84,.49,.09),step(.49,patch.b));
+        petals=mix(petals,vec3(.86,.817,.69),step(.63,patch.g+seed*.25));
+        paint=mix(root,petals,UV.x);
+    } else {
+        UV.x=(UV.x+floor(seed*3.999))*.25;
+        vec3 straw=mix(vec3(.084,.216,.041),vec3(.365,.367,.096),smoothstep(.47,1.,patch.b*.61+seed*.29+patch.g*.27));
+        paint=mix(root,straw,smoothstep(-.09,.38,VERTEX.y));
+    }
+    glint=t*gust;
+    paint*=data.a*(.78+.22*patch.b);
+    VERTEX=vec3(p.x,h-.025,p.y)+size*local;
+    NORMAL=normalize(vec3(-.32*gust,1.,.18*sin(a)));
+}
+void fragment() {
+    vec3 col=paint;
+    if (!flowers) {
+        // The two sides of a bent blade share light through its thin tissue.
+        if (!FRONT_FACING) NORMAL=-NORMAL;
+        vec3 leaf=texture(blades,UV,-.58).rgb;
+        if (leaf.r<.31) discard;
+        col*=.72+.35*leaf.g+.24*leaf.b;
+        col=mix(col,vec3(.46,.382,.159),smoothstep(.915,.99,leaf.g));
+    }
+    ALBEDO=col;
+    EMISSION=col*(.127+.19*glint);
+}
