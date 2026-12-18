@@ -882,6 +882,8 @@ N_AROUND = 128
 THETAS = [TAU * i / N_AROUND for i in range(N_AROUND)]
 TH_FRONT, TH_LEFT, TH_BACK = -math.pi / 2, 0.0, math.pi / 2
 Z_BELT = PJ["spine"][0].z - 0.005
+if POT is not None:
+    Z_BELT += .055
 if BEARER:
     Z_BELT -= .115
     firebearer.anatomy(FIG, PJ, centre)
@@ -975,10 +977,23 @@ def build_chiton():
             f = lerp(f, 0.0032 * ridge(38 * t), pleat)
             ease = 0.085 * smooth01(0.1, 1.0, v) ** 1.6 if skirt else 0.0   # A-line flare to the hem
             rr = r + f + ease
+            if POT is not None:
+                # Marble chiton: long flutes soften over the advancing knee.
+                a = adiff(t, TH_FRONT)
+                if skirt:
+                    flow = t + .055 * math.sin(5*t + 2*v) + .09*v*v
+                    folds = ridge(17*flow) + .38*ridge(31*flow + .6)
+                    rr = r + .024*v*v + (.012 + .016*v)*(.4 + .6*free)*folds
+                else:
+                    # Nested neckline folds sweep up to the shoulder gathers.
+                    u = j / nb
+                    arc = u + .46*(1-abs(math.cos(a))) + .09*math.sin(a)
+                    drape = ridge(17*arc) + .4*ridge(29*arc + .5)
+                    rr = r + .013*drape + .026*math.exp(-((u-.83)/.12)**2)
             d = Vector((math.cos(t), math.sin(t), 0))
             c = centre(max(z, 0.11))
             p = Vector((c.x, c.y, z)) + d * rr
-            if skirt:
+            if skirt and POT is None:
                 w = smooth01(0.5, 1.0, v) ** 2
                 p += WIND * (0.12 * w * (0.3 + 0.7 * max(0.0, math.cos(adiff(t, TH_WIND)))))
                 p.z += 0.012 * w * math.sin(4 * t + 0.6)
@@ -1060,6 +1075,10 @@ def build_straps():
     for s, xs in (("R", -0.105), ("L", 0.105)):
         c = Vector((xs, PJ["chest"][0].y, 1.24))
         pts = surface_path(c, F, U, -0.25, math.pi + 0.25, 40, 0.004)
+        if POT is not None:
+            for offset in (-.016, .016):
+                sweep(g, [p + R*offset for p in pts], .011, sides=8, squash=.55,
+                      up=(pts[len(pts)//2] - c).normalized())
         sweep(g, pts, 0.016, sides=10, squash=0.3, lobes=3, lobe_amp=0.18, twist=3,
               up=(pts[len(pts) // 2] - c).normalized())
         top = pts[len(pts) // 2]
@@ -1612,15 +1631,15 @@ def export():
 
 
 if POT is not None:
-    # Save linked sculptures once per pose, with separate finishes for the folds and jewellery.
-    mats = [bpy.data.materials.new(n) for n in ("Parian", "Mantle", "Electrum")]
+    # Carve the garment and its ties from the same stone as the figure.
+    mats = [bpy.data.materials.new(n) for n in ("Parian", "Electrum")]
     for ob in PARTS:
         activate(ob)
         dec = ob.modifiers.new("Carving", "DECIMATE")
-        dec.ratio = 0.24 if ob == FIG else (0.13 if ob.name == "Chiton" else 0.09)
+        dec.ratio = 0.24 if ob == FIG else (0.24 if ob.name == "Chiton" else 0.09)
         bpy.ops.object.modifier_apply(modifier=dec.name)
         ob.data.materials.clear()
-        ob.data.materials.append(mats[1 if ob.name == "Chiton" else 2 if ob.name in ("Armlet", "Girdle", "Straps") else 0])
+        ob.data.materials.append(mats[1 if ob.name == "Armlet" else 0])
     activate(FIG)
     for ob in PARTS:
         ob.select_set(True)

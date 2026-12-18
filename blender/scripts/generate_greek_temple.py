@@ -18,7 +18,7 @@ Layout (Godot coords):
   temple       8 x 15 caryatids (26 m, 5.2 m spacing) on a 3-step
                crepis, stylobate top y = 34.35, centred z = +6; walkable steps
                at both ends (front faces the staircase arrival, -Z); pediments,
-               beams-only roof (open to the sky), ruined inner colonnade,
+               fractured coffered ceiling, ruined inner colonnade,
                centre pedestal for Lady Justice.
 
 Collision (simple solids, "-colonly" -> Godot StaticBody3D trimesh): every
@@ -670,7 +670,7 @@ def rubble():
     return out
 
 
-for name, color in (("Parian", (.91,.79,.63)), ("Mantle", (.36,.61,.66)),
+for name, color in (("Parian", (1.,.987,.955)),
                     ("Electrum", (.94,.54,.14)), ("Basalt", (.055,.055,.10))):
     add_mat(name, (*color, 1), .5)
 
@@ -682,6 +682,11 @@ for cache in poses:
     for slot in muse.material_slots:
         slot.material = C.MATS[slot.material.name.split(".")[0]]
     muses.append(muse)
+
+# A freshly baked pose can leave duplicate material names in Blender.
+# Godot matches the exported slot names exactly, including numeric suffixes.
+for name in ("Parian", "Electrum"):
+    C.MATS[name].rename(name, mode='ALWAYS')
 
 
 def instrument(center, frame, index, size):
@@ -970,6 +975,67 @@ def caryatid(x,y,h,yaw,index):
             lathe([(.13,.87),(.28,1.1),(.2,1.35),(0,1.75)],6,"Crystal",mount,False)
 
 
+def broken_ceiling():
+    # Square coffers with three stepped reveals and a carved eight-petal boss.
+    stone = "TempleMarble"
+    z = ZF1
+    for i in range(-4, 4):
+        for j in range(-7, 7):
+            x, y = (i+.5)*SP, YC+(j+.5)*SP
+            if max(abs(x), abs(y-YC)) < 2*SP:
+                continue
+            box_b(x-2.6,x+2.6,y-2.6,y+2.6,z,z+.54,stone)
+            for r, depth, width in ((2.6,.68,.23),(2.37,.46,.13),(2.24,.27,.15),(2.09,.12,.08)):
+                for sign in (-1,1):
+                    a,b = sign*r,sign*(r-width)
+                    box_b(x+a,x+b,y-r,y+r,z-depth,z,stone)
+                    box_b(x-r+width,x+r-width,y+a,y+b,z-depth,z,stone)
+            for k in range(8):
+                a = math.pi*k/4
+                petal = [(x+u*math.cos(a)-v*math.sin(a),y+u*math.sin(a)+v*math.cos(a))
+                         for u,v in ((.1,0),(.68,.21),(1.24,0),(.68,-.21))]
+                solid([(u,v,z-.03) for u,v in petal],
+                      [(x+.94*(u-x),y+.94*(v-y),z-.16) for u,v in petal],stone)
+            sphere(x,y,z,.27,stone,10)
+
+    # Rasterize the very same broken slabs into a light cookie (Godot X,Z).
+    import struct, zlib
+    size = 512
+    pixels = [bytearray([255])*size for _ in range(size)]
+    extent = 2*SP
+    def slab(poly, depth):
+        solid([(x,YC-v,z-depth) for x,v in poly],[(x,YC-v,z+.54) for x,v in poly],stone)
+        p = [((x/extent+1)*size/2,(v/extent+1)*size/2) for x,v in poly]
+        for row in range(size):
+            h = row+.5
+            hits = sorted(round(x+(h-y)*(u-x)/(v-y)) for (x,y),(u,v) in zip(p,p[1:]+p[:1])
+                          if min(y,v) <= h < max(y,v))
+            for a,b in zip(hits[::2],hits[1::2]):
+                pixels[row][a:b] = bytes(b-a)
+    rng = random.Random(801)
+    edges = []
+    for k in range(96):
+        t = -1+2*(k%24)/24
+        x,v = ((1,t),(-t,1),(-1,-t),(t,-1))[k//24]
+        r = (6.2+.65*math.sin(k*.39)+rng.uniform(-.72,.72))/math.hypot(x,v)
+        edges.append([Vector((x,v))*s for s in (r,7.95,9.23,extent)])
+        for m in (1,2):
+            edges[-1][m] += Vector((rng.uniform(-.24,.24),rng.uniform(-.24,.24)))
+    def lip(k,side):
+        # Split selected seams into tapering fissures, ending at the intact beams.
+        width = {3:.22,14:.13,28:.28,40:.15,54:.21,69:.12,78:.24,90:.15}.get(k%96,0)
+        return [tuple(p+(q-p).normalized()*width*f) for p,q,f in
+                zip(edges[k%96],edges[(k+side)%96],(1,.52,.73,0))]
+    for k in range(96):
+        slab(lip(k,1)+lip(k+1,-1)[::-1],rng.uniform(.12,.48))
+    def chunk(tag,data):
+        return struct.pack(">I",len(data))+tag+data+struct.pack(">I",zlib.crc32(tag+data))
+    path = os.path.join(sys.path[0],"../../godot/shaders/temple_aperture.png")
+    with open(path,"wb") as out:
+        out.write(b"\x89PNG\r\n\x1a\n"+chunk(b"IHDR",struct.pack(">IIBBBBB",size,size,8,0,0,0,0))
+                  +chunk(b"IDAT",zlib.compress(b"".join(b"\0"+row for row in pixels)))+chunk(b"IEND",b""))
+
+
 def build_temple():
     # --- crepis (3 steps) + walkable steps at both ends
     for k in range(3):
@@ -1047,15 +1113,7 @@ def build_temple():
             sphere(half * (AX + 1.2), YC + s * (AY + 1.1), ZC1 + 0.6 + 0.4, 0.4, "Gold")
         sphere(0.0, YC + s * (AY + 1.1), ZC1 + HP + 0.6 + 0.6, 0.6, "Gold")
 
-    # --- open roof: ridge beam, rafters and tie beams only (stars between them)
-    box_b(-0.3, 0.3, YC - AY - 1.3, YC + AY + 1.3, ZC1 + HP + 0.05, ZC1 + HP + 0.55, "TempleMarble")
-    for k in range(-3, 4):
-        y = YC + k * 2 * SP
-        box_b(-AX - 0.98, AX + 0.98, y - 0.3, y + 0.3, ZF1, ZF1 + 0.55, "TempleMarble")
-        for half in (-1, 1):
-            xo = half * (AX + 1.0)
-            rf = [(xo, ZC1), (0.0, ZC1 + HP), (0.0, ZC1 + HP + 0.45), (xo, ZC1 + 0.45)]
-            solid([(x, y - 0.25, z) for x, z in rf], [(x, y + 0.25, z) for x, z in rf], "TempleMarble")
+    broken_ceiling()
 
     # --- centre pedestal for the double-scale statue
     box_b(-3.4, 3.4, YC - 3.4, YC + 3.4, ZS, ZS + 1.0, "TempleMarble")

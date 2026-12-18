@@ -7,9 +7,10 @@
 //   nothing to reflect, so a soft warm "studio" environment is faked from the
 //   reflection vector (added as emission) to keep the metal reading as gold.
 // - Divine touch: warm fresnel rim + a slow sheen band drifting up the statue.
-// PERF: no textures, a few ALU ops per pixel; one shader for the whole statue.
 shader_type spatial;
 render_mode cull_back;
+#include "res://shaders/temple_light.gdshaderinc"
+uniform bool temple_statue = false;
 
 uniform vec3 gold_color : source_color = vec3(1.0, 0.74, 0.36);
 uniform vec3 patina_color : source_color = vec3(0.34, 0.22, 0.11);
@@ -71,4 +72,9 @@ void fragment() {
 	float band = exp(-pow((obj_y - sweep) * 1.4, 2.0));
 	emit += gold_color * band * sheen_energy * (0.3 + rim) * a;
 	EMISSION = emit;
+	if (temple_statue) {
+		float light = roof_light(world_pos);
+		EMISSION *= .09 + light*(.64 + 1.1*max(dot(n,normalize(vec3(-.13,1.,-.095))),0.));
+		ALBEDO *= .15 + .85*light;
+	}
 }

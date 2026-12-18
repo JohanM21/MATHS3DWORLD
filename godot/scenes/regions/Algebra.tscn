@@ -81,6 +81,17 @@
 [ext_resource type="Shader" path="res://shaders/royal_runner.gdshader" id="runner_shader"]
 
 [ext_resource type="Shader" path="res://shaders/chandelier_crystal.gdshader" id="crystal_shader"]
+[ext_resource type="Texture2D" path="res://shaders/temple_aperture.png" id="aperture"]
+[ext_resource type="Shader" path="res://shaders/temple_rays.gdshader" id="rays"]
+[ext_resource type="Script" path="res://scripts/region/temple_torches.gd" id="temple_torches"]
+
+[sub_resource type="ShaderMaterial" id="SunShafts"]
+shader = ExtResource("rays")
+shader_parameter/aperture = ExtResource("aperture")
+
+[sub_resource type="BoxMesh" id="ShaftVolume"]
+material = SubResource("SunShafts")
+size = Vector3(26, 28.7, 26)
 
 [sub_resource type="ShaderMaterial" id="Mat_ChandelierGold"]
 shader = ExtResource("crystal_shader")
@@ -142,6 +153,8 @@ shader_parameter/emission_energy = 0.35
 ; Lady Justice: polished gilded bronze (AO baked in vertex colour)
 [sub_resource type="ShaderMaterial" id="Mat_StatueGold"]
 shader = ExtResource("42_gold")
+shader_parameter/temple_statue = true
+shader_parameter/aperture = ExtResource("aperture")
 
 ; her plinth: obsidian marble with gold veins (mouldings stay gold)
 [sub_resource type="ShaderMaterial" id="Mat_StatueBase"]
@@ -166,6 +179,7 @@ shader = ExtResource("8_beam")
 ; upper floor / temple: warm limestone flagstones + courses (temple_stone)
 [sub_resource type="ShaderMaterial" id="Mat_TempleStone"]
 shader = ExtResource("38_tstone")
+shader_parameter/aperture = ExtResource("aperture")
 shader_parameter/sunlit = true
 shader_parameter/joint_width = 0.018
 
@@ -191,6 +205,7 @@ shader_parameter/finish = 3
 ; entablature and ruined drums
 [sub_resource type="ShaderMaterial" id="Mat_TempleMarble"]
 shader = ExtResource("38_tstone")
+shader_parameter/aperture = ExtResource("aperture")
 shader_parameter/sunlit = true
 shader_parameter/carved = true
 
@@ -688,24 +703,15 @@ occluder = SubResource("Occ_UpperFloor")
 ; Lady Justice (blindfold, raised scales, lowered sword) on the temple's centre
 ; pedestal (top y 35.6), turned to face the staircase arrival (-Z). ~25 m tall
 ; (uniform scale also enlarges collision), plinth fitted to the pedestal,
-; 188k tris, one mesh + box collision. Lit by her own warm key + soft fill
-; (no shadows); the shader fakes the gold's reflections.
+; 188k tris, one mesh + box collision. Light follows the roof opening.
 [node name="LadyJustice" parent="UpperFloor" instance=ExtResource("36_justice")]
 transform = Transform3D(-2, 0, 0, 0, 2, 0, 0, 0, -2, 0, 35.6, 6)
 
-[node name="StatueKey" type="SpotLight3D" parent="UpperFloor"]
-transform = Transform3D(-1, 0, 0, 0, 0.91, 0.4146, 0, 0.4146, -0.91, 0, 60, -16)
-light_color = Color(1, 0.84, 0.6, 1)
-light_energy = 24.0
-spot_range = 52.0
-spot_angle = 32.0
-spot_angle_attenuation = 0.6
-
-[node name="StatueFill" type="OmniLight3D" parent="UpperFloor"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 45, -12)
-light_color = Color(0.85, 0.7, 1, 1)
-light_energy = 4.0
-omni_range = 32.0
+[node name="RoofLight" type="MeshInstance3D" parent="UpperFloor"]
+position = Vector3(2, 48.7, 7.5)
+mesh = SubResource("ShaftVolume")
+cast_shadow = 0
+visibility_range_end = 105.0
 
 ; maths cards wander between the temple's columns (shared with MathField)
 [node name="TempleMathArea" type="Marker3D" parent="UpperFloor"]
@@ -716,6 +722,7 @@ problem_count = 8
 
 ; temple aisles: the same floating torches, burning blue (scenes/fx/FireBlue.tscn)
 [node name="TempleTorches" type="Node3D" parent="UpperFloor"]
+script = ExtResource("temple_torches")
 
 [node name="TempleNW" parent="UpperFloor/TempleTorches" instance=ExtResource("40_torch")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -11, 34.8, -12)

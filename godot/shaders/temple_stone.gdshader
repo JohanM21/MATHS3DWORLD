@@ -1,4 +1,5 @@
 shader_type spatial;
+#include "res://shaders/temple_light.gdshaderinc"
 // Weathered limestone of the Algebra upper floor, grand staircase and Greek
 // temple base ("TempleStone" in generate_greek_temple.py, swapped in by
 // material_swap.gd). World-space, so one material covers every mesh:
@@ -94,6 +95,20 @@ void fragment() {
 		sky += vec3(.16,.095,.035) * max(-n.y,0.0);
 		EMISSION = marble * (sky + vec3(.89,.755,.56) * sun);
 		ALBEDO = marble * .30;
+		// Keep the exterior stairs bright. Inside, only the breach admits direct light.
+		vec2 walls = abs(world_pos.xz - vec2(0.,6.)) - vec2(18.2,36.4);
+		float interior = (1.-smoothstep(0.,2.,max(walls.x,walls.y))) * step(33.9,world_pos.y);
+		float lit = roof_light(world_pos)*max(dot(n,normalize(vec3(-.13,1.,-.095))),0.);
+		EMISSION = mix(EMISSION,marble*(vec3(.046,.057,.091)+vec3(2.6,2.1,1.46)*lit),interior);
+		ALBEDO *= 1.-.84*interior;
+		// Deeper recesses see less bounce than the projecting mouldings.
+		if (world_pos.y > 62.3 && n.y < .8) {
+			float relief = clamp((63.05-world_pos.y)*1.6,0.,1.);
+			vec3 bounce = vec3(.043,.052,.086)*(.33+1.6*relief);
+			bounce += vec3(.115,.083,.05)*max(0.,dot(n,normalize(vec3(-world_pos.x,-9.,6.-world_pos.z))));
+			EMISSION = marble*bounce;
+			ALBEDO = marble*.025;
+		}
 		ROUGHNESS = .67 + .13 * fleck + .12 * seam;
 	}
 }
