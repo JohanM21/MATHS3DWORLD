@@ -18,6 +18,12 @@ void vertex() {
     float scale=INSTANCE_CUSTOM.z;
     vec3 patch=textureLod(pigment,p*.008,0.).rgb;
     float size=(1.-smoothstep(14.,21.,length(delta)))*smoothstep(.39,1.32,length(delta));
+    vec4 zone=regions(p);
+    size*=1.-zone.x-zone.y;
+    if(zone.z>0.){
+        vec2 cave=p.x < -2900. ? abs(p-vec2(-3330.,2500.))/.74 : abs(p-vec2(-2420.,2370.));
+        size*=smoothstep(172.,209.,max(cave.y,3.*cave.x));
+    }
     size*=(1.-smoothstep(.17,.61,data.b))*(1.-city(p))*smoothstep(1.9,4.6,h)*(1.-smoothstep(110.,155.,h));
     float t=clamp(VERTEX.y*2.,0.,1.);
     float gust=breeze(p,TIME);
@@ -44,6 +50,8 @@ void vertex() {
         paint=mix(root,straw,smoothstep(-.09,.38,VERTEX.y));
     }
     glint=t*gust;
+    paint=mix(paint,paint*vec3(1.48,.76,1.85),zone.z);
+    if (flowers && p.y>0.) paint=mix(paint,mix(root,vec3(.98,.31,.52),UV.x),zone.w);
     paint*=data.a*(.78+.22*patch.b);
     VERTEX=vec3(p.x,h-.025,p.y)+size*local;
     NORMAL=normalize(vec3(-.32*gust,1.,.18*sin(a)));

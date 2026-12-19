@@ -1,12 +1,14 @@
 extends Node3D
 # The colour map and all settlements use Godot metres, origin in the river valley.
-const HEIGHT := preload("res://assets/models/vale/watershed.png")
+const HEIGHT := preload("res://assets/models/vale/realms.png")
+const WORLD := preload("res://assets/models/vale/realms.json")
 const GRAIN := preload("res://assets/models/vale/pigment.png")
 const MODELS := preload("res://assets/models/vale/sunvale.glb")
 const PLANTING := preload("res://assets/models/vale/layout.json")
 const CAPITALS := [Vector3(64,8,-62), Vector3(-556,58,-344), Vector3(612,40,-472)]
-const EXTENT := 1792
+const EXTENT := 4094
 const SPAWN := Vector3(-128,88.1,368)
+const SPAWN_YAW := -.238
 const ROOFS := ["304e70","7c4130","246965"]
 const FLAGS := ["833435","b68953","54446f"]
 const TREES := ["Pine","Elm","Amber","Bloom"]
@@ -44,11 +46,11 @@ func _enter_tree():
 	_patch(field,Vector3(32,0,304),33)
 
 func _ready():
-	player.spring_arm.rotation = Vector3(-.24,-.238,0)
+	player.spring_arm.rotation = Vector3(-.24,SPAWN_YAW,0)
 	player.spring_arm.position.y = 1.94
 	player.spring_arm.spring_length = 8.25
 	player.spring_arm.margin = .34
-	player.avatar.rotation.y = PI-.238
+	player.avatar.rotation.y = PI+SPAWN_YAW
 	player.camera.fov = 58
 	player.camera.far = 4000
 	rng.seed = 1239
@@ -73,19 +75,45 @@ func _ready():
 	canopy.set_shader_parameter("leaves",preload("res://assets/models/vale/branches.png"))
 	canopy.set_shader_parameter("woodland",preload("res://assets/models/vale/woodland.png"))
 	canopy.set_shader_parameter("pigment",GRAIN)
-	# Half the grid covers 3632 m, even when viewed from the far rim.
-	var hills := _plane(428,427,preload("res://shaders/vale_hills.gdshader"))
+	# The outermost grid band extends beyond the 4 km camera range.
+	var hills := _plane(448,447,preload("res://shaders/vale_hills.gdshader"))
 	hills.material_override.set_shader_parameter("masonry",preload("res://assets/models/vale/ashlar.png"))
 	hills.material_override.set_shader_parameter("granite",preload("res://assets/models/vale/gneiss.png"))
 	_lake()
 	_bridge()
 	for i in 3:
-		_kingdom(i)
+		_kingdom(i,CAPITALS[i],i)
 	_countryside()
 	_groves()
 	_draw_batches()
 	_meadow(false)
 	_meadow(true)
+	var realms := preload("res://scripts/region/vale_realms.gd").new()
+	add_child(realms)
+	var atlas := preload("res://scripts/region/vale_atlas.gd").new()
+	add_child(atlas)
+
+# The map, creature encounters and vegetation use the same borders.
+static func region_at(p: Vector3) -> int:
+	if p.x*p.x+p.z*p.z < 1350.*1350.:
+		return 0
+	if absf(p.x) < .55*absf(p.z):
+		return 2 if p.z<0 else 5
+	if p.x<0:
+		return 1 if p.z<0 else 6
+	return 3 if p.z<0 else 4
+
+func arrive(index: int):
+	var row: Array = WORLD.data.realms[index]
+	var p := Vector3(row[5],row[7]+.16,row[6])
+	# Install the destination floor before moving the character or the camera.
+	_patch(terrain,p,97)
+	player.global_position = p
+	player.velocity = Vector3.ZERO
+	var yaw := SPAWN_YAW if index==0 else (PI if index==6 else 0.)
+	player.spring_arm.rotation = Vector3(-.24 if index==0 else (.045 if index==3 else -.095),yaw,0)
+	player.avatar.rotation.y = PI+yaw
+	player.reset_physics_interpolation()
 
 func _material(shader: Shader) -> ShaderMaterial:
 	var mat := ShaderMaterial.new()
@@ -134,7 +162,7 @@ func _meadow(flowers: bool):
 	mat.set_shader_parameter("blades",preload("res://assets/models/vale/blades.png"))
 	node.layers = 2 # Never pay for near grass in the water reflection.
 	node.multimesh = mm
-	node.custom_aabb = AABB(Vector3(-1792,0,-1792),Vector3(3584,160,3584))
+	node.custom_aabb = AABB(Vector3(-EXTENT,0,-EXTENT),Vector3(2*EXTENT,160,2*EXTENT))
 	node.material_override = mat
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(node)
@@ -148,14 +176,14 @@ func _plane(width: float, cuts: int, shader: Shader) -> MeshInstance3D:
 	node.mesh = mesh
 	node.material_override = _material(shader)
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	node.custom_aabb = AABB(Vector3(-1792,-40,-1792),Vector3(3584,1200,3584))
+	node.custom_aabb = AABB(Vector3(-EXTENT,-40,-EXTENT),Vector3(2*EXTENT,1200,2*EXTENT))
 	add_child(node)
 	return node
 
 func _lake():
-	var water := _plane(2200,0,preload("res://shaders/vale_river.gdshader"))
+	var water := _plane(2*EXTENT,0,preload("res://shaders/vale_river.gdshader"))
 	water.name = "Lake"
-	water.custom_aabb = AABB(Vector3(-980,-.15,-164),Vector3(1960,.3,622))
+	water.custom_aabb = AABB(Vector3(-EXTENT,-.15,-EXTENT),Vector3(2*EXTENT,.3,2*EXTENT))
 	# Reuse the game's planar mirror for the skyline, hulls and arches.
 	# Skip nearby foliage and props in this smaller secondary view.
 	mirror = preload("res://scripts/glass_reflection.gd").new()
@@ -175,8 +203,16 @@ func _lake():
 	steps.fill(Vector4(0.,0.,20.,0.))
 
 func _height(x: float, z: float) -> float:
-	var p := data.get_pixel(clampi(roundi(x*.5)+896,0,1792),clampi(roundi(z*.5)+896,0,1792))
+	var p := data.get_pixel(clampi(roundi((x+EXTENT)*.5),0,EXTENT),clampi(roundi((z+EXTENT)*.5),0,EXTENT))
 	return (p.r*256.+p.g)*(255./32.)-32.
+
+# Match the filtered watershed sample between grid points for props on slopes.
+func ground_height(p: Vector3) -> float:
+	var x := floorf(p.x*.5)*2.
+	var z := floorf(p.z*.5)*2.
+	var t := (p.x-x)*.5
+	return lerpf(lerpf(_height(x,z),_height(x+2,z),t),
+		lerpf(_height(x,z+2),_height(x+2,z+2),t),(p.z-z)*.5)
 
 # A moving patch gives full terrain collision without a multi-million point physics mesh.
 func _patch(node: CollisionShape3D, at: Vector3, width: int):
@@ -200,6 +236,9 @@ func _physics_process(delta):
 	# Wind ripples remain full-rate. Reuse the projected lake view for a
 	# second frame when the player is well above the waterline.
 	mirror.update_interval = 2 if player.camera.global_position.y>16. else 1
+	# The oasis, delta and original lake share a single planar reflection.
+	var wet := (absf(p.x)<1420 and absf(p.z)<1080) or (p.x>1240 and p.z>0) or p.distance_to(Vector3(-2870,0,-1640))<930.
+	mirror.camera_y_max = 180. if wet else -1.
 	# Remember a few water contacts so old rings stay at the footfall.
 	if p.y<.03 and p.y>-.99 and p.distance_to(last_step)>.82:
 		steps[step_index] = Vector4(p.x,p.z,0.,1.)
@@ -213,7 +252,12 @@ func _physics_process(delta):
 	if rippling:
 		lake.set_shader_parameter("footfalls",steps)
 	if not player.get_node("Spaceport").hall:
-		if maxf(absf(p.x),absf(p.z)) > EXTENT-28 or p.y < -18:
+		# Keep the world edge walkable without snapping an explorer back home.
+		if maxf(absf(p.x),absf(p.z)) > EXTENT-28:
+			p.x = clampf(p.x,28-EXTENT,EXTENT-28)
+			p.z = clampf(p.z,28-EXTENT,EXTENT-28)
+			player.global_position = p
+		if p.y < -18:
 			player.global_position = SPAWN
 			player.velocity = Vector3.ZERO
 			p = SPAWN
@@ -256,24 +300,24 @@ func _put(kind: String, p: Vector3, scale_factor := 1., yaw := 0., style := 0, g
 		batches[key] = []
 	batches[key].append(Transform3D(Basis(Vector3.UP,yaw).scaled(Vector3.ONE*scale_factor),p))
 
-func _draw_batches():
+func _draw_batches(parent: Node = self):
 	for key in batches:
 		var kind: String = key[0]
 		var transforms: Array = batches[key]
 		var tree := kind in TREES
-		var limit := 117. if tree else 0.
+		var limit := 117. if tree else (2350. if key[1]>=3 else 0.)
 		if kind=="Thicket":
 			limit = 184.
 		elif kind=="Boulder":
 			limit = 248.
 		elif kind in ["Well","Bench","Market"]:
 			limit = 160.
-		_instances(kind,key[1],transforms,0.,limit)
+		_instances(kind,key[1],transforms,0.,limit,parent)
 		if tree:
-			_instances(kind+"Far",0,transforms,117.,1320.)
+			_instances(kind+"Far",0,transforms,117.,1320.,parent)
 	batches.clear()
 
-func _instances(kind: String, style: int, transforms: Array, start: float, end: float):
+func _instances(kind: String, style: int, transforms: Array, start: float, end: float, parent: Node):
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.mesh = meshes.Boulder if kind=="Reef" else meshes[kind]
@@ -291,7 +335,7 @@ func _instances(kind: String, style: int, transforms: Array, start: float, end: 
 	node.visibility_range_end_margin = 0.
 	if start > 0.:
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(node)
+	parent.add_child(node)
 
 func _groves():
 	for item in PLANTING.data:
@@ -330,7 +374,7 @@ func _bridge():
 	for s in [-1,1]:
 		_box(Vector3(64+s*5.42,8.58,112),Vector3(.34,1.16,144))
 	# A shallow wading floor lets players reach either beach if they leave the bridge.
-	_box(Vector3(0,-1.23,0),Vector3(3584,1,3584))
+	_box(Vector3(0,-1.23,0),Vector3(2*EXTENT,1,2*EXTENT))
 
 func _turret(kind: String, at: Vector3, s: float, style: int):
 	_put(kind,at,s,0.,style)
@@ -346,8 +390,7 @@ func _house(kind: String, at: Vector3, s: float, yaw: float, style: int):
 		size = Vector3(18,21,24)
 	_box(at+Vector3.UP*size.y*s*.46,size*s,yaw)
 
-func _kingdom(style: int):
-	var c: Vector3 = CAPITALS[style]
+func _kingdom(style: int, c: Vector3, design: int):
 	# Four open city gates connect the avenues. Western battlements and
 	# eastern observatories have different silhouettes above the town roofs.
 	for i in 4:
@@ -364,7 +407,9 @@ func _kingdom(style: int):
 				_put("Wall",panel,1.,yaw,style)
 				if j%3==0:
 					_put("Pennon",panel,1.,yaw,style)
-			_turret("Spear" if style==0 else "Guard",gate+b.x*s*10,.76 if style==0 else 1.32,style)
+			_turret("Spear" if design==0 else "Guard",gate+b.x*s*10,.76 if design==0 else 1.32,style)
+			if style>=3:
+				_box(gate+b.x*s*6.79+Vector3.UP*5,Vector3(2.5,12,4.4),yaw)
 			_turret("Guard",gate+b.x*s*50,.91,style)
 			_put("Lamp",gate+b.x*s*5.7+b.z*3.,1.,yaw,style)
 	for sx in [-1,1]:
@@ -395,17 +440,17 @@ func _kingdom(style: int):
 	var keep := c+Vector3(0,0,-36)
 	_house("Hall",keep,2.1,0.,style)
 	_put("Rosette",keep+Vector3(0,0,25.58),1.,0.,style)
-	var spire: String = ["Crown","Guard","Luna"][style]
-	_turret(spire,keep+Vector3(0,0,-14),[2.75,4.75,3.62][style],style)
+	var spire: String = ["Crown","Guard","Luna"][design]
+	_turret(spire,keep+Vector3(0,0,-14),[2.75,4.75,3.62][design],style)
 	for side in [-1,1]:
 		_house("Hall",keep+Vector3(side*29,0,-3),1.32,0.,style)
 		for t in [Vector3(17,1.65,19),Vector3(28,1.86,-14),Vector3(40,1.1,8)]:
 			var kind := spire if t.x!=40 else "Spear"
-			var factor: float = [1.,2.,1.29][style]
+			var factor: float = [1.,2.,1.29][design]
 			_turret(kind,keep+Vector3(t.x*side,0,t.z),t.y*factor if kind!="Spear" else t.y,style)
 		for z in [-22,0,25]:
 			_turret("Spear",keep+Vector3(11*side,0,z),1.62 if z<0 else 1.06,style)
-	if style==1:
+	if design==1:
 		_turret("Crown",keep+Vector3(0,0,-15),1.94,style)
 
 func _countryside():

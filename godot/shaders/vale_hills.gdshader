@@ -15,7 +15,7 @@ vec2 grid(vec2 q, vec2 eye) {
     vec2 step_size = exp2(1.0+step(40.,k)+step(68.,k)+step(106.,k)+step(166.,k)+step(194.,k));
     vec2 offset = 2.*(k+max(k-40.,0.)+2.*max(k-68.,0.)+4.*max(k-106.,0.)
         +8.*max(k-166.,0.)+16.*max(k-194.,0.));
-    return clamp(round(eye/step_size)*step_size+sign(q)*offset,vec2(-1792.),vec2(1792.));
+    return clamp(round(eye/step_size)*step_size+sign(q)*offset,vec2(-4094.),vec2(4094.));
 }
 
 void vertex() {
@@ -64,12 +64,40 @@ void fragment() {
     col*=mix(1.,clamp(.96+convex*.21,.65,1.1),alpine);
     float strand=1.-smoothstep(.31,3.8,pos.y+2.6*(b.r-.5));
     float path=smoothstep(.23,.71,data.b+.46*(b.r-.5)+.27*(c.g-.5));
+    vec4 zone=regions(p);
+    // Fine rippled sand, orange beds of sandstone and wind-polished caps.
+    float grain=.53+.42*seams+.22*c.g+.19*a.r;
+    float ripple=sin(p.x*11.+p.y*5.2+5.*b.b+.72*c.r);
+    vec3 dune=mix(vec3(.59,.245,.072),vec3(.99,.713,.348),.32*a.g+.54*b.b+.12*c.r);
+    dune*=grain+.067*ripple*(1.-smoothstep(6.,21.,d));
+    vec3 mesa=mix(vec3(.255,.062,.032),vec3(.723,.36,.15),.53+.31*sin(pos.y*.64+ledge.g*4.))*relief;
+    col=mix(col,mix(dune,mesa,smoothstep(.085,.29,1.-n.y)),zone.x);
+    // Incandescent streams follow the cone down from the broken lip.
+    if (zone.y>0.) {
+        vec2 vent=p-vec2(2640.,-2570.);
+        float radius=length(vent);
+        float angle=atan(vent.y,vent.x);
+        float vein=abs(sin(6.*angle+.58*sin(radius*.019)+1.4*a.b+.34*b.r));
+        float channel=(1.-smoothstep(.033,.14,vein))*(1.-smoothstep(540.,925.,radius+115.*a.g));
+        float heat=max(channel,1.-smoothstep(86.,113.,radius+13.*b.g));
+        float fire=texture(pigment,vec2(.033*p.x,.051*pos.y+.028*p.y+.043*TIME)).r;
+        heat*=zone.y*(1.-path);
+        col=mix(col,mix(vec3(.026,.019,.033),vec3(.237,.084,.047),a.g*b.b*1.52)*relief*grain*(.45+.95*stones.r),zone.y);
+        EMISSION=heat*mix(vec3(1.05,.043,.005),vec3(5.,1.24,.037),smoothstep(.28,.78,fire+.24*c.r));
+    }
+    vec3 heath=mix(vec3(.051,.114,.144),vec3(.302,.18,.424),pasture)*grain;
+    col=mix(col,mix(heath,cliff*vec3(.84,.78,1.3),rock*.77),zone.z);
+    float roses=zone.w*step(0.,p.y);
+    col=mix(col,mix(meadow*vec3(1.38,1.06,1.),vec3(.59,.24,.31)*grain,smoothstep(.48,.84,a.b+.28*b.g)),roses*(1.-rock*.58));
+    col=mix(col,vec3(.68,.81,.93)*grain,zone.w*step(p.y,0.)*smoothstep(110.,223.,altitude)*smoothstep(.45,.87,n.y));
     vec3 sand=mix(vec3(.166,.107,.068),vec3(.48,.361,.21),b.b*.54+c.r*.46);
+    sand*=vec3(1.)+zone.x*vec3(.22,.03,-.15)+zone.y*vec3(.08,-.28,-.38);
     sand*=.52+.72*stones.r+.17*smoothstep(.34,.58,c.g);
     col=mix(col,sand,max(path,strand));
     col*=.55+.45*smoothstep(.05,.87,pos.y);
     float paved=city(p);
     float axis=min(abs(p.x-64.),min(abs(p.x+556.),abs(p.x-612.)));
+    if(length(p)>1300.) axis=abs(p.x-(abs(p.x)<1000.?0.:(p.y<0.?(p.x<0.?-2500.:2410.):(p.x<0.?-2420.:2440.))));
     float kerb=1.-smoothstep(.11,.15,abs(axis-5.8));
     float verge=smoothstep(5.72,5.75,axis);
     vec4 stone=texture(masonry,mix(p,p.yx,verge)/4.3,-.48);
@@ -77,6 +105,13 @@ void fragment() {
     paving*=(.15+stone.r*1.27)*(.62+.52*b.b)*(.86+.24*c.r);
     paving*=1.-.24*verge-.48*kerb;
     col=mix(col,paving,paved);
+    // Soft reflected crystal light along both underground paths.
+    if(zone.z>0.){
+        vec2 cave=p.x < -2900. ? abs(p-vec2(-3330.,2500.))/.74 : abs(p-vec2(-2420.,2370.));
+        float vault=(1.-smoothstep(163.,201.,cave.y))*(1.-smoothstep(21.,52.,cave.x));
+        vec3 glow=mix(vec3(.027,.119,.196),vec3(.125,.042,.183),a.b);
+        EMISSION+=glow*vault*(.22+.78*stones.r)*(.41+.6*b.b);
+    }
     vec2 bump=mix(stones.gb,stone.gb,paved)*2.-1.;
     bump*=mix(.12,.43,max(paved,max(strand,path)))*(1.-smoothstep(27.,89.,d));
     NORMAL=normalize(mat3(VIEW_MATRIX)*(n+vec3(bump.x,0.,bump.y)));

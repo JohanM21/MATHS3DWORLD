@@ -1,12 +1,19 @@
 ﻿extends Node
 # One concourse outside the playable map. Keep the current world and XP alive
 # during visits. Arithmetic and Sunvale travel as separate scenes.
-const HUB := Vector3(3000, 500, 0)
+const HUB := Vector3(9500, 500, 0) # Beyond the expanded Sunvale terrain and far plane.
 const NAMES := ["Arithmetic", "Algebra", "Analysis", "Discrete Maths", "Geometry & Topology", "Meridian City"]
-const LAND := [Vector3(0,1,0), Vector3(0,0.3,36), Vector3(0,33.3,90), Vector3(0,13,340), Vector3(-250,60.3,0), Vector3(0,.15,144)]
+# The first six entries correspond to Astra's gates. Sunvale can also land
+# directly at the flight threshold, in the temple aisle or on the sand
+# beneath Astra's airborne Discrete arrival (ground y = 3.51).
+enum Landing { ARITHMETIC, ALGEBRA, ANALYSIS, DISCRETE, GEOMETRY, MERIDIAN, FRACTAL, TEMPLE, DUNES }
+const LAND := [Vector3(0,1,0), Vector3(0,0.3,36), Vector3(0,33.3,90), Vector3(0,13,340),
+	Vector3(-250,60.3,0), Vector3(0,.15,144), Vector3(0,33.15,260.1), Vector3(0,34.55,-24),
+	Vector3(0,3.72,340)]
 const CITY := "res://scenes/regions/Meridian.tscn"
 const MAIN := "res://scenes/Main.tscn"
 const ALG := "res://scenes/regions/Algebra.tscn"
+const DUNGEON := "res://scenes/regions/SunvaleDungeon.tscn"
 const VALE := "res://scenes/regions/Sunvale.tscn"
 const INK := Color("111d35")
 const STEEL := Color("465579")
@@ -58,8 +65,13 @@ func _arrival():
 func _land(index: int):
 	player.global_position = LAND[index]
 	player.velocity = Vector3.ZERO
-	player.spring_arm.rotation = Vector3(-.2, PI if index in [2,3] else 0., 0)
-	if index >= 4:
+	var face_south := index in [Landing.ANALYSIS,Landing.DISCRETE,Landing.DUNES]
+	player.spring_arm.rotation = Vector3(-.2, PI if face_south else 0., 0)
+	if index == Landing.FRACTAL:
+		player.spring_arm.rotation = Vector3(0,PI,0)
+	elif index == Landing.TEMPLE:
+		player.spring_arm.rotation = Vector3(.12,PI,0)
+	elif index in [Landing.GEOMETRY,Landing.MERIDIAN]:
 		player.spring_arm.rotation = Vector3(-.075, PI/2 if index == 4 else 0., 0)
 		# A flight can bypass the lift in either direction. Park it at the
 		# arrival level so the traveller can always walk the route back.
@@ -114,6 +126,11 @@ func _unhandled_key_input(event):
 				_travel(target,gate)
 	if event.keycode == KEY_T:
 		get_viewport().set_input_as_handled()
+
+# Walking through a portal uses the same scene handoff and XP as boarding.
+func enter_from_sunvale(destination: Landing):
+	if not travelling and not hall:
+		_travel(DUNGEON,destination)
 
 func _travel(target: String, destination := -1):
 	var tree := get_tree()

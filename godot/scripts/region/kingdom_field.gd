@@ -30,6 +30,16 @@ var _skins := _materials()
 var _pending := {}
 var _time := 0.0
 var _retry_after := {}
+@onready var _dungeons = $"../Dungeons"
+var _subjects := [null,preload("res://scripts/math/number_theory_problems.gd").new(),
+	preload("res://scripts/math/analysis_problems.gd").new(),preload("res://scripts/math/algebra_problems.gd").new(),
+	preload("res://scripts/math/probability_problems.gd").new(),preload("res://scripts/math/discrete_problems.gd").new(),
+	preload("res://scripts/math/geometry_problems.gd").new()]
+var _region := 0
+
+func _ready() -> void:
+	super._ready()
+	_subjects[0] = _generator
 
 
 func _spawn(p: MathProblem, min_distance: float) -> void:
@@ -46,6 +56,16 @@ func _physics_process(delta: float) -> void:
 	_time += delta
 	var eye := get_viewport().get_camera_3d().global_position
 	var here := _player.global_position
+	var region: int = get_parent().region_at(here)
+	if region != _region and not _active:
+		# Change the questions together at the border, preserving XP and tiers.
+		_region = region
+		_generator = _subjects[region]
+		_retry_after.clear()
+		_dismissed = null
+		for p in _problems:
+			if p.visible and p.is_available():
+				_spawn(p,min_spawn_distance)
 	for i in _problems.size():
 		var p := _problems[i]
 		if p.visible and p.is_available() and p.global_position.distance_to(here) > 32.0:
@@ -91,12 +111,17 @@ func _place(i: int, p: MathProblem, spot: Vector3, eye: Vector3) -> void:
 		# The anchor sits just clear of ears, antlers or halo. Lift by half
 		# the hologram height plus room for independent bobbing.
 		var anchor := body.find_child("CardAnchor",true,false) as Node3D
-		p.float_height = anchor.position.y * species[2] + p.card_height * 0.36 + species[3]
 		p.card_scale = 0.55
+		p.float_height = anchor.position.y * species[2] + p.card_height * 0.36 + species[3]
+		# A crested card hangs its pendant below the border: lift it by that
+		# much (scaled) so the jewel clears ears and horns. Tier is fixed per slot.
+		if title_crests:
+			p.float_height += MathProblem.crest_drop(species[1]) * p.card_scale
 		p.wander_speed = 0.0
 		p.probe_height = 0.3
 	var tier: int = species[1]
-	p.setup(_generator.generate(_rng,tier),spot,_tier_color(tier),_tier_glyph(tier),tier == 3)
+	p.setup(_generator.generate(_rng,tier),spot,_tier_color(tier),_tier_glyph(tier),tier == 3,
+		tier if title_crests else 0)
 	body.rotation.y = atan2(eye.x-spot.x,eye.z-spot.z)
 	p.get_node("Pivot").rotation.y = body.rotation.y
 
@@ -106,9 +131,11 @@ func _find_ground(i: int, p: MathProblem, here: Vector3, minimum: float) -> Vect
 	var space := get_world_3d().direct_space_state
 	for attempt in 12:
 		var offset := Vector2.from_angle(_rng.randf()*TAU) * _rng.randf_range(maxf(minimum,9.0),23.0)
-		if attempt == 0 and i < GREETING.size() and not p.has_node("Creature"):
+		if attempt == 0 and i < GREETING.size() and not p.has_node("Creature") and not _dungeons.test_at_spawn:
 			offset = GREETING[i]
 		var point := here + view.x*offset.x - view.z*offset.y
+		if _dungeons.blocks_encounter(point):
+			continue
 		var clear := true
 		for other in _problems:
 			if other.visible and Vector2(other.global_position.x-point.x,other.global_position.z-point.z).length() < 3.65:
@@ -117,14 +144,15 @@ func _find_ground(i: int, p: MathProblem, here: Vector3, minimum: float) -> Vect
 		if not clear:
 			continue
 		# Reject roofs, water and steep banks on the moving terrain patch.
-		var ray := PhysicsRayQueryParameters3D.create(point+Vector3.UP*24,point+Vector3.DOWN*24)
+		# Start below the vaulted crystal roof so encounters can appear inside.
+		var ray := PhysicsRayQueryParameters3D.create(point+Vector3.UP*12,point+Vector3.DOWN*24)
 		ray.exclude = p.ray_exclude
 		var hit := space.intersect_ray(ray)
 		if not hit or hit.collider != get_parent().ground or hit.position.y <= 0.15 or hit.normal.y <= 0.82:
 			continue
 		var owner_id: int = hit.collider.shape_find_owner(hit.shape)
 		var surface: CollisionShape3D = hit.collider.shape_owner_get_owner(owner_id)
-		if surface.shape is HeightMapShape3D:
+		if surface.shape is HeightMapShape3D or surface.is_in_group(&"sunvale_trail"):
 			return hit.position
 	return Vector3.INF
 
