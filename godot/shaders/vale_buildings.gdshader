@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode cull_disabled, diffuse_burley;
+#include "res://shaders/vale_reveal.gdshaderinc"
 uniform sampler2D masonry : filter_linear_mipmap,repeat_enable;
 uniform sampler2D oak : filter_linear_mipmap,repeat_enable;
 uniform sampler2D pigment : filter_linear_mipmap,repeat_enable;
@@ -16,6 +17,8 @@ void vertex(){
     // Sample the shared edge by position so adjacent cloth strips stay sewn.
     if(kind==4.) VERTEX.y+=smoothstep(.15,2.,local.y)*.065*
         sin(2.4*TIME+local.x*2.+local.z*1.3+tint*8.);
+    // POP-IN: each building settles in/out on its own distance (vale_reveal).
+    VERTEX*=reveal_amount(MODEL_MATRIX[3].xyz);
 }
 void fragment(){
     vec3 n=abs(face);

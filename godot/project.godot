@@ -60,3 +60,7 @@ sky_time={
 "type": "float",
 "value": 0.0
 }
+vale_eye={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}

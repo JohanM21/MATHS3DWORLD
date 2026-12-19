@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode diffuse_burley;
 #include "res://shaders/vale_wind.gdshaderinc"
+#include "res://shaders/vale_reveal.gdshaderinc"
 uniform sampler2D pigment : filter_linear_mipmap,repeat_enable;
 uniform sampler2D masonry : filter_linear_mipmap_anisotropic,repeat_enable;
 uniform sampler2D oak : filter_linear_mipmap,repeat_enable;
@@ -28,6 +29,8 @@ void vertex() {
     if (kind==16.) {
         VERTEX.x+=.105*abs(local.x)*sin(2.42*TIME+wp.y*.59+wp.z*.82);
     }
+    // POP-IN: each batched prop settles in/out on its own distance (vale_reveal).
+    VERTEX*=reveal_amount(MODEL_MATRIX[3].xyz);
 }
 void fragment() {
     vec3 n=normalize(wn);

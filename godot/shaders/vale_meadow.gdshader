@@ -5,19 +5,26 @@ render_mode cull_disabled, diffuse_lambert, specular_disabled;
 uniform sampler2D blades : filter_linear_mipmap,repeat_disable;
 uniform bool flowers = false;
 uniform vec3 walker;
+// POP-IN: grass is drawn as two camera-wrapped rings. The inner one is dense;
+// the outer one (sunvale.gd `_meadow(.., true)`) uses fewer, larger clumps and
+// grows in exactly where the inner ring thins out, so grass no longer appears
+// 14-21 m from the camera. band = fade-in start/end, fade-out start/end (m).
+uniform float tile = 42.;
+uniform vec4 band = vec4(.39,1.32,14.,21.);
+uniform float clump = 1.;
 varying vec3 paint;
 varying float glint;
 void vertex() {
     // Recycle individual clumps beyond the fade radius. Roots remain still.
-    vec2 sample_pos=INSTANCE_CUSTOM.xy*42.;
-    vec2 delta=mod(sample_pos-CAMERA_POSITION_WORLD.xz+21.,42.)-21.;
+    vec2 sample_pos=INSTANCE_CUSTOM.xy*tile;
+    vec2 delta=mod(sample_pos-CAMERA_POSITION_WORLD.xz+tile*.5,tile)-tile*.5;
     vec2 p=CAMERA_POSITION_WORLD.xz+delta;
     vec4 data=field(p);
     float h=elevation(data);
     float seed=INSTANCE_CUSTOM.w;
     float scale=INSTANCE_CUSTOM.z;
     vec3 patch=textureLod(pigment,p*.008,0.).rgb;
-    float size=(1.-smoothstep(14.,21.,length(delta)))*smoothstep(.39,1.32,length(delta));
+    float size=clump*(1.-smoothstep(band.z,band.w,length(delta)))*smoothstep(band.x,band.y,length(delta));
     vec4 zone=regions(p);
     size*=1.-zone.x-zone.y;
     if(zone.z>0.){

@@ -34,6 +34,8 @@ var wind_time := 0.
 var rng := RandomNumberGenerator.new()
 
 func _enter_tree():
+	_was_interpolating = get_tree().physics_interpolation
+	get_tree().physics_interpolation = smooth_physics
 	# Ground must exist before MathField casts the first rays under its cards.
 	add_child(ground)
 	ground.add_child(terrain)
@@ -89,6 +91,9 @@ func _ready():
 	_draw_batches()
 	_meadow(false)
 	_meadow(true)
+	# POP-IN: sparser outer grass ring, 14-46 m (see vale_meadow.gdshader).
+	_meadow(false,true)
+	_meadow(true,true)
 	var realms := preload("res://scripts/region/vale_realms.gd").new()
 	add_child(realms)
 	var atlas := preload("res://scripts/region/vale_atlas.gd").new()
@@ -127,7 +132,9 @@ func _material(shader: Shader) -> ShaderMaterial:
 
 # Crossed grass fans with three bending sections. Each plant stays rooted
 # while the gust travels through its upper leaves and flower heads.
-func _meadow(flowers: bool):
+## outer: the far ring (96 m tile, fewer but 1.6x larger clumps). It grows in
+## while the dense inner ring fades out, then fades out itself by 46 m.
+func _meadow(flowers: bool, outer := false):
 	var tool := SurfaceTool.new()
 	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
 	tool.set_normal(Vector3.UP)
@@ -155,6 +162,8 @@ func _meadow(flowers: bool):
 	mm.use_custom_data = true
 	mm.mesh = tool.commit()
 	mm.instance_count = 3200 if flowers else 12700
+	if outer:
+		mm.instance_count = 1900 if flowers else 9000
 	for i in mm.instance_count:
 		mm.set_instance_transform(i,Transform3D.IDENTITY)
 		mm.set_instance_custom_data(i,Color(rng.randf(),rng.randf(),rng.randf(),rng.randf()))
@@ -162,6 +171,10 @@ func _meadow(flowers: bool):
 	var mat := _material(preload("res://shaders/vale_meadow.gdshader"))
 	meadow.append(mat)
 	mat.set_shader_parameter("flowers",flowers)
+	if outer:
+		mat.set_shader_parameter("tile",96.)
+		mat.set_shader_parameter("band",Vector4(14.,21.,36.,46.))
+		mat.set_shader_parameter("clump",1.6)
 	mat.set_shader_parameter("blades",preload("res://assets/models/vale/blades.png"))
 	node.layers = 2 # Never pay for near grass in the water reflection.
 	node.multimesh = mm
@@ -219,18 +232,68 @@ func ground_height(p: Vector3) -> float:
 
 # A moving patch gives full terrain collision without a multi-million point physics mesh.
 func _patch(node: CollisionShape3D, at: Vector3, width: int):
+	var centre := Vector3(snappedf(at.x,2),0,snappedf(at.z,2))
+	_apply_patch(node,centre,width,_patch_heights(centre,width))
+
+# PERF: the 97x97 height read (~9,400 pixel lookups) is pure data, so the moving
+# patch runs it on a worker thread (Image reads are thread-safe) and only the
+# cheap shape swap happens on the main thread. See _stream_patch().
+func _patch_heights(centre: Vector3, width: int) -> PackedFloat32Array:
+	var heights := PackedFloat32Array()
+	heights.resize(width*width)
+	for j in width:
+		for i in width:
+			heights[j*width+i] = .5*_height(centre.x+2*i-width+1,centre.z+2*j-width+1)
+	return heights
+
+func _apply_patch(node: CollisionShape3D, centre: Vector3, width: int, heights: PackedFloat32Array):
 	var map := HeightMapShape3D.new()
 	map.map_width = width
 	map.map_depth = width
-	var heights := PackedFloat32Array()
-	heights.resize(width*width)
-	node.position = Vector3(snappedf(at.x,2),0,snappedf(at.z,2))
-	node.scale = Vector3.ONE*2
-	for j in width:
-		for i in width:
-			heights[j*width+i] = .5*_height(node.position.x+2*i-width+1,node.position.z+2*j-width+1)
 	map.map_data = heights
+	node.position = centre
+	node.scale = Vector3.ONE*2
 	node.shape = map
+
+# Start the next patch early (32 m of the 96 m half-width) so it is ready long
+# before the player nears the edge; a teleport (> 80 m) still rebuilds at once.
+var _patch_task := -1
+var _patch_result: Array = []
+var _patch_centre := Vector3.ZERO
+func _stream_patch(p: Vector3):
+	if _patch_task >= 0:
+		if not WorkerThreadPool.is_task_completed(_patch_task):
+			return
+		WorkerThreadPool.wait_for_task_completion(_patch_task)
+		_patch_task = -1
+		# Drop a stale patch if arrive() or a respawn moved the player meanwhile.
+		if Vector2(p.x-_patch_centre.x,p.z-_patch_centre.z).length() < 80:
+			_apply_patch(terrain,_patch_centre,97,_patch_result[0])
+	var offset := Vector2(p.x-terrain.position.x,p.z-terrain.position.z).length()
+	if offset > 80:
+		_patch(terrain,p,97)
+	elif offset > 32:
+		_patch_centre = Vector3(snappedf(p.x,2),0,snappedf(p.z,2))
+		_patch_result = [PackedFloat32Array()]
+		var holder := _patch_result
+		var centre := _patch_centre
+		_patch_task = WorkerThreadPool.add_task(func(): holder[0] = _patch_heights(centre,97))
+
+func _exit_tree():
+	if _patch_task >= 0:
+		WorkerThreadPool.wait_for_task_completion(_patch_task)
+		_patch_task = -1
+	get_tree().physics_interpolation = _was_interpolating
+
+# Smooth motion between 60 Hz physics ticks and the 30 FPS render cap, for
+# Sunvale only (lifts in other regions move the player outside physics).
+# Turn off here if anything moved from _process ever looks steppy.
+@export var smooth_physics := true
+var _was_interpolating := false
+
+func _process(_delta):
+	# Shared eye for the per-object fades (vale_reveal.gdshaderinc).
+	RenderingServer.global_shader_parameter_set(&"vale_eye",player.camera.global_position)
 
 func _physics_process(delta):
 	var p: Vector3 = player.global_position
@@ -263,9 +326,9 @@ func _physics_process(delta):
 		if p.y < -18:
 			player.global_position = SPAWN
 			player.velocity = Vector3.ZERO
+			player.reset_physics_interpolation()
 			p = SPAWN
-		if Vector2(p.x-terrain.position.x,p.z-terrain.position.z).length() > 56:
-			_patch(terrain,p,97)
+		_stream_patch(p)
 	wind_time += delta
 	for rotor in rotors:
 		rotor.rotate_object_local(Vector3.BACK,delta*(.37+.065*sin(wind_time*.52)))
@@ -304,7 +367,9 @@ func _put(kind: String, p: Vector3, scale_factor := 1., yaw := 0., style := 0, g
 		batches[key] = []
 	batches[key].append(Transform3D(Basis(Vector3.UP,yaw).scaled(Vector3.ONE*scale_factor),p))
 
-func _draw_batches(parent: Node = self):
+## far_end: where distant tree cards dissolve (vale_realms' wild cells use less,
+## matching the edge of their planting ring so no forest appears at the horizon).
+func _draw_batches(parent: Node = self, far_end := 1320.):
 	for key in batches:
 		var kind: String = key[0]
 		var transforms: Array = batches[key]
@@ -327,29 +392,93 @@ func _draw_batches(parent: Node = self):
 			limit = 160.
 		_instances(kind,key[1],transforms,0.,limit,parent)
 		if tree:
-			_instances(kind+"Far",0,transforms,117.,1320.,parent)
+			_instances(kind+"Far",0,transforms,117.,far_end,parent)
 	batches.clear()
 
 func _instances(kind: String, style: int, transforms: Array, start: float, end: float, parent: Node):
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.mesh = meshes.Boulder if kind=="Reef" else meshes[kind]
-	mm.instance_count = transforms.size()
-	for i in transforms.size():
-		mm.set_instance_transform(i,transforms[i])
-	var node := MultiMeshInstance3D.new()
-	node.multimesh = mm
+	var mesh: Mesh = meshes.Boulder if kind=="Reef" else meshes[kind]
+	# Buildings keep their own mesh materials (null = take them from the mesh).
+	var mat: Material = null
 	if not buildings.has(kind):
-		node.material_override = canopy if kind in TREES or kind=="Thicket" or start>0. else materials[style]
-	if kind in TREES or kind in ["Thicket","Boulder","Well","Bench","Market"]:
-		node.layers = 2
-	node.visibility_range_begin = start
-	node.visibility_range_end = end
+		mat = canopy if kind in TREES or kind=="Thicket" or start>0. else materials[style]
+	for node in spread(mesh,transforms,start,end,parent,mat):
+		if kind in TREES or kind in ["Thicket","Boulder","Well","Bench","Market"]:
+			node.layers = 2
+		if start > 0.:
+			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+## POP-IN + PERF: one batch per spatial tile instead of one per grove/kingdom.
+## Tiles scale with the range (48-320 m) so short-range props are culled in
+## small pieces, while each object still fades on its own distance in the shader
+## (vale_reveal.gdshaderinc). mat = override material, or null to use the mesh's.
+## Returns the new nodes so callers can style them.
+func spread(mesh: Mesh, transforms: Array, start: float, end: float, parent: Node, mat: Material = null) -> Array[MultiMeshInstance3D]:
+	var tile := clampf(end*.3,48.,320.)
+	var tiles := {}
+	for t: Transform3D in transforms:
+		var key := Vector2i(floori(t.origin.x/tile),floori(t.origin.z/tile))
+		if not tiles.has(key):
+			tiles[key] = []
+		tiles[key].append(t)
+	# One cached material copy per (material, range) carries the fade limits.
+	var override := mat
+	var faded := reveal_material(mat if mat else _single_material(mesh),start,end)
+	if faded:
+		override = faded
+	var nodes: Array[MultiMeshInstance3D] = []
+	var reach := mesh.get_aabb().size.length()*.5
+	for key in tiles:
+		var list: Array = tiles[key]
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = mesh
+		mm.instance_count = list.size()
+		var box := AABB(list[0].origin,Vector3.ZERO)
+		var grow := 1.
+		for i in list.size():
+			mm.set_instance_transform(i,list[i])
+			box = box.expand(list[i].origin)
+			grow = maxf(grow,list[i].basis.get_scale().x)
+		var node := MultiMeshInstance3D.new()
+		node.multimesh = mm
+		node.material_override = override
+		_pad_range(node,start,end,box.size.length()*.5+reach*grow)
+		parent.add_child(node)
+		nodes.append(node)
+	return nodes
+
+# The mesh's material when all its surfaces share one (safe to override).
+func _single_material(mesh: Mesh) -> Material:
+	var found: Material = null
+	for s in mesh.get_surface_count():
+		var m := mesh.surface_get_material(s)
+		if s>0 and m!=found:
+			return null
+		found = m
+	return found
+
+var _reveal_cache := {}
+## A copy of `base` with per-object fade limits, or null if its shader has no
+## vale_reveal include. Copies are made at build time only, so per-frame
+## parameter writes on the originals (walker, realm...) never need mirroring.
+func reveal_material(base: Material, start: float, end: float) -> Material:
+	if not base is ShaderMaterial or not base.shader or not base.shader.code.contains("vale_reveal"):
+		return null
+	var key := [base.get_instance_id(),start,end]
+	if not _reveal_cache.has(key):
+		var copy: ShaderMaterial = base.duplicate()
+		copy.set_shader_parameter(&"reveal_begin",start)
+		copy.set_shader_parameter(&"reveal_end",end)
+		_reveal_cache[key] = copy
+	return _reveal_cache[key]
+
+## Node range padded by the tile's radius: Godot measures it from the tile's
+## centre, so the node must outlive its farthest object or the fade is cut short.
+static func _pad_range(node: GeometryInstance3D, start: float, end: float, radius: float):
+	node.visibility_range_begin = maxf(0.,start-radius)
+	node.visibility_range_end = end+radius if end>0. else 0.
 	node.visibility_range_begin_margin = 0.
 	node.visibility_range_end_margin = 0.
-	if start > 0.:
-		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	parent.add_child(node)
 
 func _groves():
 	for item in PLANTING.data:

@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode diffuse_lambert, specular_disabled, cull_disabled;
 #include "res://shaders/vale_wind.gdshaderinc"
+#include "res://shaders/vale_reveal.gdshaderinc"
 uniform sampler2D pigment : filter_linear_mipmap,repeat_enable;
 uniform sampler2D leaves : filter_linear_mipmap,repeat_disable;
 uniform sampler2D woodland : filter_linear_mipmap,repeat_disable;
@@ -10,6 +11,8 @@ varying float openness;
 varying float tint;
 varying float exposure;
 varying flat float kind;
+// Per-tree presence (vale_reveal): 1 shown, 0 hidden; dithered in fragment().
+varying flat float reveal;
 void vertex() {
     kind=floor(UV.x+.001);
     float size=length(MODEL_MATRIX[1].xyz);
@@ -20,6 +23,7 @@ void vertex() {
     float wind=breeze(anchor.xz,TIME);
     float sway=wind*height*height*.00191;
     exposure=smoothstep(.8,11.,height);
+    reveal=reveal_amount(anchor);
     if (kind>=12.) {
         // A camera-facing projection of the same branches replaces the full
         // tree in distant groves. Keep trunks vertical on pitched views.
@@ -41,8 +45,13 @@ void vertex() {
         }
         VERTEX+=transpose(mat3(MODEL_MATRIX))*vec3(1.,0.,.31)*sway/size;
     }
+    // PERF: a tree fully outside its own range collapses to a point (no pixels).
+    if (reveal<=0.) VERTEX=vec3(0.);
 }
 void fragment() {
+    // POP-IN: near trees dither out exactly where their distant cards dither in.
+    float threshold=reveal_dither(FRAGCOORD.xy);
+    if (kind>=12. ? threshold<1.-reveal : threshold>=reveal) discard;
     vec3 col=COLOR.rgb;
     if (kind>=12.) {
         vec2 st=vec2((UV.x-12.)*.25,UV.y);

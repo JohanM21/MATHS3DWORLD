@@ -235,31 +235,36 @@ def eye(m, bvh, origin, target, rx, ry, rz, iris, up=V((0,0,1)), glints=((-.36,.
         ellipsoid(g, p, Xh, Yh, nl, hr*rx, hr*ry*1.1, rz*.1, lambda x,y,z: WHITE, 16, 8)
     return c, X, Y, Z
 
+# Painted eye looks by creature name: lid tilt, upper and lower lid heights, iris centre and
+# radii, pupil radii, sclera, iris shadow, iris light, lash weight (half-eye units).
+# Module level so other creature scripts (generate_kingdom_species.py) can add their own.
+EYE_STYLES = {
+    'Fractox':   (.59,.54,.85,-.13,.53,1.08,.145,.83,'fff3d4','9c3618','ffc338',.20),
+    'Emberlynx': (.87,.12,.87,-.08,.54,1.09,.21,.65,'fff4d8','046282','50ebff',.27),
+    'Solstag':   (.18,.71,.64,-.10,.72,.89,.52,.155,'fff2c8','a55217','ffd665',.16),
+    'Vespera':   (.38,.83,.97,-.07,.91,1.05,.26,.62,'281036','c53a44','ffcd55',.23),
+    'Iceray':    (.15,.45,.54,0,1,1,.28,.32,'143463','18bded','afffff',.14),
+    'Peapod':    (.0,1.,1.,0,.79,.82,.59,.63,'f9d55f','173f45','36907a',.105),
+    'Budbun':    (-.14,1.,.91,-.16,.68,.94,.41,.69,'fff6ec','702550','fa7892',.16),
+    'Infinitail':(.47,.38,.72,-.14,.47,1.05,.145,.88,'cefaff','0c6591','21f6da',.21),
+}
+EYE_FLICK = {'Fractox','Solstag','Infinitail'}   # softer lid arch + winged outer lash
+EYE_SLIT = {'Fractox','Infinitail'}              # pupil tapers to a point (cat / dragon)
+EYE_SHINE = {'Budbun','Peapod','Vespera'}        # small round catch-light
+
 def portrait_eye(m,bvh,origin,target,rx,ry,outer,up=V((0,0,1))):
     """Paint the eye directly on the face. X always travels toward the temple."""
     loc,normal = hit(bvh,origin,target)
     X,Y,Z = basis(normal*.72+(V(origin)-V(target)).normalized()*.28,up)
     side = 1 if X.dot(outer)>0 else -1
     X *= side
-    # Upper and lower lid profiles, iris centre and radii, pupil radii,
-    # sclera, iris shadow, iris light, lash weight. Coordinates in half-eye units.
-    styles = {
-        'Fractox':   (.59,.54,.85,-.13,.53,1.08,.145,.83,'fff3d4','9c3618','ffc338',.20),
-        'Emberlynx': (.87,.12,.87,-.08,.54,1.09,.21,.65,'fff4d8','046282','50ebff',.27),
-        'Solstag':   (.18,.71,.64,-.10,.72,.89,.52,.155,'fff2c8','a55217','ffd665',.16),
-        'Vespera':   (.38,.83,.97,-.07,.91,1.05,.26,.62,'281036','c53a44','ffcd55',.23),
-        'Iceray':    (.15,.45,.54,0,1,1,.28,.32,'143463','18bded','afffff',.14),
-        'Peapod':    (.0,1.,1.,0,.79,.82,.59,.63,'f9d55f','173f45','36907a',.105),
-        'Budbun':    (-.14,1.,.91,-.16,.68,.94,.41,.69,'fff6ec','702550','fa7892',.16),
-        'Infinitail':(.47,.38,.72,-.14,.47,1.05,.145,.88,'cefaff','0c6591','21f6da',.21),
-    }
-    tilt,high,low,cx,iw,ih,pw,ph,white,shade,light,weight = styles[m.name]
+    tilt,high,low,cx,iw,ih,pw,ph,white,shade,light,weight = EYE_STYLES[m.name]
     ink = H('100e21')
     # Reuse the unlit vertex-colour slot to keep graphic shapes readable in shade.
     paint = m.part('Glow',closed=False,ao=0.)
     def lids(x):
         arch = sqrt(max(0,1-x*x))
-        if m.name in ('Fractox','Solstag','Infinitail'):
+        if m.name in EYE_FLICK:
             arch = (1-x*x)**.81
         if m.name == 'Emberlynx':
             arch = min((1+x)*.96,(1-x)*3.25)
@@ -294,7 +299,7 @@ def portrait_eye(m,bvh,origin,target,rx,ry,outer,up=V((0,0,1))):
         extent = h*sqrt(max(0,1-u*u))
         if m.name=='Iceray':
             extent = h*max(0,1-abs(u))
-        if m.name in ('Fractox','Infinitail') and w==pw:
+        if m.name in EYE_SLIT and w==pw:
             extent = h*max(0,1-abs(u))**.75
         return min(b,max(a,-extent)),max(a,min(b,extent))
     def bands(x):
@@ -309,10 +314,10 @@ def portrait_eye(m,bvh,origin,target,rx,ry,outer,up=V((0,0,1))):
         strip(xs,lambda x:bands(x)[j:j+2],col)
     strip(xs,lambda x:(lids(x)[0]-weight*.58,lids(x)[0]),black)
     strip(xs,lambda x:(lids(x)[1],lids(x)[1]+weight*(1+.42*x)),black)
-    if m.name in ('Fractox','Solstag','Infinitail'):
+    if m.name in EYE_FLICK:
         strip([1+.3*t for t in lin(10)],
               lambda x:(tilt+(x-1)*1.4,tilt+weight*1.42+(x-1)*(1.4-weight*1.42/.3)),black)
-    if m.name in ('Budbun','Peapod','Vespera'):
+    if m.name in EYE_SHINE:
         p = point(cx-.24*side,.29)
         ellipsoid(m.part('Glow',ao=0.),p,X*side,Y,Z,rx*.135,rx*.117,rx*.04,
                   lambda x,y,z:WHITE,12,6)

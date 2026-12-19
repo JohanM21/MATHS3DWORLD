@@ -7,6 +7,7 @@
 [ext_resource type="Texture2D" path="res://assets/models/vale/clouds.png" id="5"]
 [ext_resource type="Script" path="res://scripts/region/kingdom_field.gd" id="6"]
 [ext_resource type="Script" path="res://scripts/dungeons/sunvale_dungeons.gd" id="7"]
+[ext_resource type="Script" path="res://scripts/region/monster_showcase.gd" id="8"]
 
 [sub_resource type="ShaderMaterial" id="Day"]
 shader = ExtResource("4")
@@ -58,7 +59,15 @@ position = Vector3(-128,88.1,368)
 [node name="MathField" type="Node3D" parent="."]
 script = ExtResource("6")
 problem_count = 17
+tier_weights = PackedFloat32Array(0.6, 0.32, 0.08)
 title_crests = true
 
 [node name="Dungeons" type="Node3D" parent="."]
 script = ExtResource("7")
+
+[node name="MonsterShowcase" type="Node3D" parent="."]
+script = ExtResource("8")
+monsters = Array[String](["res://assets/models/monsters/minuck.glb", "res://assets/models/monsters/cactorial.glb", "res://assets/models/monsters/limguin.glb", "res://assets/models/monsters/toadds.glb", "res://assets/models/monsters/ladybit.glb", "res://assets/models/monsters/escargon.glb", "res://assets/models/monsters/xalamander.glb", "res://assets/models/monsters/primamba.glb", "res://assets/models/monsters/integribex.glb", "res://assets/models/monsters/stochopus.glb", "res://assets/models/monsters/pavonode.glb", "res://assets/models/monsters/tessaleon.glb", "res://assets/models/monsters/zetaphinx.glb", "res://assets/models/monsters/matrigon.glb", "res://assets/models/monsters/bellugauss.glb", "res://assets/models/monsters/icosacorn.glb"])
+spots = Array[Vector2]([Vector2(-4.8, -2.4), Vector2(-3.2, -2.4), Vector2(-1.6, -2.4), Vector2(1.6, -2.4), Vector2(3.2, -2.4), Vector2(4.8, -2.4), Vector2(-5.1, -0.6), Vector2(-3.1, -0.6), Vector2(-1.05, -0.6), Vector2(1.05, -0.6), Vector2(5.1, -0.6), Vector2(3.1, -0.6), Vector2(-5.6, 3.2), Vector2(-2.9, 3.2), Vector2(2.9, 3.2), Vector2(5.6, 3.2)])
+sizes = Array[float]([1.35, 1.3, 1.25, 1.35, 1.3, 1.3, 1.45, 1.3, 1.2, 1.2, 1.1, 1.35, 1.25, 1.1, 1.05, 1.0])
+hover = Array[float]([0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.14, 0.0])

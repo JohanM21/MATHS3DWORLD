@@ -19,10 +19,14 @@ extends Node3D
 @export var player_path: NodePath = ^"../Player"
 ## Turn the monsters toward the spawn camera (best showcase view) instead of toward the player.
 @export var face_camera := true
+## Cards of a field that asks blocks_encounter() keep this far (m) clear of each monster's footprint.
+@export var clearance := 1.5
 
 var _bodies: Array[Node3D] = []
 var _rest: Array[float] = []
 var _size: Array[float] = []
+var _reach: Array[float] = []   # footprint radius of each monster (m, scaled)
+var _placed := false            # lineup stood up (it waits for the spawn view first)
 var _time := 0.
 
 
@@ -49,8 +53,11 @@ func _ready() -> void:
 		body.look_at(eye, Vector3.UP, true)
 		var k: float = sizes[i] if i < sizes.size() else 1.
 		body.scale = Vector3.ONE*k
+		var reach := 0.5
 		for node in body.find_children("*", "MeshInstance3D", true, false):
 			var mi := node as MeshInstance3D
+			var box := mi.get_aabb()
+			reach = maxf(reach, maxf(box.size.x, box.size.z)*.5*k)
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 			for s in mi.mesh.get_surface_count():
 				var src := mi.mesh.surface_get_material(s)
@@ -59,6 +66,20 @@ func _ready() -> void:
 		_bodies.append(body)
 		_rest.append(body.position.y)
 		_size.append(body.scale.x)
+		_reach.append(reach)
+	_placed = true
+
+
+## True when point lies on a showcased monster (same interface as the Sunvale dungeons),
+## so a maths field can keep its cards from spawning inside the lineup.
+func blocks_encounter(point: Vector3) -> bool:
+	if not _placed:
+		return true   # lineup not stood up yet: the field simply retries a moment later
+	for i in _bodies.size():
+		var d := _bodies[i].global_position - point
+		if Vector2(d.x, d.z).length() < _reach[i] + clearance:
+			return true
+	return false
 
 
 func _process(delta: float) -> void:
@@ -73,13 +94,19 @@ func _process(delta: float) -> void:
 		b.scale = Vector3(1.-breath*.5, 1.+breath, 1.-breath*.5)*_size[i]
 
 
-# Ground height under p: ray down through the region's collision (skipping the player).
+# Ground under p: a ray down through the region's collision (skipping the player), so monsters
+# stand on rocks too; if nothing is hit yet (Sunvale builds terrain collision asynchronously)
+# the region's own ground_height() is used when it has one.
 func _ground(p: Vector3, player: Node3D) -> Vector3:
 	var q := PhysicsRayQueryParameters3D.create(p + Vector3.UP*60., p + Vector3.DOWN*60.)
 	if player is CollisionObject3D:
 		q.exclude = [(player as CollisionObject3D).get_rid()]
 	var hit := get_world_3d().direct_space_state.intersect_ray(q)
-	return hit.position if hit else p
+	if hit:
+		return hit.position
+	if get_parent().has_method("ground_height"):
+		return Vector3(p.x, get_parent().ground_height(p), p.z)
+	return p
 
 
 # Godot materials for the Blender slots (vertex colour 'Col' = albedo with baked AO).

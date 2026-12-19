@@ -1,6 +1,6 @@
 extends Node3D
 ## Cities and skyline landmarks stay fixed. Only the surrounding woodland
-## follows the player, in reproducible cells with their own collision bodies.
+## follows the player, in reproducible cells (collision on the nearest 3x3 only).
 const CELL := 168
 const WILDS := [
 	["Pine","Boulder"],["Butte","Boulder","Boulder"],["Pine","Ice"],
@@ -132,20 +132,33 @@ func _ground_cover():
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(node)
 
+var _haze_settled := -1 # PERF: region whose haze is fully applied (-1 = blending)
 func _light(pos: Vector3,region: int,delta: float):
 	# Haze changes gently on foot. Fast travel cuts straight to local light.
-	var t := 1. if pos.distance_squared_to(last_position)>900. else 1.-exp(-delta*.55)
+	var jump := pos.distance_squared_to(last_position)>900.
+	var t := 1. if jump else 1.-exp(-delta*.55)
 	last_position = pos
+	# PERF: stop rewriting the Environment every frame once the blend is done.
+	if region==_haze_settled and not jump:
+		return
 	var air: Environment = vale.get_node("WorldEnvironment").environment
 	var mist := Color(MIST[region])
+	var ambient := Color("bdcff1").lerp(mist,.34)
+	# Snap the last tiny step so the blend really ends.
+	if absf(air.fog_density-DENSITY[region])<2e-7 and _near(air.fog_light_color,mist) and _near(air.ambient_light_color,ambient):
+		t = 1.
+		_haze_settled = region
 	air.fog_light_color = air.fog_light_color.lerp(mist,t)
 	air.fog_density = lerpf(air.fog_density,DENSITY[region],t)
-	air.ambient_light_color = air.ambient_light_color.lerp(Color("bdcff1").lerp(mist,.34),t)
+	air.ambient_light_color = air.ambient_light_color.lerp(ambient,t)
 	air.ambient_light_energy = lerpf(air.ambient_light_energy,.62,t)
 	var reflection: Environment = vale.mirror._mirror_cam.environment
 	reflection.fog_light_color = air.fog_light_color
 	reflection.fog_density = air.fog_density
 	reflection.background_color = mist.lightened(.36)
+
+func _near(a: Color, b: Color) -> bool:
+	return absf(a.r-b.r)+absf(a.g-b.g)+absf(a.b-b.b) < .002
 
 func _weather():
 	# A single small camera-relative batch for snow, sparks and petals.
@@ -202,18 +215,11 @@ func _formation(kind: String,p: Vector3,s: float,yaw: float,hang := false):
 	crystals[kind].append(Transform3D(b.scaled(Vector3.ONE*s),p))
 
 func _flush(parent: Node):
+	# POP-IN: tiled batches + per-object fade (vale.spread). Same ranges as before.
 	for kind in crystals:
-		var mm := MultiMesh.new()
-		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.mesh = rocks[kind]
-		mm.instance_count = crystals[kind].size()
-		for i in mm.instance_count:
-			mm.set_instance_transform(i,crystals[kind][i])
-		var node := MultiMeshInstance3D.new()
-		node.multimesh = mm
-		node.visibility_range_end = 155. if kind in ["Wagon","Lily","Fungi","Flowers","Planter"] else 1450.
-		node.layers = 2
-		parent.add_child(node)
+		var end := 155. if kind in ["Wagon","Lily","Fungi","Flowers","Planter"] else 1450.
+		for node in vale.spread(rocks[kind],crystals[kind],0.,end,parent):
+			node.layers = 2
 	crystals.clear()
 
 func _solid(mesh: ArrayMesh,c: Vector3,s: float):
@@ -359,6 +365,7 @@ func _process(delta):
 		orbits[i].rotation.y += delta*(.039+.023*(i%3))
 	if vale.player.get_node("Spaceport").hall:
 		drift.visible = false
+		_haze_settled = -1 # the hall may change the air; re-blend on return
 		return
 	var pos: Vector3 = vale.player.global_position
 	var region: int = vale.region_at(pos)
@@ -369,26 +376,105 @@ func _process(delta):
 		drift.material_override.set_shader_parameter("realm",region)
 	var next := Vector2i(floori(pos.x/CELL),floori(pos.z/CELL))
 	if next != center:
+		# On spawn or fast travel the whole ring is new: build it at once (behind
+		# the loading/travel cut) instead of letting the far forest stream in.
+		var leap := center==Vector2i.MAX or (next-center).length_squared()>8
 		center = next
 		pending.clear()
 		for key in cells.keys():
-			if (key-center).length_squared()>31:
-				cells[key].queue_free()
+			if (key-center).length_squared()>KEEP:
+				retiring.append(cells[key])
 				cells.erase(key)
-		for x in range(-5,6):
-			for z in range(-5,6):
+				posts.erase(key)
+		for x in range(-RING,RING+1):
+			for z in range(-RING,RING+1):
 				var key := center+Vector2i(x,z)
-				if cells.has(key) or x*x+z*z>25:
+				if cells.has(key) or x*x+z*z>RING*RING:
 					continue
 				var mid := (Vector2(key)+Vector2.ONE*.5)*CELL
 				if mid.length()>985 and maxf(absf(mid.x),absf(mid.y))<4210:
 					pending.append(key)
 		pending.sort_custom(func(a,b): return (a-center).length_squared()>(b-center).length_squared())
-		# Populate the arrival cell immediately. Spread distant work across frames.
-		while not pending.is_empty() and (pending.back()-center).length_squared()<=2:
-			_plant(pending.pop_back())
-	if not pending.is_empty():
-		_plant(pending.pop_back())
+		# Populate the arrival cells immediately (collision under the player).
+		while not pending.is_empty() and (leap or (pending.back()-center).length_squared()<=2):
+			var key: Vector2i = pending.pop_back()
+			_build(key,_plan(key))
+		_queue_bodies()
+	# PERF: at most one of each costly step per frame, so running across cell
+	# borders never stacks work into a single frame.
+	_stream_cells()
+	if not body_queue.is_empty():
+		_add_body(body_queue.pop_back())
+	if not retiring.is_empty():
+		retiring.pop_back().queue_free()
+
+# PERF + POP-IN: the forest ring reaches past the distant tree cards' fade
+# (CELL_FAR), so no woodland appears at the horizon. Only the 3x3 cells around
+# the player get collision; far cells are visual only.
+const RING := 8          # planted radius, in cells (was 5)
+const KEEP := 81         # squared radius before a cell is unloaded
+const CELL_FAR := 1100.  # distant cards dissolve before the ring's nearest edge
+var retiring: Array[Node] = []
+var posts := {}          # key -> [[position, radius, height], ...]
+var bodies := {}         # key -> StaticBody3D, near cells only
+var body_queue: Array[Vector2i] = []
+var plan_task := -1
+var plan_key := Vector2i.ZERO
+var plan_result: Array = []
+
+func _stream_cells():
+	if plan_task >= 0:
+		if not WorkerThreadPool.is_task_completed(plan_task):
+			return
+		WorkerThreadPool.wait_for_task_completion(plan_task)
+		plan_task = -1
+		# Skip a cell the player has already left behind.
+		if not cells.has(plan_key) and (plan_key-center).length_squared()<=RING*RING:
+			_build(plan_key,plan_result[0])
+	while not pending.is_empty() and cells.has(pending.back()):
+		pending.pop_back()
+	if pending.is_empty():
+		return
+	plan_key = pending.pop_back()
+	plan_result = [{}]
+	var holder := plan_result
+	var key := plan_key
+	plan_task = WorkerThreadPool.add_task(func(): holder[0] = _plan(key))
+
+func _exit_tree():
+	if plan_task >= 0:
+		WorkerThreadPool.wait_for_task_completion(plan_task)
+		plan_task = -1
+
+func _queue_bodies():
+	for key in bodies.keys():
+		if maxi(absi(key.x-center.x),absi(key.y-center.y))>2:
+			bodies[key].queue_free()
+			bodies.erase(key)
+	body_queue.clear()
+	for x in [-1,0,1]:
+		for z in [-1,0,1]:
+			var key := center+Vector2i(x,z)
+			if not bodies.has(key):
+				body_queue.append(key)
+	# The player's own cell first (popped from the back).
+	body_queue.erase(center)
+	body_queue.append(center)
+
+func _add_body(key: Vector2i):
+	if bodies.has(key) or not posts.has(key):
+		return
+	var body := StaticBody3D.new()
+	for post: Array in posts[key]:
+		var shape := CylinderShape3D.new()
+		shape.radius = post[1]
+		shape.height = post[2]
+		var col := CollisionShape3D.new()
+		col.shape = shape
+		col.position = post[0]+Vector3.UP*(shape.height*.5-.4)
+		body.add_child(col)
+	bodies[key] = body
+	add_child(body)
 
 func _reserved(p: Vector3) -> bool:
 	if absf(p.x-2440)<350 and p.z>1680 and p.z<2245:
@@ -419,34 +505,38 @@ func _reserved(p: Vector3) -> bool:
 			return true
 	return false
 
-func _plant(key: Vector2i):
-	var cell := StaticBody3D.new()
-	cells[key] = cell
-	add_child(cell)
-	random.seed = hash(key)
+# PERF: runs on a worker thread. Pure placement maths with its own RNG (same
+# seed as before, so the forest is unchanged); it only reads the height image
+# and layout data and returns plain transforms. Nodes are made in _build().
+func _plan(key: Vector2i) -> Dictionary:
+	var seeded := RandomNumberGenerator.new()
+	var trees := {}  # vale._put batches: [kind, style 0, group] -> transforms
+	var forms := {}  # _formation batches: kind -> transforms
+	var cols: Array = []
+	seeded.seed = hash(key)
 	# Clumps of related species leave clearings between stands.
 	for j in 14:
-		var x := (key.x+random.randf())*CELL
-		var z := (key.y+random.randf())*CELL
+		var x := (key.x+seeded.randf())*CELL
+		var z := (key.y+seeded.randf())*CELL
 		var region: int = vale.region_at(Vector3(x,0,z))
 		var pool: Array = WILDS[region]
 		var count: int = [4,1,4,2,9,12,4][region]
-		var kind: String = pool[random.randi()%pool.size()]
-		if kind=="Butte" and random.randf()<.68:
+		var kind: String = pool[seeded.randi()%pool.size()]
+		if kind=="Butte" and seeded.randf()<.68:
 			kind = "Boulder"
 		if region==1 and absf(x+2870)<280 and absf(z+1640)<224:
 			kind = "Palm"
 			count = 7
 		for k in count:
-			var p := _floor_at(x+random.randfn(0,17),z+random.randfn(0,17))
+			var p := _floor_at(x+seeded.randfn(0,17),z+seeded.randfn(0,17))
 			if maxf(absf(p.x),absf(p.z))>=4080 or p.x*p.x+p.z*p.z<1150000 or p.y<.39:
 				continue
 			if not _clear(p,6) or _reserved(p):
 				continue
 			if p.y>315. and kind=="Pine" or p.y>470. and region==3:
 				continue
-			var s := random.randf_range(.72,1.86)
-			var yaw := random.randf()*TAU
+			var s := seeded.randf_range(.72,1.86)
+			var yaw := seeded.randf()*TAU
 			var radius := .39
 			if rocks.has(kind):
 				if kind=="Butte":
@@ -456,22 +546,34 @@ func _plant(key: Vector2i):
 				elif kind!="Palm":
 					s *= 1.63
 					radius = 1.22
-				_formation(kind,p,s,yaw)
+				if not forms.has(kind):
+					forms[kind] = []
+				forms[kind].append(Transform3D(Basis(Vector3.UP,yaw).scaled(Vector3.ONE*s),p))
 			else:
 				if kind=="Boulder":
 					radius = 1.35
 					s *= 1.77
-				vale._put(kind,p,s,yaw)
+				var batch := [kind,0,Vector2i.ZERO]
+				if not trees.has(batch):
+					trees[batch] = []
+				trees[batch].append(Transform3D(Basis(Vector3.UP,yaw).scaled(Vector3.ONE*s),p))
 			if kind=="Thicket":
 				continue
-			var shape := CylinderShape3D.new()
-			shape.radius = radius*s
-			shape.height = (1.55 if kind=="Boulder" else 5.)*s+.4
+			var height := (1.55 if kind=="Boulder" else 5.)*s+.4
 			if kind=="Butte":
-				shape.height = 17.*s
-			var col := CollisionShape3D.new()
-			col.shape = shape
-			col.position = p+Vector3.UP*(shape.height*.5-.4)
-			cell.add_child(col)
-	vale._draw_batches(cell)
+				height = 17.*s
+			cols.append([p,radius*s,height])
+	return {"trees":trees,"forms":forms,"posts":cols}
+
+# Main thread: turn a plan into batches. Collision comes later, near cells only.
+func _build(key: Vector2i, plan: Dictionary):
+	var cell := Node3D.new()
+	cells[key] = cell
+	posts[key] = plan.posts
+	add_child(cell)
+	vale.batches = plan.trees
+	vale._draw_batches(cell,CELL_FAR)
+	crystals = plan.forms
 	_flush(cell)
+	if maxi(absi(key.x-center.x),absi(key.y-center.y))<=1 and not body_queue.has(key):
+		body_queue.append(key)

@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode cull_disabled, diffuse_burley;
+#include "res://shaders/vale_reveal.gdshaderinc"
 uniform sampler2D granite : filter_linear_mipmap,repeat_enable;
 uniform sampler2D pigment : filter_linear_mipmap,repeat_enable;
 varying vec3 world;
@@ -12,6 +13,8 @@ void vertex(){
     if(kind==3.) VERTEX.x+=UV.y*UV.y*.27*sin(TIME*1.6+world.z*.8+world.x*.6);
     cloth=vec2((abs(VERTEX.x)-5.015)/1.51,UV.y-.5);
     if(kind==4. || kind>=7.) VERTEX.z+=UV.y*(.34*sin(TIME*2.1+world.x*.96+world.y)+.08*sin(world.x*8.+TIME*4.));
+    // POP-IN: each flower, lily or rock grows in on its own distance (vale_reveal).
+    VERTEX*=reveal_amount(MODEL_MATRIX[3].xyz);
 }
 void fragment(){
     if(!FRONT_FACING) NORMAL=-NORMAL;
