@@ -4,7 +4,10 @@ uniform float charge;
 uniform float unlock;
 uniform int mode;
 varying vec3 local;
-void vertex(){local=VERTEX;}
+varying float camera_z;
+void vertex(){
+	camera_z = (inverse(MODELVIEW_MATRIX)*vec4(0.,0.,0.,1.)).z;
+	local=VERTEX;}
 float stroke(float d,float w){
 	float a=clamp(fwidth(d),.005,.09);
 	return 1.-smoothstep(w,w+a,abs(d));
@@ -67,5 +70,5 @@ void fragment(){
 		col*=power*(.35+wave)*smoothstep(0.,1.,z)*(1.-smoothstep(10.,12.,z));
 	}
 	if(mode!=0 && max(col.r,max(col.g,col.b))<.035){discard;}
-	ALBEDO=col;
+	ALBEDO=(mode==0 && camera_z < 0.) ? col*.008 : col;
 }

@@ -60,7 +60,7 @@ CRITICAL: This CLAUDE.md file acts as the ground-truth system map. if you (the A
 
 \\##File(s) :
 
-Engine: Godot 4.7.2 (GDScript). Project lives in `godot/`, main scene currently `godot/scenes/regions/Algebra.tscn` (set back to `scenes/Main.tscn` for Arithmetic Fields).
+Engine: Godot 4.7.2 (GDScript). Project lives in `godot/` and starts in `scenes/regions/Sunvale.tscn`.
 
 Asset pipeline: Blender 5.3 run headless (`blender --background --python <script>`) via scripts in `blender/scripts/`, each exporting a `.glb` directly into `godot/assets/models/`.
 
@@ -106,8 +106,11 @@ Sigma Tower floor 2 (+132 m) uses generate_seraph.py -> seraph.glb. data_arena.g
 SERAPH shaders give the ring and plasma green lighting and the robot reflective black armour. Blender bakes contact shadows into alpha 0.81–1 for both SERAPH shaders.
 SERAPH has a plain smoked visor. Six black ducted-fan scouts (generate_scout.py → sigma_scout.glb) patrol opposite lanes via data_arena.gd. scout.gdshader shades their shared vertex-painted mesh.
 Algebra spawns on water at z 207 facing +Z. Analysis/FractalSea (fractal_sea.gd) blends rotating DNA (fractal_dna.gdshader) into 432p folded chambers with a Julia sky (fractal_flight.gdshader) at z 210-260. ZoneDescent excludes the sea past the well. player.gd wraps flight every 32 chambers (WASD, mouse, Space/Ctrl, Shift, R to return).
-Player.tscn → region/spaceport.gd builds Astra on demand (T enter/return, E board or ask for directions). Six regional gates use LAND coordinates. MathField restores session XP and solved count across Arithmetic scene changes. Off-world departures are scenery.
+Player.tscn → region/spaceport.gd builds Astra on demand (T enter/return, E board). Gates 01–04 serve Arithmetic, Algebra, Analysis and Discrete. Gates 05–06 serve Meridian. MathField carries XP and solved count across scenes.
+
+Meridian.tscn: Gate 06 arrives at the south spaceport (E at street entrance). Walk west to GeometryTopology (Gate 05 upstairs) or east through modules/SigmaTunnel.tscn to the celestial tower. Algebra shares both modules. geometry_lift.gd parks at the arrival level. meridian.gd builds 16 blocks, traffic and North Pier. meridian_road reflects layer 4 at 29% scale. Keep the 80 m grid aligned with the road shader.
+Meridian uses meridian_ads, meridian_tall and meridian_shops atlases for screens and windows. meridian_forge animates the printer lattice and nozzle. meridian_car.gd shares one coupe mesh across charging bays. meridian_mist handles steam and lamp haze.
 generate_astra.py builds Astra’s two wings, skyline (Media anchors), ATC, express, taxis and ships. Match ceiling apertures, planters, radar mounts and pads to spaceport.gd. astra_pad tracks flights. E at either globe lights a blue route in astra_floor (38% mirror).
 
-Sunvale (`scenes/regions/Sunvale.tscn`) spans 3.58 km per side with three kingdoms. `kingdom_field.gd` keeps 17 creatures nearby with overhead arithmetic cards. Nine species across three tiers come from `generate_monsters.py` and `generate_vale_species.py`. `portrait_eye()` projects species-specific eyes onto the face. Plusling keeps its glossy eyes. Tap A to enter via `spaceport.gd` (hold to strafe on QWERTY). Leave via T and an Astra gate. XP and solved count carry over.
+Sunvale (`scenes/regions/Sunvale.tscn`) spans 3.58 km per side with three kingdoms. `kingdom_field.gd` keeps one of each of 17 species nearby with overhead arithmetic cards. Three tiers come from `generate_monsters.py`, `generate_vale_species.py` and `generate_sunvale_wildlife.py`. Plusling keeps its glossy eyes. Tap A to enter via `spaceport.gd` (hold to strafe on QWERTY). Leave via T and an Astra gate. XP and solved count carry over.
 `region/sunvale.gd` and `vale_hills` share lossless watershed.png for 2 m collision and per-pixel slopes. `vale_sky` maps high clouds onto a dome. `vale_wind` drives foliage and cloth. LakeReflection uses `glass_reflection.gd` at 29% scale. Run `generate_vale.py`, `generate_vale_clouds.py` and `generate_vale_surfaces.py` with Blender’s Python. Blender runs `generate_vale_models.py` for sunvale.glb and woodland.png. Rebuild both surfaces and models when changing blossom or leaf masks.

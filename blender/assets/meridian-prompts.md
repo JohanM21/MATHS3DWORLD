@@ -1,0 +1,28 @@
+# Meridian texture prompts
+
+Generated with the built-in imagegen tool. The shaders sample the full atlases directly.
+
+## godot/assets/meridian_ads.png
+
+A single game texture atlas, landscape 3:2 image divided into EXACTLY FOUR EQUAL rectangular landscape advertising posters in an edge-to-edge 2 by 2 grid. Each full-bleed campaign occupies precisely one quadrant, boundaries exactly at 50 percent vertically and horizontally. No gutters, margins, frames or perspective. Flat graphic artwork directly facing viewer. No scene, no actual billboards. Four original and very different high-budget photoreal futuristic corporate ads in a dystopian cyberpunk megacity. Mature, provocative, incredibly sharp luxury tech magazine art direction, graphic asymmetrical layouts, giant highly legible bold typography paired with small realistic branding marks, barcodes, model numbers, elegant dense industrial details. No cartoon style or game logos.
+Top left: very tight photographic crop of a beautiful adult woman's brown eye with intricate silver concentric mechanical iris, titanium temple implants, warm textured skin and black shadows, scarlet diagonal type block with huge white words "IRIS / 09" and secondary "OPTICAL IMPLANTS".
+Top right: black and ivory avant garde cinematic portrait of an uncanny porcelain artificial human head in profile dissolving into horizontal slices of luminous fine wires on pitch black, small acid yellow circular brand mark, luxury ivory letters "VANTA AGI" and "NEVER THINK ALONE".
+Bottom left: product photograph on saturated industrial safety orange, a precision laser metal powder-bed 3D printer head with robotic arms printing an intricate titanium lattice skull, white-hot sparks. Huge black text "FORGE" and "ATOMIC 3D PRINTING".
+Bottom right: divine glowing blue-white monumental artificial intelligence core, a halo of filaments like cathedral vaults surrounding a tiny silhouette of a person in awe, cinematic deep saturated midnight blue. white text "SERAPH ASI" and smaller "BEYOND HUMAN".
+
+## godot/assets/meridian_shops.png
+
+A single landscape 3:2 game texture atlas, showing SIX realistic shop interiors as seen from outside through plate glass windows at night, exactly 2 columns and 3 equal rows, so each panel is a wide cinematic 2.25:1 landscape. Hard cuts at 50% x and 33.33%, 66.66% y. No gutters or borders, no outside building walls, no roads, no sky. These are front orthographic elevation views filling each panel with realistic detailed 3D store interiors in a brutalist, industrial, lived-in cyberpunk megacity at midnight. Each interior seen straight on from eye height, directly across the entire shop from left to right with realistic perspective into the background. Dark near-black shadows interspersed with pools of intense light, realistic photographic clutter, merchandise and deep metallic detail. No people, no large text or names. Distinct compositions.
+Top left panel: glowing warm amber Japanese street ramen bar, small red lanterns, steel pots, wood countertop, stools, steam, overhead exhaust hood, dense little hanging paper menus.
+Top right panel: cool white and cyan surgical prosthetics clinic showroom, anatomical robotic arms, chrome spinal implants, clinical lab stations, screens, overhead circular medical lamps.
+Middle left: dark scarlet-lit electronics repair shop, shelves full of obsolete monitors, motherboards, hanging cables, flickering CRT terminals, dense product detail.
+Middle right: moody golden yellow futuristic convenience store, full shelves crammed with packaged snacks, drinks fridges and vending machines.
+Bottom left: cold blue glowing aisles of a massive high-tech server room with hundreds of little blinking status lights and heavy overhead cable trays.
+Bottom right: orange industrial heavy manufacturing shop, welding sparks, robotic arms, 3D printers, pipes, factory machinery, amber caution stripes. Completely fill the frame with the six window views.
+
+## godot/assets/meridian_tall.png
+
+A horizontal 3:2 game texture atlas of THREE different tall portrait print ads, three exactly equal-width vertical strips side by side, edge to edge, each poster 1:2. No borders, no mockup, no scene, the three graphic designs themselves head on. EXACT columns at 0-33.33%, 33.33-66.66%, 66.66-100%. Striking varied typography, extremely photorealistic sharp photographic imagery, provocative premium fashion advertising from an oppressive, industrial, cyberpunk future city. Three clear large headlines. Small technical labels, barcodes, corporate details.
+LEFT THIRD poster: an adult Japanese woman with a sharp blunt short black bob in profile looking down, high-collared technical black leather jacket, chrome neural implant ports on her neck and behind her ear, several black wires, vivid saturated blood-red background. Large white headline "NEURAL / LINK" in italic sports type at bottom, smaller "MEMORY UPGRADES". Noir, luxury, cinematic.
+MIDDLE THIRD poster: brilliant safety-yellow with huge black ultra condensed bold type "HEAVY" written at the top, "DUTY" below. Hero image chrome black and yellow industrial robotic prosthetic hand making a fist, intricately engineered hydraulic tendons, floats diagonally over the lower two thirds, hard lighting. bottom "TITAN • MK IV".
+RIGHT THIRD poster: an enormous atmospheric glowing teal blue translucent X-ray portrait of a human head with luminous neural pathways bursting like lightning, ghostly duplicated faces in motion, on rich black background. white headline "AFTERLIFE" and "DIGITAL IMMORTALITY" below. Blue turquoise, dramatic and sophisticated fashion editorial. No humans outside the graphic designs, no watermarks, no extra sections.

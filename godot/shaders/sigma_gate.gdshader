@@ -2,7 +2,10 @@ shader_type spatial;
 render_mode unshaded;
 uniform float side;
 varying vec2 panel;
-void vertex(){panel=VERTEX.xy+vec2(side*2.5,0.);}
+varying float camera_z;
+void vertex(){
+	camera_z = (inverse(MODELVIEW_MATRIX)*vec4(0.,0.,0.,1.)).z;
+	panel=VERTEX.xy+vec2(side*2.5,0.);}
 float bar(vec2 p,vec2 a,vec2 b){
 	vec2 v=b-a;
 	return length(p-a-v*clamp(dot(p-a,v)/dot(v,v),0.,1.));
@@ -28,5 +31,5 @@ void fragment(){
 	col+=vec3(.68,1.6,2.)*(1.-smoothstep(.19,.225,s));
 	col+=ice*1.6*(1.-smoothstep(.035,.055,abs(edge-.22)));
 	col*=.08+.92*smoothstep(.018,.04,abs(p.x));
-	ALBEDO=col;
+	ALBEDO= camera_z < 0. ? col*.025 : col;
 }

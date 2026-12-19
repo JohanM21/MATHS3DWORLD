@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode cull_back;
+#include "res://shaders/desert_light.gdshaderinc"
 
 uniform vec3 light_color : source_color = vec3(0.42, 0.27, 0.16);
 uniform vec3 dark_color : source_color = vec3(0.12, 0.075, 0.05);
@@ -57,7 +58,15 @@ void fragment() {
 	vec3 ry = cross(NORMAL, dFdx(VERTEX));
 	float det = dot(dFdx(VERTEX), rx);
 	NORMAL = normalize(NORMAL - (rx * dFdx(height) + ry * dFdy(height)) * sign(det) / max(abs(det), 1e-9));
+	// Grazing bounced light separates the edges of overlapping sandstone beds.
+	vec2 opening = nearest_opening(world_pos.xz);
+	float rim = exp(-0.035 * dot(opening,opening)) * smoothstep(21.0,28.0,world_pos.y);
+	float facing = dot(world_nrm, normalize(vec3(-opening.x,-1.0,-opening.y)));
+	float strata = abs(fract(layer * 2.4 + chips * 0.3) - 0.5);
+	float ridge = smoothstep(0.02,0.18,strata);
+	col *= mix(0.72,1.14,ridge) * (0.85 + 0.65 * max(0.0,world_nrm.x));
 	ALBEDO = col;
+	EMISSION = col * vec3(5.5,3.2,1.3) * rim * (0.32 + max(0.0,facing));
 	ROUGHNESS = roughness_value;
 	SPECULAR = 0.2;
 }

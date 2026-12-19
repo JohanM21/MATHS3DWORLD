@@ -53,6 +53,7 @@ uniform sampler2D eagle_nebula : source_color, filter_linear_mipmap, repeat_disa
 uniform sampler2D crab_nebula : source_color, filter_linear_mipmap, repeat_disable, hint_default_black;
 uniform sampler2D orion_nebula : source_color, filter_linear_mipmap, repeat_disable, hint_default_black;
 uniform float nebula_brightness : hint_range(0.0, 1.0) = 0.32;
+uniform float quasar_brightness : hint_range(0.0, 3.0) = 1.0;
 
 group_uniforms ShootingStars;
 uniform float meteor_interval : hint_range(8.0, 90.0) = 16.0;
@@ -593,9 +594,60 @@ vec3 shooting_star(vec3 dir, float pix) {
 	return light * meteor_brightness * smoothstep(0.0, 0.22, t) * (1.0 - smoothstep(0.58, 1.0, t));
 }
 
+// Project onto a tilted tangent plane only inside each object's sky patch.
+vec2 sky_patch(vec3 ray, vec3 center, float radius, float tilt) {
+	vec3 right = normalize(cross(center, vec3(0.0, 1.0, 0.0)));
+	vec2 p = vec2(dot(ray, right), dot(ray, cross(right, center))) / (radius * dot(ray, center));
+	vec2 axis = vec2(cos(tilt), sin(tilt));
+	return vec2(dot(p, axis), dot(p, vec2(-axis.y, axis.x)));
+}
+
+// Turbulent gas shells, swept filaments and a pair of opposing lobes.
+vec3 gas_cloud(vec3 ray, vec3 center, float tilt, int shape, vec3 outer, vec3 inner) {
+	if (dot(ray, center) < 0.92 || nebula_brightness <= 0.0) return vec3(0.0);
+	vec2 p = sky_patch(ray, center, 0.41, tilt);
+	float edge = 1.0 - smoothstep(0.59, 1.0, length(p));
+	p.y *= 1.4;
+	float dust = fbm2(p * 3.5 + float(shape) * 17.0);
+	vec2 q = p + 0.42 * (vec2(dust, fbm2(p * 4.0 + dust + 5.0)) - 0.47);
+	float grain = fbm2(q * 22.0);
+	float d = length(q) - 0.48;
+	if (shape == 1) d = q.y - 0.24 * sin(4.0 * q.x);
+	if (shape == 2) d = length(vec2(abs(q.x) - 0.37, q.y * 0.82)) - 0.34;
+	d += 0.12 * (grain - 0.47);
+	float lace = exp(-24.0 * abs(d)) + 0.45 * exp(-48.0 * abs(d + 0.10));
+	vec3 gas = outer * exp(-5.0 * abs(d)) + inner * (lace + 0.23 * exp(-7.0 * dot(q,q)));
+	return gas * edge * grain * grain * smoothstep(0.15, 0.63, dust) * nebula_brightness;
+}
+
+vec3 quasar(vec3 ray, vec3 center, float radius, float tilt, float pix) {
+	if (dot(ray, center) < 0.975 || quasar_brightness <= 0.0) return vec3(0.0);
+	vec2 p = sky_patch(ray, center, radius, tilt);
+	float fade = 1.0 - smoothstep(0.65, 1.0, length(p));
+	vec2 disk = p * vec2(1.0, 3.2);
+	float r = length(disk);
+	float h = abs(p.y);
+	float width = max(pix / radius, 0.009 + 0.035 * h);
+	float x = p.x / width;
+	float jet = exp(-x*x) + 0.13 * exp(-0.09*x*x);
+	// Occlude the receding jet where it crosses the near rim.
+	if (p.y < 0.0) jet *= 0.65 * smoothstep(0.34, 0.68, r);
+	vec3 light = vec3(1.1, 0.98, 1.65) * jet * (1.0 - h) * (0.8 + vnoise2(p * 41.0));
+	if (r < 1.0) {
+		vec2 swirl = vec2(cos(7.0*r), sin(7.0*r));
+		float gas = fbm2(11.0 * vec2(dot(disk, swirl), dot(disk, vec2(-swirl.y, swirl.x))));
+		float bands = 0.72 + 0.28 * cos(56.0*r + 6.0*gas);
+		light += mix(vec3(1.0, 0.81, 0.52), vec3(0.52, 0.29, 0.74), r)
+			* (0.3 + 6.0*gas*gas) * bands * (1.0 - smoothstep(0.18, 0.97, r));
+		light += vec3(3.2, 2.9, 2.3) * exp(-25.0*r*r);
+	}
+	return (light + vec3(0.21, 0.14, 0.31) * exp(-6.0*dot(p,p))) * fade * quasar_brightness;
+}
+
 void sky() {
 	vec3 dir = normalize(EYEDIR);
-	// lower half = mirror image of the upper half (see mirror_below_horizon)
+	// Keep nebulae and quasars independent of the sea's star reflection.
+	vec3 ray = dir;
 	if (mirror_below_horizon) {
 		dir.y = abs(dir.y);
 	}
@@ -610,9 +662,19 @@ void sky() {
 		// Reflection/ambient cubemap: just the gradient (cheap, no aliasing).
 		COLOR = base;
 	} else {
-		vec3 col = base + nebula_light(eagle_nebula, dir, sky_dir(-6.0, 26.0), 0.22, pix, 0.009);
-		col += 0.68 * nebula_light(crab_nebula, dir, sky_dir(112.0, 32.0), 0.48, pix, 0.006);
-		col += 0.82 * nebula_light(orion_nebula, dir, sky_dir(248.0, 45.0), 0.37, pix, 0.022);
+		vec3 col = base;
+		if (ray.y >= 0.0) {
+			col += nebula_light(eagle_nebula, ray, sky_dir(-6.0, 26.0), 0.22, pix, 0.009);
+			col += 0.68 * nebula_light(crab_nebula, ray, sky_dir(112.0, 32.0), 0.48, pix, 0.006);
+			col += 0.82 * nebula_light(orion_nebula, ray, sky_dir(248.0, 45.0), 0.37, pix, 0.022);
+			col += quasar(ray, sky_dir(46.0, 24.0), 0.19, 0.42, pix);
+			col += quasar(ray, sky_dir(179.0, 36.0), 0.14, -0.65, pix);
+		} else {
+			col += gas_cloud(ray, sky_dir(19.0, -31.0), 0.54, 0, vec3(0.2,0.38,1.1), vec3(0.28,1.8,1.6));
+			col += gas_cloud(ray, sky_dir(151.0, -39.0), -0.62, 1, vec3(0.69,0.1,1.1), vec3(2.1,0.56,0.36));
+			col += gas_cloud(ray, sky_dir(274.0, -29.0), 0.82, 2, vec3(0.31,0.16,1.2), vec3(1.6,0.54,1.4));
+			col += quasar(ray, sky_dir(326.0, -21.0), 0.17, 0.29, pix);
+		}
 		vec3 mwn = normalize(milky_way_normal);
 		float mw_boost = 1.2 * milky_way_strength;
 		vec3 up = vec3(0.0, 1.0, 0.0);

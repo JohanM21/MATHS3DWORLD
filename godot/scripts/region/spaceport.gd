@@ -2,8 +2,9 @@
 # One concourse outside the playable map. Keep the current world and XP alive
 # during visits. Arithmetic and Sunvale travel as separate scenes.
 const HUB := Vector3(3000, 500, 0)
-const NAMES := ["Arithmetic", "Algebra", "Analysis", "Discrete Maths", "Geometry & Topology", "Sigma Tower"]
-const LAND := [Vector3(0,1,0), Vector3(0,0.3,36), Vector3(0,33.3,90), Vector3(0,13,340), Vector3(-117,93.3,-38), Vector3(24,33.3,-55)]
+const NAMES := ["Arithmetic", "Algebra", "Analysis", "Discrete Maths", "Geometry & Topology", "Meridian City"]
+const LAND := [Vector3(0,1,0), Vector3(0,0.3,36), Vector3(0,33.3,90), Vector3(0,13,340), Vector3(-250,60.3,0), Vector3(0,.15,144)]
+const CITY := "res://scenes/regions/Meridian.tscn"
 const MAIN := "res://scenes/Main.tscn"
 const ALG := "res://scenes/regions/Algebra.tscn"
 const VALE := "res://scenes/regions/Sunvale.tscn"
@@ -58,6 +59,11 @@ func _land(index: int):
 	player.global_position = LAND[index]
 	player.velocity = Vector3.ZERO
 	player.spring_arm.rotation = Vector3(-.2, PI if index in [2,3] else 0., 0)
+	if index >= 4:
+		player.spring_arm.rotation = Vector3(-.075, PI/2 if index == 4 else 0., 0)
+		# A flight can bypass the lift in either direction. Park it at the
+		# arrival level so the traveller can always walk the route back.
+		get_tree().current_scene.get_node("GeometryTopology/PrismLift").park(index == 4)
 	player.avatar.rotation.y = player.spring_arm.rotation.y + PI
 	player.reset_physics_interpolation()
 
@@ -76,7 +82,12 @@ func _unhandled_key_input(event):
 		elif event.pressed or (since >= 0 and Time.get_ticks_msec() - since < 240):
 			_travel(VALE)
 		return
-	if not event.pressed or event.echo or not player.controls_enabled or player.flying:
+	if not event.pressed or event.echo or not player.controls_enabled or player.flying or not player.is_physics_processing():
+		return
+	# The street entrance uses the same return point as the global shortcut.
+	if event.keycode == KEY_E and not hall and get_tree().current_scene.scene_file_path == CITY and player.global_position.distance_to(Vector3(0,0,160)) < 6.:
+		_open()
+		get_viewport().set_input_as_handled()
 		return
 	if event.keycode == KEY_T:
 		if hall:
@@ -95,7 +106,7 @@ func _unhandled_key_input(event):
 		elif desk:
 			help_until = elapsed + 8
 		elif gate >= 0:
-			var target := MAIN if gate == 0 else ALG
+			var target := MAIN if gate == 0 else (CITY if gate >= 4 else ALG)
 			if target == get_tree().current_scene.scene_file_path:
 				_close()
 				_land(gate)
@@ -306,8 +317,14 @@ func _contact(parent,p,extent):
 	return patch
 
 func _person(p,yaw,holo=false,walking=false):
+	var body := passenger(hall,p,yaw,holo,walking)
+	if walking:
+		walkers.append(body)
+
+# Street pedestrians share the passengers' wardrobe and walk animation.
+func passenger(parent: Node3D,p: Vector3,yaw: float,holo: bool,walking: bool) -> Node3D:
 	var body: Node3D = player.avatar.duplicate()
-	hall.add_child(body)
+	parent.add_child(body)
 	body.position = p
 	body.rotation.y = yaw
 	var anim := body.find_children("*","AnimationPlayer",true,false).front() as AnimationPlayer
@@ -317,8 +334,6 @@ func _person(p,yaw,holo=false,walking=false):
 		anim.get_animation(clip).loop_mode = Animation.LOOP_LINEAR
 		anim.play(clip)
 		anim.seek(absf(p.x)*.13,true)
-	if walking:
-		walkers.append(body)
 	if holo:
 		var m := ShaderMaterial.new()
 		m.shader = preload("res://shaders/astra_projection.gdshader")
@@ -340,6 +355,7 @@ func _person(p,yaw,holo=false,walking=false):
 					fabric.emission = swatch
 					fabric.emission_energy_multiplier = .19 if "Tops" in source.resource_name else .04
 					part.set_surface_override_material(i,fabric)
+	return body
 
 func _finish(model: Node, hull: bool):
 	# Share the finish across matching imported surfaces, including repeated ships.

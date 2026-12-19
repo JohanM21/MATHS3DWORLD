@@ -60,6 +60,14 @@ func _mesh(holder: Node3D, center: Vector3, size: Vector3, mat: Material) -> voi
 	part.position = center
 	holder.add_child(part)
 
+func park(at_top: bool) -> void:
+	moving = false
+	armed = true
+	upstairs = at_top
+	position = dock + Vector3.UP * (RISE if upstairs else 0.)
+	deck.set_shader_parameter("progress",1. if upstairs else 0.)
+	_docked()
+
 func _docked() -> void:
 	for i in 2:
 		var open := (i == 1) == upstairs

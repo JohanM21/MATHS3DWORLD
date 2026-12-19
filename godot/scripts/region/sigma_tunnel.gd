@@ -7,9 +7,11 @@ const BASE := 4.0
 var panels: Array[ShaderMaterial] = []
 var ring := Node3D.new()
 var charge := 0.0
-var displays: Array[GeometryInstance3D] = []
+var formulas: Array[ArrayMesh] = []
+var spill: Array[OmniLight3D] = []
+var displays: Array[MeshInstance3D] = []
 var elapsed := 0.0
-const FORMULAS := ["eⁱπ + 1 = 0", "sin² θ + cos² θ = 1", "∫₀¹ x² dx = ⅓", "a² + b² = c²", "Σₖ₌₁ⁿ k = n(n+1)/2", "√2 ≈ 1.41421", "∇ × ∇f = 0", "cos π = −1"]
+const FORMULAS := ["eⁱπ + 1 = 0", "sin² θ + cos² θ = 1", "∫₀¹ x² dx = 1/3", "a² + b² = c²", "Σₖ₌₁ⁿ k = n(n+1)/2", "√2 ≈ 1.41421", "∇ × ∇f = 0", "cos π = −1"]
 var leaves: Array[AnimatableBody3D] = []
 var progress := 0.0
 var opening := false
@@ -18,7 +20,8 @@ var opening := false
 func _ready() -> void:
 	var steel := StandardMaterial3D.new()
 	steel.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	steel.albedo_color = Color("292b51")
+	steel.albedo_color = Color("090c17")
+	steel.disable_fog = true
 	var neon := steel.duplicate() as StandardMaterial3D
 	neon.albedo_color = Color(.14, 1.3, 1.8)
 	for side in [-1, 1]:
@@ -33,14 +36,34 @@ func _ready() -> void:
 		# Separate front and rear casings leave room for the sliding panels.
 		for z in [-.21, -1.09]:
 			_box(self, Vector3(side*11.5,4.5,z), Vector3(13,9,.42), steel)
-			_box(self, Vector3(side*5.25,4.5,z), Vector3(.13,9,.47), neon, false)
+			_box(self, Vector3(side*5.25,4.5,z), Vector3(.13,9,.47), steel, false)
 		_box(self, Vector3(side*18.15,2,-LENGTH/2), Vector3(.3,BASE,LENGTH), steel)
-		_box(self, Vector3(side*17.92,.1,-LENGTH/2), Vector3(.12,.2,LENGTH), neon, false)
 	_box(self, Vector3(0,9.5,-.65), Vector3(20,1,1.3), steel)
-	_box(self, Vector3(0,9.24,-.65), Vector3(10.6,.12,1.36), neon, false)
+	_box(self, Vector3(0,9.24,-.65), Vector3(10.6,.12,1.36), steel, false)
 	_portal(steel,neon)
 	_arch(steel)
 	_screen(steel)
+	# Suppress daylight only between the two thresholds.
+	var zone := preload("res://scripts/region/region_zone.gd").new()
+	zone.position = Vector3(0,10,-LENGTH*.5)
+	zone.size = Vector3(LENGTH,24,36)
+	zone.target_path = "../../../Player"
+	zone.hide_inside.append(NodePath("../../../Lights/CoolFill"))
+	zone.apply_environment = true
+	zone.ambient_energy = 0.
+	zone.fog_density = 0.
+	zone.blend_time = .65
+	add_child(zone)
+	# Three shadowless lights approximate the nearest strip of each display.
+	for side in [-1,0,1]:
+		var light := OmniLight3D.new()
+		light.position = Vector3(side*16,6 if side else -.65,0)
+		light.light_color = Color("ff439b") if side < 0 else Color("42cdff")
+		light.omni_range = 26. if side else 6.
+		light.omni_attenuation = .65 if side else 1.4
+		light.light_energy = 1.6 if side else .48
+		add_child(light)
+		spill.append(light)
 
 func _portal(steel: Material, neon: Material) -> void:
 	for mode in 3:
@@ -177,10 +200,21 @@ func _screen(steel: Material) -> void:
 		glyph.depth = .075
 		glyph.material = spectrum
 		glyphs.append(glyph)
+	var ink_mat := StandardMaterial3D.new()
+	ink_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	ink_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	ink_mat.disable_fog = true
+	ink_mat.albedo_color = Color(.22,.91,1.3)
+	# Bake each formula once. Only the mesh reference changes during playback.
+	for formula in FORMULAS:
+		formulas.append(preload("res://scripts/region/sigma_type.gd").build(formula))
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 314159
 	for i in 33:
-		var ink := _label(FORMULAS[i%8],Vector3.ZERO,.012,Color("191339"))
+		var ink := MeshInstance3D.new()
+		ink.material_override = ink_mat
+		ink.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(ink)
 		ink.rotation = Vector3(-PI/2.,rng.randf_range(-.32,.32),0.)
 		displays.append(ink)
 		var sign := MeshInstance3D.new()
@@ -192,6 +226,10 @@ func _screen(steel: Material) -> void:
 
 func _process(delta: float) -> void:
 	elapsed += delta
+	var local := to_local(player.global_position)
+	for light in spill:
+		light.visible = absf(local.x)<18. and local.y > -2. and local.y < 22. and local.z<0. and local.z>-LENGTH
+		light.position.z = local.z
 	ring.rotation.z -= delta*(.13+.32*charge)
 	# Stagger the cycles and reset positions only while fully transparent.
 	for j in displays.size():
@@ -203,9 +241,9 @@ func _process(delta: float) -> void:
 		var travel := phase*2.-1.
 		var z := -4.5-5.95*i
 		node.transparency = 1.-smoothstep(.02,.23,phase)*(1.-smoothstep(.72,.98,phase))
-		if node is Label3D:
-			node.text = FORMULAS[(i+int(cycle)*3)%FORMULAS.size()]
-			node.position = Vector3(side*(6.4+travel*2.35),.035,z+side*travel*1.6)
+		if j%2 == 0:
+			node.mesh = formulas[(i+int(cycle)*3)%FORMULAS.size()]
+			node.position = Vector3(side*(6.4+travel*2.35),.035,z+side*travel*1.6) - node.basis*node.mesh.get_aabb().get_center()
 		else:
 			node.position = Vector3(-side*(6.+travel*4.2),6.+sin(i*1.7)*2.6+travel*1.45,z-travel*2.5)
 			node.rotation = Vector3(0.,side*travel*.85,.24*sin(elapsed*.7+i))

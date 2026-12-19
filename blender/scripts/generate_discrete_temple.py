@@ -552,7 +552,7 @@ def build_cave_walls():
             face_toward((a[j], b[j], b[j + 1], a[j + 1]), inward, "CaveRock", smooth=True)
 
 
-CEIL_STEP = 2.0
+CEIL_STEP = 1.0
 
 
 def in_temple(x, z):
@@ -572,7 +572,15 @@ def ceil_h(x, z):
         outside *= smoothstep(14.0, 26.0, abs(x))
     dip = 1.05 + 0.72 * n + 0.76 * bed + 0.48 * seam + 0.32 * n2
     dip += outside * (1.7 + 1.25 * n + 1.9 * bed + 0.75 * seam)
-    return CEIL - max(dip, 0.3)
+    # Erosion undercuts successive beds along the same fault direction.
+    # Keep the high nave clear and soften ledges under the emissive strips.
+    fault = noise.noise(Vector(((x + z * 0.32) / 3.2, z / 8.0, 7.3)))
+    ledge = smoothstep(-0.09, 0.08, fault + seam * 0.48)
+    margin = smoothstep(13, 23, abs(x)) * smoothstep(230, 254, z)
+    distance2 = min((x - a)**2 + (z - b)**2 for a, b in CRACKS)
+    detail = smoothstep(4, 75, distance2)
+    dip += detail * (0.42 + 1.85 * margin) * (ledge + 0.34 * fault)
+    return CEIL - min(3.2 + 5.4 * margin, max(dip, 0.3))
 
 def ceil_grid():
     xs = [-CX - 8.0 + CEIL_STEP * i for i in range(int((2 * CX + 16.0) / CEIL_STEP) + 1)]

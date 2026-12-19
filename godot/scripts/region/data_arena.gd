@@ -1,4 +1,4 @@
-﻿extends "res://scripts/region/sigma_tower.gd"
+extends "res://scripts/region/sigma_tower.gd"
 
 const MINT := Color(.06,1.8,1.32)
 const PCB := Color(.018,.15,.145)
@@ -20,10 +20,30 @@ const ROUTE := [Vector2(0,11),Vector2(-7,11),Vector2(0,11),Vector2(0,29),Vector2
 var elapsed := 0.
 var player: CharacterBody3D
 var display := ShaderMaterial.new()
+var cage := Node3D.new()
+var plasma := ShaderMaterial.new()
+var last_score := 0
+var pulse_age := 10.
 const DOCK := Vector3(0, HEIGHT, 23)
 @export var spawn_on_ring := false
 var chamber := ShaderMaterial.new()
 var halo: Node3D
+
+var scouts: Array[Node3D] = []
+var flight_time := 0.0
+
+func _fly_scouts() -> void:
+	# Separate counter-rotating lanes above the cards and below the reactors.
+	for i in scouts.size():
+		var inner := i % 2 == 0
+		var speed := .134 if inner else -.103
+		var angle := i * TAU / 6.0 + flight_time * speed
+		var radius := 17.6 if inner else 21.3
+		var phase := flight_time * 1.65 + i * 2.4
+		var scout := scouts[i]
+		scout.position = Vector3(radius*sin(angle), 3.8 + .26*sin(phase) + .25*(i%2), radius*cos(angle))
+		# Local -Z follows the tangent, with a slight inward bank.
+		scout.rotation = Vector3(.075*cos(phase), angle - signf(speed)*PI/2., -.12*signf(speed))
 
 func _build_seraph() -> void:
 	# The chamber's lower cap also closes the data room overhead.
@@ -51,6 +71,17 @@ func _build_seraph() -> void:
 			room.add_child(unit)
 		unit.rotation.y = PI/4. + i*PI/2.
 		unit.position = unit.basis * Vector3(18.55,10.8,0)
+	# All six share one vertex-painted mesh and the same chamber reflections.
+	var finish := ShaderMaterial.new()
+	finish.shader = preload("res://shaders/scout.gdshader")
+	for i in 6:
+		var scout: Node3D = preload("res://assets/models/sigma_scout.glb").instantiate()
+		var hull := scout.get_node("Scout") as MeshInstance3D
+		hull.material_override = finish
+		hull.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		room.add_child(scout)
+		scouts.append(scout)
+	_fly_scouts()
 	# Overlap the walking surfaces at seams. Keep the centre hollow.
 	for i in 64:
 		frame = Transform3D(Basis(Vector3.UP,i*TAU/64.),Vector3.UP*HEIGHT)
@@ -82,6 +113,10 @@ func _ready() -> void:
 	add_child(ground)
 	_solid(ground.position,deck.size)
 	deck_material = mat
+	mat.set_shader_parameter("data_floor",true)
+	for i in 4:
+		var colour: Color = POWER[i]
+		mat.set_shader_parameter("feed%d"%i,Vector3(colour.r,colour.g,colour.b))
 	_build_lift()
 	_build_seraph()
 	for i in 8:
@@ -115,41 +150,100 @@ func _ready() -> void:
 		_pylon(POWER[i])
 	_flush(self)
 	frame = Transform3D.IDENTITY
+	_fusion_core()
 	_connect_arcs()
+
+func _fusion_core() -> void:
+	# Suspend the plasma above the camera path. The cage rotates as one batch.
+	add_child(cage)
+	cage.position.y = 14.
+	var sphere := SphereMesh.new()
+	sphere.radius = 3.65
+	sphere.height = 7.3
+	plasma.shader = preload("res://shaders/fusion_plasma.gdshader")
+	sphere.material = plasma
+	var star := MeshInstance3D.new()
+	star.mesh = sphere
+	star.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	cage.add_child(star)
+	for i in 12:
+		frame = Transform3D(Basis(Vector3.UP,i*TAU/12.),Vector3.ZERO)
+		var tint := ICE if i%2 else ROSE
+		# Segmented meridians open at the equator to expose the luminous heart.
+		for side in [-1,1]:
+			for j in 8:
+				var a: float = side*(.32+j*.155)
+				var radial := Vector3(cos(a),sin(a),0)
+				_box(radial*5.,Vector3(.68,.75,.66),INK,a)
+				_box(radial*5.36,Vector3(.1,.69,.16),tint,a)
+				_box(radial*4.62,Vector3(.12,.67,.53),GOLD,a)
+			_box(Vector3(5.1,side*1.52,0),Vector3(1.7,.62,.94),DARK,side*.32)
+			_box(Vector3(5.92,side*1.8,0),Vector3(.16,.51,.75),tint,side*.32)
+	_flush(cage)
+	# Four sweeping conduits bridge the high ceiling and the magnetic cage.
+	for i in 4:
+		frame = Transform3D(Basis(Vector3.UP,(2*i+.5)*PI/4.+PI/2.),Vector3.ZERO)
+		for j in 20:
+			var a := (j+.5)*PI/40.
+			var center := Vector3(6.+15.*sin(a),34.-15.*cos(a),0)
+			_box(center,Vector3(1.14,1.3,1.8),DARK,a)
+			for side in [-1,1]:
+				_box(center+Vector3(0,0,side*.94),Vector3(1.07,.35,.12),POWER[i],a)
+			_box(center+Vector3(sin(a),-cos(a),0)*.69,Vector3(1.,.12,.65),POWER[i],a)
+	frame = Transform3D.IDENTITY
+	_flush(self)
 
 func _bank(i: int) -> void:
 	_box(Vector3(0,18,-37),Vector3(31,36,1),STEEL)
 	_solid(Vector3(0,18,-35),Vector3(30,36,2))
 	# Server blades, individual drive trays and status lights below the rails.
 	var tint: Color = POWER[i >> 1]
+	# Expose the feed lines and hexagonal couplers as each GPU leaves its dock.
+	_box(Vector3(0,11,-36),Vector3(28,8,.35),INK)
+	for side in [-1,1]:
+		for ring in 3:
+			var radius := 1.25+ring*.64
+			for j in 6:
+				var a := j*PI/3.
+				var center := Vector3(side*7,11,-35.45)+Vector3(cos(a),sin(a),0)*radius
+				_box(center,Vector3(.4,radius*1.08,.32),DARK,a)
+				_box(center+Vector3(0,0,.18),Vector3(.09,radius*.92,.05),tint if ring!=1 else GOLD,a)
+		for j in 9:
+			var y := (j-4)*.43
+			for x in [2.,11.5]:
+				var wire := Vector3(side*x,11+y,-35.6)
+				_box(wire,Vector3(4.,.16,.22),DARK)
+				_box(wire+Vector3(0,0,.13),Vector3(3.92,.048,.045),tint if j%3 else MINT)
+	# Two tiers of removable accelerator cassettes. Recess the rotor plane behind
+	# the machined lips so the stacks have real depth at grazing angles.
 	var controller := MeshInstance3D.new()
 	var fascia := QuadMesh.new()
-	fascia.size = Vector2(28.5,1.4)
+	fascia.size = Vector2(28.5,6)
 	fascia.material = _charged(preload("res://shaders/rack_control.gdshader"),tint)
 	controller.mesh = fascia
-	controller.transform = frame.translated_local(Vector3(0,3,-34.04))
+	controller.transform = frame.translated_local(Vector3(0,3,-34.34))
 	controller.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(controller)
-	for j in 10:
-		var x := (j-4.5)*2.85
-		_box(Vector3(x,3,-35.6),Vector3(2.7,6,2.4),INK)
-		# Recess the fan array between shielded drive cages and coolant risers.
-		for side in [-1,1]:
-			var rail := Vector3(x+side*1.28,3,-34.19)
-			_box(rail,Vector3(.18,5.95,.32),STEEL)
-			_box(rail+Vector3(0,0,.17),Vector3(.042,5.6,.03),tint)
-			for h in [.35,2.18,3.82,5.68]:
-				_box(Vector3(x+side*1.08,h,-34.12),Vector3(.46,.19,.16),DARK,side*.46)
-		for h in [2.26,3.74,5.95]:
-			_box(Vector3(x,h,-34.18),Vector3(2.44,.095,.25),STEEL)
-		for row in 14:
-			if row >= 5 and row <= 8:
-				continue
-			var p := Vector3(x,.35+row*.39,-34.35)
-			_box(p,Vector3(2.47,.31,.16),DARK)
-			_box(p+Vector3(.94,0,.1),Vector3(.18,.065,.05),GOLD if (row+j+i)%7==0 else MINT)
-			for slot in 5:
-				_box(p+Vector3(-1+slot*.34,0,.1),Vector3(.25,.18,.05),INK)
+	for j in 5:
+		var x := (j-2)*5.7
+		_box(Vector3(x,3,-35.44),Vector3(5.65,6,2.1),INK)
+		for row in 2:
+			var p := Vector3(x,1.5+3*row,-34.23)
+			for side in [-1,1]:
+				# Copper bus, slotted heat sink and staggered retaining clips.
+				_box(p+Vector3(0,side*1.436,0),Vector3(5.62,.105,.2),DARK)
+				_box(p+Vector3(0,side*1.405,.11),Vector3(5.28,.022,.03),Color(.48,.19,.075))
+				_box(p+Vector3(side*2.74,0,0),Vector3(.12,2.85,.29),INK)
+				_box(p+Vector3(side*2.74,.72,.155),Vector3(.032,.88,.015),tint)
+				for k in 13:
+					_box(p+Vector3(side*2.49,(k-6)*.117,0),Vector3(.28,.047,.18),DARK)
+				for edge in [-1,1]:
+					var lip := p+Vector3(side*2.04,edge*.94,.035)
+					var angle: float = -side*edge*PI/4.
+					_box(lip,Vector3(.72,.15,.23),DARK,angle)
+					_box(lip+Vector3(0,0,.12),Vector3(.63,.026,.016),STEEL,angle)
+					_box(p+Vector3(side*1.09,edge*1.18,0),Vector3(1.54,.1,.15),DARK)
+					_box(p+Vector3(side*1.09,edge*1.15,.082),Vector3(.87,.014,.02),STEEL)
 	# Armoured louvres and angled light strips frame both memory walls.
 	for side in [-1,1]:
 		for j in 12:
@@ -301,6 +395,8 @@ func _pipe(path: Curve3D, tint: Color) -> void:
 
 func _process(delta: float) -> void:
 	var level := _level()
+	var solved: bool = field.solved_count > last_score
+	last_score = field.solved_count
 	prompt.visible = level >= 0
 	prompt.text = "[ E ]    ASCEND    /    01    DATA CENTER" if level == 0 else "[ Q ]    DESCEND    /    00    SIGMA"
 	if level == 1:
@@ -309,11 +405,18 @@ func _process(delta: float) -> void:
 		prompt.text = "[ Q ]    DESCEND    /    01    DATA CENTER"
 	var altitude := to_local(player.global_position).y
 	if altitude > 36:
+		flight_time += delta
+		_fly_scouts()
 		halo.rotation.y += delta*.18
 		return
 	if altitude < -8:
 		return
 	elapsed += delta
+	# Only answers on this floor launch a wave from the lift to the four towers.
+	pulse_age = 0. if solved and not riding else minf(10.,pulse_age+delta)
+	deck_material.set_shader_parameter("pulse_age",pulse_age)
+	plasma.set_shader_parameter("pulse_age",pulse_age)
+	cage.rotation.y = elapsed*.13
 	for i in sleds.size():
 		# Pause at each docking point before reversing.
 		var board := sleds[i]

@@ -13,8 +13,17 @@ const SPECIES := [
 	[preload("res://assets/models/monsters/peapod.glb"), 1, 1.35, 0.0],
 	[preload("res://assets/models/monsters/solstag.glb"), 3, 1.42, 0.0],
 	[preload("res://assets/models/monsters/vespera.glb"), 3, 1.38, 0.16],
+	[preload("res://assets/models/monsters/morello.glb"), 1, 0.92, 0.0],
+	[preload("res://assets/models/monsters/brineclaw.glb"), 2, 1.12, 0.0],
+	[preload("res://assets/models/monsters/monolith.glb"), 3, 1.48, 0.12],
+	[preload("res://assets/models/monsters/nectara.glb"), 1, 0.86, 0.095],
+	[preload("res://assets/models/monsters/voltusk.glb"), 2, 1.28, 0.0],
+	[preload("res://assets/models/monsters/medusol.glb"), 1, 0.88, 0.09],
+	[preload("res://assets/models/monsters/citadillo.glb"), 2, 1.02, 0.0],
+	[preload("res://assets/models/monsters/pyrewing.glb"), 3, 1.23, 0.0],
 ]
-const ROSTER := [0,1,2,3,4,5,6,7,8,3,0,6,4,5,1,3,6]
+# Each original and new species gets one slot, keeping the population at 17.
+const ROSTER := [9,10,11,12,14,13,15,16,0,1,2,3,4,5,6,7,8]
 const GREETING := [Vector2(-1.85,-2.95), Vector2(2.15,-2.75), Vector2(-5.1,-0.38),
 	Vector2(6.2,0.3), Vector2(4.4,7.8)]
 var _skins := _materials()

@@ -1,0 +1,63 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/region/meridian.gd" id="city"]
+[ext_resource type="PackedScene" path="res://scenes/Player.tscn" id="player"]
+[ext_resource type="Script" path="res://scripts/math/math_field.gd" id="field"]
+[ext_resource type="Script" path="res://scripts/math/algebra_problems.gd" id="math"]
+[ext_resource type="PackedScene" path="res://scenes/regions/GeometryTopology.tscn" id="west"]
+[ext_resource type="PackedScene" path="res://scenes/regions/modules/SigmaTunnel.tscn" id="east"]
+
+[sub_resource type="ProceduralSkyMaterial" id="dusk"]
+sky_top_color = Color(0.012,0.022,0.047,1)
+sky_horizon_color = Color(0.24,0.33,0.36,1)
+sky_curve = 0.28
+ground_bottom_color = Color(0.01,0.014,0.032,1)
+ground_horizon_color = Color(0.24,0.33,0.36,1)
+sun_angle_max = 0.0
+
+[sub_resource type="Sky" id="sky"]
+sky_material = SubResource("dusk")
+radiance_size = 1
+
+[sub_resource type="Environment" id="night"]
+background_mode = 2
+sky = SubResource("sky")
+ambient_light_source = 2
+ambient_light_color = Color(0.74,0.78,1,1)
+ambient_light_energy = 0.56
+tonemap_mode = 3
+tonemap_white = 5.0
+glow_enabled = true
+glow_intensity = 1.15
+glow_hdr_threshold = 0.86
+fog_enabled = true
+fog_light_color = Color(0.147,0.234,0.275,1)
+fog_density = 0.0051
+fog_sky_affect = 0.0
+
+[node name="Meridian" type="StaticBody3D"]
+script = ExtResource("city")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("night")
+
+[node name="Player" parent="." instance=ExtResource("player")]
+position = Vector3(0,0.15,144)
+
+[node name="MathField" type="Node3D" parent="."]
+script = ExtResource("field")
+generator_script = ExtResource("math")
+floor_probe_height = 4.0
+area_size = Vector2(15, 262)
+problem_count = 6
+extra_areas = Array[NodePath]([NodePath("../GeometryTopology/EntryMath"), NodePath("../GeometryTopology/CoreMath"), NodePath("../East/SigmaTunnel/Tower/ArenaMath"), NodePath("../East/SigmaTunnel/Tower/DataArena/Problems"), NodePath("../East/SigmaTunnel/Tower/DataArena/Ring0"), NodePath("../East/SigmaTunnel/Tower/DataArena/Ring1"), NodePath("../East/SigmaTunnel/Tower/DataArena/Ring2"), NodePath("../East/SigmaTunnel/Tower/DataArena/Ring3")])
+
+[node name="GeometryTopology" parent="." instance=ExtResource("west")]
+rotation_degrees = Vector3(0,180,0)
+position = Vector3(-160,0,0)
+
+[node name="East" type="Node3D" parent="."]
+
+[node name="SigmaTunnel" parent="East" instance=ExtResource("east")]
+rotation_degrees = Vector3(0,-90,0)
+position = Vector3(160,0,0)
