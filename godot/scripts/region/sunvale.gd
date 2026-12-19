@@ -44,7 +44,7 @@ func _enter_tree():
 	_patch(field,Vector3(32,0,304),33)
 
 func _ready():
-	player.spring_arm.rotation = Vector3(-.13,-.238,0)
+	player.spring_arm.rotation = Vector3(-.24,-.238,0)
 	player.spring_arm.position.y = 1.94
 	player.spring_arm.spring_length = 8.25
 	player.spring_arm.margin = .34

@@ -40,6 +40,8 @@ enum State { SPAWNING, WANDER, FOCUSED, VANISHING }
 ## Empty space around the text on the card (metres, each side).
 @export var card_padding := Vector2(0.5, 0.0)
 @export var card_height := 1.3
+# Creature encounters use smaller holograms so the body remains visible.
+var card_scale := 1.0
 @export var spawn_time := 1.0
 @export var vanish_time := 0.9
 
@@ -149,6 +151,11 @@ func is_available() -> bool:
 
 ## The player is answering: glide to a stop and face them.
 func focus() -> void:
+	# Approaching during spawn must not freeze a partly invisible encounter.
+	if state == State.SPAWNING:
+		_fade = 1.0
+		_pivot.scale = Vector3.ONE * card_scale
+		_apply_fade()
 	state = State.FOCUSED
 	_highlight_target = 1.0
 
@@ -187,13 +194,13 @@ func _process(delta: float) -> void:
 	match state:
 		State.SPAWNING:
 			_fade = minf(1.0, _fade + delta / spawn_time)
-			_pivot.scale = Vector3.ONE * (0.7 + 0.3 * _fade)
+			_pivot.scale = Vector3.ONE * card_scale * (0.7 + 0.3 * _fade)
 			_apply_fade()
 			if _fade >= 1.0:
 				state = State.WANDER
 		State.VANISHING:
 			_fade = maxf(0.0, _fade - delta / vanish_time)
-			_pivot.scale = Vector3.ONE * (1.0 + 0.6 * (1.0 - _fade))
+			_pivot.scale = Vector3.ONE * card_scale * (1.0 + 0.6 * (1.0 - _fade))
 			_apply_fade()
 			if _fade <= 0.0:
 				visible = false

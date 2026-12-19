@@ -108,6 +108,14 @@ func _ready() -> void:
 	add_child(_xp)
 	_xp.xp_changed.connect(_panel.set_xp)
 	_xp.leveled_up.connect(_panel.show_level_up)
+	# Consume the boarding record once so a fresh game still starts at level 1.
+	if get_tree().has_meta("transit_progress"):
+		var progress: Vector3i = get_tree().get_meta("transit_progress")
+		get_tree().remove_meta("transit_progress")
+		_xp.level = progress.x
+		_xp.xp = progress.y
+		solved_count = progress.z
+		_panel.set_score(solved_count)
 	_panel.set_xp(_xp.xp, _xp.xp_to_next(), _xp.level)
 
 	var exclude: Array[RID] = []

@@ -5,8 +5,7 @@
 [ext_resource type="Script" path="res://scripts/sky_time.gd" id="3"]
 [ext_resource type="Shader" path="res://shaders/vale_sky.gdshader" id="4"]
 [ext_resource type="Texture2D" path="res://assets/models/vale/clouds.png" id="5"]
-[ext_resource type="Script" path="res://scripts/math/math_field.gd" id="6"]
-[ext_resource type="Script" path="res://scripts/math/math_area.gd" id="7"]
+[ext_resource type="Script" path="res://scripts/region/kingdom_field.gd" id="6"]
 
 [sub_resource type="ShaderMaterial" id="Day"]
 shader = ExtResource("4")
@@ -56,26 +55,5 @@ directional_shadow_max_distance = 620.0
 position = Vector3(-128,88.1,368)
 
 [node name="MathField" type="Node3D" parent="."]
-position = Vector3(32,25,304)
 script = ExtResource("6")
-area_size = Vector2(26,24)
-problem_count = 5
-extra_areas = Array[NodePath]([NodePath("../Azure"), NodePath("../Rose"), NodePath("../Jade")])
-
-[node name="Azure" type="Marker3D" parent="."]
-position = Vector3(64,8,-39)
-script = ExtResource("7")
-size = Vector2(10,38)
-problem_count = 4
-
-[node name="Rose" type="Marker3D" parent="."]
-position = Vector3(-556,58,-321)
-script = ExtResource("7")
-size = Vector2(10,38)
-problem_count = 4
-
-[node name="Jade" type="Marker3D" parent="."]
-position = Vector3(612,40,-449)
-script = ExtResource("7")
-size = Vector2(10,38)
-problem_count = 4
+problem_count = 17
