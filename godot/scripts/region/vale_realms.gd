@@ -2,10 +2,9 @@ extends Node3D
 ## Cities and skyline landmarks stay fixed. Only the surrounding woodland
 ## follows the player, in reproducible cells with their own collision bodies.
 const CELL := 168
-const DESIGNS := [0,2,0,1,2,0,1]
 const WILDS := [
-	["Pine","Boulder"],["Pillar","Boulder"],["Pine","Ice"],
-	["Basalt","Boulder"],["Elm","Palm","Thicket"],["Bloom","Amber","Thicket"],
+	["Pine","Boulder"],["Butte","Boulder","Boulder"],["Pine","Ice"],
+	["Basalt","Basalt","Boulder"],["Elm","Palm","Thicket"],["Bloom","Amber","Thicket"],
 	["Quartz","Pine","Boulder"]]
 @onready var vale = get_parent()
 var forms := preload("res://scripts/region/vale_formations.gd").new()
@@ -17,6 +16,9 @@ var center := Vector2i.MAX
 var orbits: Array[MeshInstance3D] = []
 var crystals := {}
 var drift := MultiMeshInstance3D.new()
+var last_position := Vector3.INF
+const MIST := ["86a7c4","e2b280","accce7","ae8079","86bec4","d1a2b3","9e91cd"]
+const DENSITY := [.00041,.00058,.00061,.00067,.00049,.00055,.00062]
 
 func _ready():
 	random.seed = 8026
@@ -24,25 +26,126 @@ func _ready():
 		"Amethyst":forms.cluster(Color(.59,.16,.89)),
 		"Ice":forms.cluster(Color(.43,.88,.97)),
 		"Basalt":forms.cluster(Color(.074,.057,.086),true),
-		"Pillar":forms.pillar(), "Palm":forms.palm()}
+		"Pillar":forms.pillar(), "Palm":forms.palm(),"Butte":forms.butte(),
+		"Wagon":forms.wagon(),"Lily":forms.lilies(),"Flowers":forms.wildflowers()}
+	_flags(vale.CAPITALS[0],0,0)
 	for i in range(1,7):
 		var row: Array = vale.WORLD.data.realms[i]
 		var mat: ShaderMaterial = vale.materials[0].duplicate()
 		mat.set_shader_parameter("roof",Color(row[8]))
 		mat.set_shader_parameter("banner",Color(row[9]))
 		vale.materials.append(mat)
-		var capital := Vector3(row[2],row[4],row[3])
-		vale._kingdom(i+2,capital,DESIGNS[i])
-		_approach(i,capital)
-		vale._draw_batches()
-	for camp in vale.WORLD.data.camps:
-		_village(Vector3(camp[0],camp[2],camp[1]))
-		vale._draw_batches()
+	preload("res://scripts/region/vale_settlements.gd").new().build(self)
 	_cavern(Vector3(-2420,64,2370),1.)
 	_cavern(Vector3(-3330,86,2500),.74)
 	_landmarks()
 	_flush(self)
+	_details()
 	_weather()
+	_ground_cover()
+
+func _details():
+	# Separate batches keep small market goods and water plants out of distant views.
+	rocks["Fungi"] = forms.fungi()
+	rocks["Planter"] = forms.planter()
+	var towns := [vale.CAPITALS[0],Vector3(0,44,2700)]
+	for city in towns:
+		for side in [-1,1]:
+			var p: Vector3 = city+Vector3(side*12.3,0,45 if side<0 else 34)
+			var yaw := -.21 if side<0 else PI+.17
+			_formation("Wagon",p,1.,yaw)
+			vale._box(p+Vector3.UP*.87,Vector3(2.,1.74,3.),yaw)
+			# Leave the gates, portal sites, benches and tree wells clear.
+			for j in [5,21,32,44,55,63,76]:
+				var pot: Vector3 = city+Vector3(side*9.1,0,j)
+				_formation("Planter",pot,1.,0.)
+				_formation("Flowers",pot+Vector3.UP*.46,.82,j)
+				vale._post(pot,.92,.94)
+		_flush(self)
+	# Irregular flower drifts along the lanes and on the central overlook.
+	for road: Vector3 in [Vector3(-128,0,368),Vector3(0,0,2928)]:
+		for j in 72:
+			var side := 1 if j%2==0 else -1
+			var x := road.x+side*random.randf_range(4.5,10.)
+			var z := road.z+random.randf_range(-74.,15.)
+			var p := _floor_at(x,z)
+			if p.y>1. and _clear(p,1):
+				_formation("Flowers",p,random.randf_range(.41,1.08),j)
+		_flush(self)
+	for site in [Vector3(-2420,64,2370),Vector3(-3330,86,2500)]:
+		var scale_factor := .74 if site.y>70 else 1.
+		for j in 82:
+			var z := random.randf_range(-189.,189.)
+			var side := 1 if j%2==0 else -1
+			var p: Vector3 = site+Vector3(side*random.randf_range(6.,13.),0,z)*scale_factor
+			p.y = vale.ground_height(p)
+			if p.y>=site.y-.15:
+				_formation("Fungi",p,random.randf_range(.33,1.05),j*1.7)
+		_flush(self)
+	for shore in [Vector2(64,112),Vector2(-2870,-1640),Vector2(2470,2220),Vector2(1950,3250)]:
+		for i in 1100:
+			var p := Vector3(shore.x+random.randf_range(-447.,447.),.036,shore.y+random.randf_range(-215.,215.))
+			var h: float = vale.ground_height(p)
+			if h>-.19 or h< -2.6:
+				continue
+			_formation("Lily",p,random.randf_range(.48,1.36),random.randf()*TAU)
+		_flush(self)
+
+func _flags(city: Vector3,style: int,region: int):
+	# Reuse one mesh for the entire entrance. The two posts sit outside
+	# the navigable lane and the centre lantern clears the tallest cards.
+	var dye: Color = vale.materials[style].get_shader_parameter("banner")
+	var fabric := forms.festival(dye.srgb_to_linear(),region)
+	var sites := [52.]
+	if region==5:
+		var row: Array = vale.WORLD.data.realms[region]
+		sites.append(row[6]-city.z-24)
+	for offset in sites:
+		var p := _floor_at(city.x,city.z+offset)
+		var node := MeshInstance3D.new()
+		node.mesh = fabric
+		node.position = p
+		node.visibility_range_end = 385.
+		add_child(node)
+		for s in [-1,1]:
+			vale._post(p+Vector3.RIGHT*6*s,.34,9.)
+
+func _ground_cover():
+	# Small stones, reeds and tussocks use fixed world samples that wrap
+	# outside the camera's immediate surroundings. No per-plant nodes.
+	for plants in [false,true]:
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_custom_data = true
+		mm.mesh = forms.ground_cover(plants)
+		mm.instance_count = 2600 if plants else 4800
+		for i in mm.instance_count:
+			mm.set_instance_transform(i,Transform3D.IDENTITY)
+			mm.set_instance_custom_data(i,Color(random.randf(),random.randf(),random.randf(),random.randf()))
+		var mat: ShaderMaterial = vale._material(preload("res://shaders/vale_cover.gdshader"))
+		mat.set_shader_parameter("plants",plants)
+		var node := MultiMeshInstance3D.new()
+		node.multimesh = mm
+		node.material_override = mat
+		node.layers = 2
+		node.custom_aabb = AABB(Vector3(-4100,-32,-4100),Vector3(8200,1150,8200))
+		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(node)
+
+func _light(pos: Vector3,region: int,delta: float):
+	# Haze changes gently on foot. Fast travel cuts straight to local light.
+	var t := 1. if pos.distance_squared_to(last_position)>900. else 1.-exp(-delta*.55)
+	last_position = pos
+	var air: Environment = vale.get_node("WorldEnvironment").environment
+	var mist := Color(MIST[region])
+	air.fog_light_color = air.fog_light_color.lerp(mist,t)
+	air.fog_density = lerpf(air.fog_density,DENSITY[region],t)
+	air.ambient_light_color = air.ambient_light_color.lerp(Color("bdcff1").lerp(mist,.34),t)
+	air.ambient_light_energy = lerpf(air.ambient_light_energy,.62,t)
+	var reflection: Environment = vale.mirror._mirror_cam.environment
+	reflection.fog_light_color = air.fog_light_color
+	reflection.fog_density = air.fog_density
+	reflection.background_color = mist.lightened(.36)
 
 func _weather():
 	# A single small camera-relative batch for snow, sparks and petals.
@@ -81,68 +184,6 @@ func _floor_at(x: float,z: float) -> Vector3:
 	p.y = vale.ground_height(p)
 	return p
 
-func _approach(region: int, capital: Vector3):
-	# Frame the road with the local stone or trees. Leave all four gates open.
-	var style := region+2
-	var kind: String = ["","Pillar","Ice","Basalt","Palm","Bloom","Quartz"][region]
-	for s in [-1,1]:
-		for j in 10:
-			var p := _floor_at(capital.x+s*(12+4*sin(j*.91)),capital.z+106+j*17)
-			if region==6 and j>6:
-				break
-			var scale_factor := random.randf_range(.86,1.58)
-			if region==5:
-				vale._put(kind,p,scale_factor*1.72,j*1.3,0,Vector2i(0,1+j/4))
-			else:
-				_formation(kind,p,scale_factor,j*.6)
-			vale._post(p,(.58 if region in [4,5] else 1.47)*scale_factor,6*scale_factor)
-			if j%2==0:
-				var lamp := _floor_at(capital.x+s*5.7,p.z)
-				vale._put("Lamp",lamp,1.32,0.,style)
-				vale._post(lamp,.41,4.7)
-		# Outlying districts line the ramparts around a clear boulevard.
-		for j in 6:
-			var home := capital+Vector3(s*(18+j*14),0,89)
-			if region in [1,4] and j%2==0:
-				vale._put("Market",home,1.45,0.,style)
-				vale._box(home+Vector3.UP*.8,Vector3(8,1.6,2))
-			else:
-				vale._house("Villa" if j%3==0 else "Gable",home,.87,0.,style)
-		if region in [2,3,6]:
-			vale._turret("Crown" if region==2 else "Guard",capital+Vector3(s*71,0,-89),2.3,style)
-		if region==4:
-			for j in 12:
-				var pier := _floor_at(capital.x+s*7.,capital.z+259+j*12.)
-				vale._put("Lamp",pier,1.24,0.,style)
-				vale._post(pier,.39,4.)
-			for j in 4:
-				var hull := capital+Vector3(s*(53+j*22),-7,235+j*41)
-				if vale.ground_height(hull)<-1:
-					vale._put("Boat",hull,1.32,s*.63,style)
-					vale._box(hull,Vector3(5,3.8,18),s*.63)
-	_flush(self)
-
-func _village(c: Vector3):
-	# Read the painted road before placing cottages, even at diagonal junctions.
-	var region: int = vale.region_at(c)
-	var style := region+2 if region else 0
-	for i in 12:
-		var a := TAU*i/12.
-		var p := c+Vector3(sin(a),0,cos(a))*34
-		if p.distance_to(Vector3(140,320,-3559))<20:
-			continue
-		if not _clear(p,10):
-			continue
-		if i%4==0:
-			vale._turret("Luna" if region in [1,4] else "Guard",p,1.13,style)
-		elif i%3==0:
-			vale._put("Market",p,1.,a+PI,style)
-			vale._box(p+Vector3.UP*.52,Vector3(6,1.1,1.3),a)
-		else:
-			vale._house("Gable" if i%2 else "Villa",p,.86,a+PI,style)
-		var lamp := c+(p-c)*.67
-		vale._put("Lamp",lamp,1.,a,style)
-		vale._post(lamp,.3,3.7)
 
 func _clear(p: Vector3,r: int) -> bool:
 	var uv := Vector2i(roundi((p.x+vale.EXTENT)*.5),roundi((p.z+vale.EXTENT)*.5))
@@ -170,7 +211,7 @@ func _flush(parent: Node):
 			mm.set_instance_transform(i,crystals[kind][i])
 		var node := MultiMeshInstance3D.new()
 		node.multimesh = mm
-		node.visibility_range_end = 1450.
+		node.visibility_range_end = 155. if kind in ["Wagon","Lily","Fungi","Flowers","Planter"] else 1450.
 		node.layers = 2
 		parent.add_child(node)
 	crystals.clear()
@@ -321,6 +362,7 @@ func _process(delta):
 		return
 	var pos: Vector3 = vale.player.global_position
 	var region: int = vale.region_at(pos)
+	_light(pos,region,delta)
 	drift.visible = region in [2,3,5,6]
 	if drift.visible:
 		drift.position = pos
@@ -349,6 +391,14 @@ func _process(delta):
 		_plant(pending.pop_back())
 
 func _reserved(p: Vector3) -> bool:
+	if absf(p.x-2440)<350 and p.z>1680 and p.z<2245:
+		return true
+	if absf(p.x)<164 and absf(p.z-2700)<185:
+		return true
+	if absf(p.x+2420)<156 and absf(p.z-1940)<151:
+		return true
+	if absf(p.x-2410)<120 and absf(p.z+1700)<141:
+		return true
 	if absf(p.x-2570)<142 and absf(p.z-2320)<12:
 		return true
 	if absf(p.x-2690)<15 and absf(p.z-2320)<15:
@@ -382,6 +432,8 @@ func _plant(key: Vector2i):
 		var pool: Array = WILDS[region]
 		var count: int = [4,1,4,2,9,12,4][region]
 		var kind: String = pool[random.randi()%pool.size()]
+		if kind=="Butte" and random.randf()<.68:
+			kind = "Boulder"
 		if region==1 and absf(x+2870)<280 and absf(z+1640)<224:
 			kind = "Palm"
 			count = 7
@@ -397,7 +449,11 @@ func _plant(key: Vector2i):
 			var yaw := random.randf()*TAU
 			var radius := .39
 			if rocks.has(kind):
-				if kind!="Palm":
+				if kind=="Butte":
+					if not _clear(p,18):
+						continue
+					radius = 5.2
+				elif kind!="Palm":
 					s *= 1.63
 					radius = 1.22
 				_formation(kind,p,s,yaw)
@@ -411,6 +467,8 @@ func _plant(key: Vector2i):
 			var shape := CylinderShape3D.new()
 			shape.radius = radius*s
 			shape.height = (1.55 if kind=="Boulder" else 5.)*s+.4
+			if kind=="Butte":
+				shape.height = 17.*s
 			var col := CollisionShape3D.new()
 			col.shape = shape
 			col.position = p+Vector3.UP*(shape.height*.5-.4)

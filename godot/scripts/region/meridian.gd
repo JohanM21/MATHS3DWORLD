@@ -14,12 +14,12 @@ const SHOPS := ["KAI   /   NIGHT RAMEN","KAZE    IMPLANTS","RELAY   /   REPAIRS"
 const ALLOY := 0
 const GLASS := 1
 const STORE := 4
-const TECH := 3
-const PORTRAIT := 4
 const LIGHT := 3
 var rng := RandomNumberGenerator.new()
 var cube := BoxMesh.new()
-var panels: Array[Material] = []
+var media := ShaderMaterial.new()
+var wide_index := 0
+var tall_index := 0
 var transforms: Array[Transform3D] = []
 var finishes: Array[Color] = []
 var frame := Transform3D.IDENTITY
@@ -50,14 +50,17 @@ func _ready() -> void:
 	facade.shader = preload("res://shaders/meridian_facade.gdshader")
 	facade.set_shader_parameter("windows",preload("res://assets/meridian_shops.png"))
 	cube.material = facade
-	for atlas in [preload("res://assets/sigma_ads.png"),preload("res://assets/sigma_ads_life.png"),
-			preload("res://assets/sigma_ads_tech.png"),preload("res://assets/meridian_ads.png"),
-			preload("res://assets/meridian_tall.png")]:
-		var ad := ShaderMaterial.new()
-		ad.shader = preload("res://shaders/meridian_media.gdshader")
-		ad.set_shader_parameter("campaigns",atlas)
-		ad.set_shader_parameter("portrait",panels.size()==PORTRAIT)
-		panels.append(ad)
+	media.shader = preload("res://shaders/meridian_media.gdshader")
+	media.set_shader_parameter("city",preload("res://assets/meridian_ads.png"))
+	media.set_shader_parameter("industry",preload("res://assets/sigma_ads.png"))
+	media.set_shader_parameter("life",preload("res://assets/sigma_ads_life.png"))
+	media.set_shader_parameter("tech",preload("res://assets/sigma_ads_tech.png"))
+	media.set_shader_parameter("posters",preload("res://assets/meridian_tall.png"))
+	media.set_shader_parameter("brands",preload("res://assets/meridian_brands.png"))
+	# Resume the broadcast clock on each visit without changing the layout seed.
+	var slot := int(Time.get_unix_time_from_system()/12.)
+	wide_index = slot%16
+	tall_index = slot%11
 	_pavement()
 	for x in 4:
 		for z in 4:
@@ -140,15 +143,21 @@ func _sign(p: Vector3, words: String, height: float, color: Color, distance := 1
 	label.layers = 8
 	streets.add_child(label)
 
-func _screen(p: Vector3, w: float, h: float, channel: int, offset: float) -> void:
+func _screen(p: Vector3, w: float, h: float) -> void:
 	_box(p-Vector3.BACK*.18,Vector3(w+.46,h+.46,.34),DARK)
 	var face := MeshInstance3D.new()
 	var quad := QuadMesh.new()
 	quad.size = Vector2(w,h)
 	face.mesh = quad
-	face.material_override = panels[channel]
+	face.material_override = media
 	face.transform = frame * Transform3D(Basis.IDENTITY,p)
-	face.set_instance_shader_parameter("phase",offset)
+	# Different strides distribute adjacent ads across the full rotation.
+	if h>w:
+		face.set_instance_shader_parameter("phase",16.+(tall_index*7)%11+fmod(tall_index*.381,1.))
+		tall_index += 1
+	else:
+		face.set_instance_shader_parameter("phase",float((wide_index*5)%16)+fmod(wide_index*.618,1.))
+		wide_index += 1
 	face.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	face.layers = 8
 	face.visibility_range_end = 260. if w > 6 else 82.
@@ -172,20 +181,59 @@ func _block(center: Vector3, id: int) -> void:
 	for side in 4:
 		frame = Transform3D(Basis(Vector3.UP,side*PI/2),center)
 		var k := id*4+side
+		_podium(k,hue)
 		_shopfront(k,hue)
 		# Blade signs and projection screens cantilever from service frames.
 		var level := 13.8+float(k%3)*1.6
 		if k%5 != 0:
-			_screen(Vector3(-8,level,26.78),18.,11.6,TECH if k%3!=0 else (id+side)%3,k*.717)
+			_screen(Vector3(-8,level,26.78),18.,11.6)
 		if side!=1 or k%3==1:
 			var width := 9.+float(k%4)*1.5
-			_screen(Vector3(15,8.5+width,26.83),width,width*2.,PORTRAIT,id*.81+side*.41)
+			_screen(Vector3(15,8.5+width,26.83),width,width*2.)
 			for s in [-1,1]:
 				var x: float = 15.+s*(width*.5+.35)
 				_box(Vector3(x,9+width,25.9),Vector3(.46,2.*width+2.,1.6),STEEL)
 				_box(Vector3(x,9+width,26.74),Vector3(.072,2.*width,.1),hue,LIGHT)
 		_service_deck(k,hue)
 	_flush()
+
+func _podium(k: int, hue: Color) -> void:
+	# Keep the cantilevers above the shops and inside the traffic lanes.
+	# The concrete cores carry the rails and suspended signs down to street level.
+	var stone := Color(.205,.194,.176) if k%3==0 else Color(.096,.117,.138)
+	var pier := Vector3(-24.6,0,26.35)
+	_solid(pier+Vector3.UP*2.,Vector3(1.86,4.,1.62))
+	_box(pier+Vector3.UP*11.4,Vector3(1.86,22.8,1.48),stone)
+	_box(pier+Vector3.UP*11.4,Vector3(.88,22.8,1.61),DARK)
+	for s in [-1,1]:
+		_box(pier+Vector3(.58*s,11.4,.78),Vector3(.13,22.8,.29),STEEL)
+	for y in [1.1,4.5,9.,13.5,18.]:
+		_box(pier+Vector3.UP*y,Vector3(2.07,.23,1.96),STEEL)
+	_box(Vector3(0,4.63,27.02),Vector3(51.9,.26,2.4),DARK)
+	for j in 5:
+		var beam := Vector3(-20+j*10,4.82,28.18)
+		_box(beam,Vector3(9.86,.57,.21),stone)
+		_box(beam+Vector3(0,-.21,.12),Vector3(8.9,.041,.045),WHITE*.53,LIGHT)
+	# Occupied projecting floors sit behind the maintenance walkways.
+	var stories := 2+(k*7)%5
+	var top := 20.+stories*3.44
+	var wing := Vector3(-10.,20.,20.8)
+	_box(wing+Vector3.UP*(top-20.)*.5,Vector3(28.,top-20.,10.3),hue,GLASS)
+	for j in range(stories+1):
+		var slab := wing+Vector3(0,j*3.44,0)
+		_box(slab,Vector3(28.6,.41,10.94),stone)
+		_box(slab+Vector3(0,-.28,5.26),Vector3(28.,.16,.52),DARK)
+		if (k+j)%4==0:
+			_box(slab+Vector3(0,-.25,5.54),Vector3(12.,.062,.07),hue,LIGHT)
+	for j in range(0,13,1+k%3):
+		_box(Vector3(-23.6+j*2.24,(top+20.)*.5,26.18),Vector3(.23,top-20.,.76),STEEL)
+	# Chillers, roof intake grilles and a recessed service plenum.
+	for j in range(1,3+k%3):
+		var unit := Vector3(-26.+j*5.,top+1.53,23.)
+		_box(unit,Vector3(4.68,2.72,4.24),stone)
+		_box(unit+Vector3(0,0,2.14),Vector3(4.12,2.24,.12),DARK)
+		for row in 5:
+			_box(unit+Vector3(0,row*.38-.78,2.29),Vector3(4.1,.105,.28),STEEL)
 
 func _shopfront(k: int, hue: Color) -> void:
 	var accent: Color = PALETTE[(k+2)%5]
@@ -234,7 +282,7 @@ func _shopfront(k: int, hue: Color) -> void:
 	var atm := Vector3(3.6,1.28,26.65)
 	_box(atm,Vector3(2.,2.56,1.3),DARK)
 	_solid(atm,Vector3(2.,2.56,1.3))
-	_screen(atm+Vector3(0,.27,.99),1.42,.88,k%3,k*.27)
+	_screen(atm+Vector3(0,.27,.99),1.42,.88)
 	_box(atm+Vector3(0,-.51,.7),Vector3(1.48,.09,.27),accent,LIGHT)
 	_box(atm+Vector3(0,-.78,.67),Vector3(.67,.14,.12),STEEL)
 	# Passenger shelters alternate with freight lockers along the curb.
@@ -242,7 +290,7 @@ func _shopfront(k: int, hue: Color) -> void:
 	if k%3 == 1:
 		_solid(bay+Vector3.UP*1.14,Vector3(4.4,2.28,1.14))
 		_box(bay+Vector3.UP*1.14,Vector3(4.4,2.28,1.14),DARK)
-		_screen(bay+Vector3(0,1.14,.91),3.12,1.9,k%3,k*.54)
+		_screen(bay+Vector3(0,1.14,.91),3.12,1.9)
 		for i in 6:
 			for j in 4:
 				var cell := bay+Vector3(i*.7-1.75,j*.51+.33,-.59)
@@ -275,7 +323,7 @@ func _shopfront(k: int, hue: Color) -> void:
 		var shop := frame
 		for s in [-1,1]:
 			frame = shop*Transform3D(Basis(Vector3.UP,s*PI/2),Vector3(-22,8,27.75))
-			_screen(Vector3(0,0,.65),3.12,6.24,PORTRAIT,k*.326)
+			_screen(Vector3(0,0,.65),3.12,6.24)
 		frame = shop
 
 # Cantilevered maintenance walks, duct banks and exposed coolant lines.
@@ -319,7 +367,7 @@ func _service_deck(k: int, hue: Color) -> void:
 			_box(blade+Vector3(0,s*7.66,3.98),Vector3(.92,.24,.14),ROSE,LIGHT)
 		for s in [-1,1]:
 			frame = anchor*Transform3D(Basis(Vector3.UP,s*PI/2),blade)
-			_screen(Vector3(0,0,.8),7.1,14.4,PORTRAIT,k*.7)
+			_screen(Vector3(0,0,.8),7.1,14.4)
 		frame = anchor
 
 # The static housing stays batched. One shared animated mesh contains the
@@ -387,16 +435,67 @@ func _forge_piece(st: SurfaceTool, mesh: PrimitiveMesh, offset: Vector3, code: f
 		st.set_normal(normals[index])
 		st.add_vertex(vertices[index]+offset)
 
+func _drum(center: Vector3, radius: float, height: float, ink: Color, kind: int) -> void:
+	# Opposite facets of the drum share a single solid chord in the block batch.
+	var anchor := frame
+	for i in 10:
+		frame = anchor*Transform3D(Basis(Vector3.UP,PI*i/10.),center)
+		_box(Vector3.ZERO,Vector3(2.*radius*tan(PI/20.),height,2.*radius),ink,kind)
+	frame = anchor
+
+func _rotunda(base: Vector3, w: float, d: float, h: float, ink: Color) -> void:
+	var radius := minf(w,d)*.465
+	var core := base+Vector3(0,0,-radius*.82)
+	_box(core+Vector3.UP*h*.55,Vector3(radius*.84,h*1.1,radius*.48),STEEL)
+	for side in [-1,1]:
+		_box(core+Vector3(radius*.32*side,h*.55,-radius*.25),Vector3(.24,h*1.1,.2),ink,LIGHT)
+	# Smaller upper storeys create deep terrace shadows below the penthouse.
+	for j in 4:
+		var deck := base+Vector3.UP*(h*.25*j)
+		var r := radius*(1.-.085*j)
+		_drum(deck+Vector3.UP*h*.125,r,h*.25,ink,GLASS)
+		_drum(deck+Vector3.UP*(h*.25-1.6),r+.65,3.2,DARK,ALLOY)
+		_drum(deck+Vector3.UP*(h*.25-.48),r+.78,.16,ink,LIGHT)
+	_drum(base+Vector3.UP*(h+2.),radius*.52,4.,STEEL,ALLOY)
+	_box(core+Vector3.UP*h*1.1,Vector3(.6,1.2,.6),ROSE,LIGHT)
+
 func _tower(base: Vector3, w: float, d: float, h: float, ink: Color) -> void:
+	if base.y>0. and w>=18. and int(h*7.)%3==1:
+		_rotunda(base,w,d,h,ink)
+		rng.randf_range(6.,33.) # Preserve the mast draw for the next block.
+		return
 	_box(base+Vector3.UP*h*.5,Vector3(w,h,d),ink,GLASS)
 	for s in [-1,1]:
 		_box(base+Vector3(s*w*.49,h*.51,0),Vector3(1.,h*1.02,d*.23),STEEL)
 		_box(base+Vector3(s*w*.51,h*.6,d*.48),Vector3(.32,h*.8,.52),ink,LIGHT)
-	for j in 3:
-		var y := h+j*2.7
-		_box(base+Vector3.UP*(y+1.35),Vector3(w*(1.-j*.21),2.7,d*(1.-j*.18)),DARK)
-		_box(base+Vector3.UP*y,Vector3(w*(1.02-j*.21),.34,d*(1.02-j*.18)),ink,LIGHT)
-	var mast := base+Vector3(w*.18,h+8,d*.18)
+	# Vary the roofline without changing the seeded layout of the streets.
+	var style := int(h*7.)%4
+	var levels := 1+style
+	var rise := 2.4 if style!=1 else 6.
+	for j in levels:
+		var roof := base+Vector3(w*.047*j,h+j*rise,0)
+		var span := Vector3(w*(1.-j*.18),rise,d*(1.-j*.14))
+		_box(roof+Vector3.UP*rise*.5,span,ink if style==1 else DARK,GLASS if style==1 else ALLOY)
+		_box(roof,Vector3(span.x+.48,.24,span.z+.48),ink,LIGHT)
+	# Recessed mechanical floors and external braces on the playable blocks.
+	if base.y>0.:
+		for floor_index in range(1,ceili(h/38.)):
+			var belt := base+Vector3.UP*(h*floor_index/ceili(h/38.))
+			_box(belt,Vector3(w+.6,3.8,d+.6),DARK)
+			for j in 5:
+				_box(belt+Vector3.UP*(j*.65-1.3),Vector3(w+1.1,.18,d+1.1),STEEL)
+			_box(belt+Vector3.UP*1.82,Vector3(w+.83,.12,d+.83),ink,LIGHT)
+		for side in [-1,1]:
+			for sign_x in [-1,1]:
+				var edge := base+Vector3(sign_x*w*.43,h*.5,side*d*.5)
+				_box(edge,Vector3(1.3,h,1.8),STEEL)
+				_box(edge+Vector3(0,0,side*.92),Vector3(.19,h*.93,.12),ink,LIGHT)
+			if style%2==0:
+				for j in 4:
+					var rib := Vector3(0,h*(j+.5)/4.,side*(d*.5+.37))
+					var run := w*.86
+					_box(base+rib,Vector3(.82,Vector2(run,h*.25).length(),.78),STEEL,ALLOY,atan2(run,h*.25)*(-1 if j%2 else 1))
+	var mast := base+Vector3(w*.18,h+levels*rise,d*.18)
 	var tip := rng.randf_range(6.,33.)
 	_box(mast+Vector3.UP*tip*.5,Vector3(.47,tip,.47),STEEL)
 	_box(mast+Vector3.UP*tip,Vector3(.68,1.1,.68),ROSE,LIGHT)
@@ -505,7 +604,11 @@ func _charging_bay(k: int) -> void:
 	car.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	streets.add_child(car)
 	_solid(park+Vector3.UP*.69,Vector3(5.18,1.38,2.18))
-	_cable(dock+Vector3(0,2.03,.43),park+Vector3(-1.3,.73,-1.),.85,.093)
+	# Place the plug on the pavement side for either parking direction.
+	var socket := park+Vector3(-1.03,.636,-1.074)
+	_box(socket,Vector3(.32,.23,.19),DARK)
+	_box(socket-Vector3.BACK*.105,Vector3(.24,.065,.044),MINT,LIGHT)
+	_cable(dock+Vector3(0,2.03,.43),socket-Vector3.BACK*.12,.72,.083)
 	for j in [-1,1]:
 		_box(park+Vector3(0,.026,j*1.33),Vector3(6.6,.036,.088),AMBER,LIGHT)
 
@@ -559,7 +662,7 @@ func _terminals() -> void:
 	for s in [-1,1]:
 		_box(Vector3(s*1.3,2,.56),Vector3(2.57,4,.3),STEEL)
 		_box(Vector3(s*.14,2,.75),Vector3(.06,3.9,.13),ICE,LIGHT)
-		_screen(Vector3(s*18,5.46,.46),13.,7.94,1,1.43*s)
+		_screen(Vector3(s*18,5.46,.46),13.,7.94)
 		_box(Vector3(19*s,22,-16),Vector3(14,22,18),AMBER,GLASS)
 		var radar := preload("res://assets/models/astra/radar.glb").instantiate() as Node3D
 		streets.add_child(radar)
@@ -727,17 +830,26 @@ func _pedestrians(p: Vector3) -> void:
 		walker.visible = false
 
 func _traffic() -> void:
+	# Two shared airframes, with fleet liveries selected per vehicle.
+	var airframe := preload("res://scripts/region/meridian_car.gd").new().build(true)
+	var shuttle := preload("res://scripts/region/meridian_car.gd").new().build(true,true)
 	for i in 36:
-		var car := preload("res://assets/models/astra/taxi.glb").instantiate() as Node3D
+		var car := MeshInstance3D.new()
+		car.mesh = shuttle if (i/6+i)%3==0 else airframe
+		car.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		car.layers = 8 if (i%6)/2!=1 else 1
+		car.set_instance_shader_parameter("enamel",[Color("c38b44"),Color("315569"),Color("c9cdd5"),Color("882529"),Color("524960")][i%5])
 		streets.add_child(car)
 		taxis.append(car)
 		var heading := PI if i%2 else 0.
 		car.rotation.y = heading + (PI/2 if i>=18 else 0.)
 	var paint := ShaderMaterial.new()
 	paint.shader = preload("res://shaders/scout.gdshader")
+	paint.set_shader_parameter("street_patrol",true)
 	for i in 12:
 		var drone := preload("res://assets/models/sigma_scout.glb").instantiate() as Node3D
 		drone.get_node("Scout").material_override = paint
+		drone.get_node("Scout").layers = 8
 		streets.add_child(drone)
 		scouts.append(drone)
 	_process(0.)
@@ -764,10 +876,15 @@ func _process(delta: float) -> void:
 		var lane := (i%6)/2-1
 		var distance := s*(fmod(time*(17.+lane*2)+i*93.,364.)-182.)
 		var offset := lane*80+s*3.4
-		var h := 9.+s*.86 if lane!=0 else 41.+s*2.
+		# Separate crossing lanes vertically and trim the nose as lift changes.
+		var bob := time*1.24+i*2.41
+		var h := (8.5+s*.48 if lane!=0 else 41.+s*.48)+.14*sin(bob)
+		taxis[i].rotation.z = -.012*cos(bob)
 		taxis[i].position = Vector3(distance,h,offset) if i<18 else Vector3(offset,h+3.1,-distance)
 	for i in scouts.size():
 		var t := time*.38+i*2.39
 		var home := Vector3((i%3-1)*80,4.6,(i/3)*80-120)
 		scouts[i].position = home+Vector3(5.1*cos(t),sin(t*1.73)*.62,13.*sin(t))
-		scouts[i].rotation = Vector3(.06*sin(t),atan2(5.1*sin(t),-13.*cos(t)),.14)
+		# Bank more sharply at the narrow ends of the elliptical patrol.
+		var bank := .07+.32*sin(t)*sin(t)
+		scouts[i].rotation = Vector3(.1*cos(t*1.73)-.09,atan2(5.1*sin(t),-13.*cos(t)),bank)

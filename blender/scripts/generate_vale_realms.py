@@ -11,12 +11,12 @@ N = R + 1
 # Name, subject, city x/z, height, destination, arrival height, roof, banner.
 REALMS = [
     ["Sunvale", "Arithmetic", 64,-62,8, -128,368,88,"304e70","833435"],
-    ["Saffron Expanse", "Number theory", -2500,-1920,32, -2500,-1610,48,"148986","df8141"],
-    ["Cloudcrown", "Analysis", 0,-2680,178, 0,-2390,212,"435e98","ccdffa"],
-    ["Emberfall", "Algebra", 2410,-1700,72, 2410,-1400,99,"422f41","f15329"],
+    ["Saffron Expanse", "Number theory", -2500,-1920,32, -2500,-1850,32,"148986","df8141"],
+    ["Cloudcrown", "Analysis", 0,-2680,178, 0,-2580,178,"435e98","ccdffa"],
+    ["Emberfall", "Algebra", 2410,-1700,72, 2410,-1578,72,"422f41","f15329"],
     ["Jade Delta", "Probability", 2440,1900,7, 2440,2220,12,"207c69","ffa94d"],
-    ["Roseweald", "Discrete maths", 0,2700,44, 0,3000,70,"974b60","ecb09a"],
-    ["Prism Hollow", "Geometry", -2420,1940,64, -2420,2140,64,"564782","59cce2"],
+    ["Roseweald", "Discrete maths", 0,2700,44, 0,2928,52,"974b60","ecb09a"],
+    ["Prism Hollow", "Geometry", -2420,1940,64, -2420,2080,64,"564782","59cce2"],
 ]
 # Road junctions host small settlements. All main routes approach a cardinal gate.
 WEST = (-1540,-970,95)
@@ -160,13 +160,48 @@ def bake():
         d = np.maximum(abs(a)-w,abs(b)-l)
         y[sl] += (h-y[sl])*smooth(margin,0,d)
         return sl,a,b
-    for row in REALMS[1:]:
-        sl,a,b = pad(*row[2:5],108,96,146)
-        cross = np.minimum(abs(a),abs(b))
-        avenues = np.minimum(abs(abs(a)-64),abs(abs(b)-48))
-        inside = np.maximum(abs(a)-92,abs(b)-80)
-        road[sl] = np.maximum(road[sl],smooth(5,2,np.minimum(cross,avenues))*smooth(6,1,inside))
+    # Each footprint follows its own settlement plan in vale_settlements.gd.
+    # Only the trading port needs a grid. Smaller hamlets follow the passes.
+    for row, (w,l) in zip(REALMS[1:],[(61,68),(93,108),(115,129),(340,65),(154,166),(154,147)]):
+        pad(*row[2:5],w,l,103)
         pad(*row[5:8],16,12,53)
+    def lane(dist,width=3):
+        road[sl] = np.maximum(road[sl],smooth(width+1.6,width-.6,dist))
+    sl,a,b = area(-2500,-1920,-2500,-1920,84)
+    lane(np.hypot(a,b-23)-18)
+    # A meltwater village with two narrow side streets and a bend at the church.
+    sl,a,b = area(0,-2680,0,-2680,108)
+    lane(np.hypot(np.maximum(abs(a)-54,0),b-34),2)
+    lane(np.hypot(a+49+8*np.sin(b*.05),np.maximum(abs(b)-66,0)),2)
+    sl,a,b = area(2410,-1700,2410,-1700,130)
+    lane(np.hypot(np.maximum(abs(a)-92,0),b-55),5)
+    lane(np.hypot(a-54,np.maximum(abs(b)-91,0)),4)
+    # Long waterfront, descending quay, open harbour and lighthouse island.
+    pad(2440,1826,7,340,141,100)
+    sl,a,b = area(2440,1900,2440,1900,360)
+    blocks = np.maximum(abs(a)-334,np.maximum(-210-b,b-60))
+    streets = np.minimum(abs((a+25)%50-25),abs((b+26)%52-26))
+    lane(np.maximum(blocks,streets),3)
+    quay = np.maximum(abs(a)-337,abs(b-83)-22)
+    lane(quay,2)
+    harbour = smooth(46,70,b)*smooth(366,335,abs(a))*smooth(275,230,b)
+    height = 7-5*smooth(66,98,b)-8*smooth(109,131,b)
+    causeway = smooth(34,9,abs(a))
+    height = height+(7+5*smooth(80,320,b)-height)*causeway
+    island = np.hypot(a+140,b-192)
+    height = height+(2-height)*smooth(46,25,island)
+    y[sl] += (height-y[sl])*harbour
+    # Marsh water sits just below a raised east-west levee and its south spur.
+    sl,a,b = area(-2420,1940,-2420,1940,153)
+    peat = np.hypot(a/143,b/125)+.037*np.sin(a*.12+b*.08)+.033*np.sin(b*.21)
+    dry = np.minimum(abs(b),np.hypot(a,np.minimum(0,b)))
+    dry = np.minimum(dry,np.hypot(a+32,b+53)-21)
+    dry = np.minimum(dry,np.hypot(a-53,b-48)-15)
+    y[sl] -= 1.24*smooth(.995,.85,peat)*smooth(7,14,dry)
+    atlas_marsh = (sl,y[sl]<63.55)
+    sl,a,b = area(0,2700,0,2700,170)
+    lane(np.hypot(np.maximum(abs(a)-107,0),b-122))
+    lane(np.hypot(abs(a)-93,np.maximum(abs(b)-125,0)))
     for camp in CAMPS:
         pad(*camp,43,43,90)
     # The cave has a level floor and open ends on the southern highway.
@@ -197,6 +232,8 @@ def bake():
     # Draw the seven stone spans on the atlas, leaving water below the deck.
     sl,a,b = area(2470,2320,2596,2320,6)
     road[sl] = np.maximum(road[sl],(abs(b)<4)&(a>=0)&(a<=126))
+    sl,wet = atlas_marsh
+    y[sl][wet] = -1
     atlas(x[:,::4],z[::4],y[::4,::4],road)
     print('Sunvale',y.min(),y.max(),'metres')
 

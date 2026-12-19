@@ -91,6 +91,15 @@ void fragment() {
         col=mix(col,vec3(.095,.077,.054),.57)*(.43+smoothstep(.19,.73,bark.r+.19*bark.g));
         col*=.84+.4*smoothstep(.03,.24,exposure);
     }
+    // Let snow settle on the outer, upward-facing boughs of mountain pines.
+    float snowline=smoothstep(144.,228.,wp.y)*smoothstep(1220.,1610.,-wp.z)
+        *smoothstep(-120.,140.,-.55*wp.z-abs(wp.x));
+    if(snowline>.01 && kind>=6.){
+        float powder=texture(pigment,wp.xz*.08+wp.y*.014).b;
+        float up=(mat3(INV_VIEW_MATRIX)*NORMAL).y;
+        float cover=smoothstep(.47,.86,powder+.42*up);
+        col=mix(col,vec3(.61,.74,.85)*(.67+.42*powder),cover*snowline);
+    }
     ALBEDO=col;
     ROUGHNESS=1.;
 }

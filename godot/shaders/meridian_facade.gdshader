@@ -51,7 +51,9 @@ void fragment(){
 		c+=vec3(.11,.072,.034)*step(.487,f.x)*grime*step(.77,runoff);
 		c*=.51+.49*smoothstep(0.,2.8,y);
 	}else{
-		vec2 uv=vec2(x,y)/vec2(1.48,3.44);
+		// Different glazing modules for narrow bays and panoramic offices.
+		float module_width=mix(1.23,2.38,hash(vec2(side,1.)));
+		vec2 uv=vec2(x,y-20.)/vec2(module_width,3.44);
 		vec2 f=fract(uv);
 		vec2 aa=clamp(fwidth(uv)*.5,vec2(.007),vec2(.22));
 		vec2 aperture=smoothstep(vec2(.032,.11)-aa,vec2(.032,.11)+aa,min(f,1.-f));
@@ -59,7 +61,8 @@ void fragment(){
 		vec2 room=floor(uv/vec2(3.,1.))+side;
 		float seed=hash(room);
 		float blind=hash(floor(uv)+side);
-		float lit=smoothstep(.55,.74,seed);
+		float occupancy=hash(vec2(side,floor(uv.y)));
+		float lit=smoothstep(.64,.81,seed+.34*(occupancy-.28));
 		vec3 lamp=mix(vec3(.51,.76,1.),vec3(1.,.51,.21),step(.59,hash(room+8.)));
 		lamp=mix(lamp,ink,.12);
 		// Recessed partitions and luminous ceiling slats shift behind the mullions.
@@ -69,8 +72,22 @@ void fragment(){
 		float slat=smoothstep(.39,.45,fract(back.x*2.))*step(.74,f.y);
 		float shade=1.-.85*smoothstep(.34+.6*blind,.47+.6*blind,f.y);
 		float light=(.09+.24*blind+slat*.94)*shade;
+		// Furniture silhouettes and louvres fade out before they become subpixel.
+		float detail=1.-smoothstep(.032,.15,aa.x);
+		float desk=step(.16,fract(back.x*.82))*step(f.y,.27+.16*blind);
+		float louvre=step(.68,blind)*smoothstep(.18,.48,fract(f.y*13.));
+		light*=1.-detail*max(.68*desk,.38*louvre);
+		// Broken reflections of neighbouring towers roll across the curtain wall.
+		float azimuth=dot(r,vec3(axis.z,0.,-axis.x));
+		float tower=hash(vec2(floor(azimuth*8.),side));
+		float outline=smoothstep(.04,.12,r.y-.62*tower);
+		vec3 haze=mix(vec3(.015,.052,.095),vec3(.11,.043,.125),tower);
+		glass+=haze*(.23+outline)*(.27+.73*pow(1.-clamp(dot(axis,eye),0.,1.),2.));
 		c=glass*(.17+.76*pane)+pane*lit*lamp*light*(.21+.79*separator);
 		c+=ink*.012*glow;
+		// Shadow under each projecting floor edge and light caught by its sill.
+		c*=1.-.52*smoothstep(.76,1.,f.y)*detail;
+		c+=vec3(.056,.067,.077)*detail*(1.-smoothstep(.008,.025,abs(f.y-.094)));
 	}
 	ALBEDO=c;
 }

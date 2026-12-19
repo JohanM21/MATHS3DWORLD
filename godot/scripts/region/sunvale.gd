@@ -16,6 +16,7 @@ const TREES := ["Pine","Elm","Amber","Bloom"]
 @onready var player = $Player
 var data := HEIGHT.get_image()
 var meshes := {}
+var buildings := {}
 var materials: Array[ShaderMaterial] = []
 var canopy := ShaderMaterial.new()
 var batches := {}
@@ -79,10 +80,10 @@ func _ready():
 	var hills := _plane(448,447,preload("res://shaders/vale_hills.gdshader"))
 	hills.material_override.set_shader_parameter("masonry",preload("res://assets/models/vale/ashlar.png"))
 	hills.material_override.set_shader_parameter("granite",preload("res://assets/models/vale/gneiss.png"))
+	hills.material_override.set_shader_parameter("gravel",preload("res://assets/models/vale/trail_gravel.png"))
 	_lake()
 	_bridge()
-	for i in 3:
-		_kingdom(i,CAPITALS[i],i)
+	_capital()
 	_countryside()
 	_groves()
 	_draw_batches()
@@ -110,8 +111,10 @@ func arrive(index: int):
 	_patch(terrain,p,97)
 	player.global_position = p
 	player.velocity = Vector3.ZERO
-	var yaw := SPAWN_YAW if index==0 else (PI if index==6 else 0.)
-	player.spring_arm.rotation = Vector3(-.24 if index==0 else (.045 if index==3 else -.095),yaw,0)
+	# Look across the harbour to include the lighthouse on the western island.
+	var yaw := SPAWN_YAW if index==0 else (.47 if index==4 else 0.)
+	var pitch: float = [-.24,-.095,-.095,.045,.065,.01,-.095][index]
+	player.spring_arm.rotation = Vector3(pitch,yaw,0)
 	player.avatar.rotation.y = PI+yaw
 	player.reset_physics_interpolation()
 
@@ -282,6 +285,7 @@ func _box(p: Vector3, size: Vector3, yaw := 0.):
 	node.position = p
 	node.rotation.y = yaw
 	ground.add_child(node)
+	return node
 
 func _post(p: Vector3, radius: float, height: float):
 	var col := CollisionShape3D.new()
@@ -305,7 +309,16 @@ func _draw_batches(parent: Node = self):
 		var kind: String = key[0]
 		var transforms: Array = batches[key]
 		var tree := kind in TREES
-		var limit := 117. if tree else (2350. if key[1]>=3 else 0.)
+		# Keep city silhouettes across the valley, cull fine street details first.
+		var limit := 117. if tree else 2350.
+		if kind.begins_with("Block"):
+			limit = 1100.
+		elif kind in ["Reeds","Wagon","Deck","Stores","Fence","Net"]:
+			limit = 310.
+		if kind in ["Lamp","Pennon","Rosette"]:
+			limit = 460.
+		elif kind in ["Gable","Villa"]:
+			limit = 1260.
 		if kind=="Thicket":
 			limit = 184.
 		elif kind=="Boulder":
@@ -326,7 +339,8 @@ func _instances(kind: String, style: int, transforms: Array, start: float, end: 
 		mm.set_instance_transform(i,transforms[i])
 	var node := MultiMeshInstance3D.new()
 	node.multimesh = mm
-	node.material_override = canopy if kind in TREES or kind=="Thicket" or start>0. else materials[style]
+	if not buildings.has(kind):
+		node.material_override = canopy if kind in TREES or kind=="Thicket" or start>0. else materials[style]
 	if kind in TREES or kind in ["Thicket","Boulder","Well","Bench","Market"]:
 		node.layers = 2
 	node.visibility_range_begin = start
@@ -390,9 +404,9 @@ func _house(kind: String, at: Vector3, s: float, yaw: float, style: int):
 		size = Vector3(18,21,24)
 	_box(at+Vector3.UP*size.y*s*.46,size*s,yaw)
 
-func _kingdom(style: int, c: Vector3, design: int):
-	# Four open city gates connect the avenues. Western battlements and
-	# eastern observatories have different silhouettes above the town roofs.
+func _ramparts(style: int,c: Vector3):
+	# Only the capital and Roseweald are enclosed. Align all four gates
+	# with the cross streets, including the routes to neighbouring regions.
 	for i in 4:
 		var yaw := i*PI*.5
 		var b := Basis(Vector3.UP,yaw)
@@ -407,7 +421,7 @@ func _kingdom(style: int, c: Vector3, design: int):
 				_put("Wall",panel,1.,yaw,style)
 				if j%3==0:
 					_put("Pennon",panel,1.,yaw,style)
-			_turret("Spear" if design==0 else "Guard",gate+b.x*s*10,.76 if design==0 else 1.32,style)
+			_turret("Spear",gate+b.x*s*10,.76,style)
 			if style>=3:
 				_box(gate+b.x*s*6.79+Vector3.UP*5,Vector3(2.5,12,4.4),yaw)
 			_turret("Guard",gate+b.x*s*50,.91,style)
@@ -415,6 +429,12 @@ func _kingdom(style: int, c: Vector3, design: int):
 	for sx in [-1,1]:
 		for sz in [-1,1]:
 			_turret("Guard",c+Vector3(92*sx,0,80*sz),1.48,style)
+
+func _capital():
+	var c: Vector3 = CAPITALS[0]
+	var style := 0
+	_ramparts(style,c)
+	for sx in [-1,1]:
 		for dz in [-67,-32,-17,21,38,61]:
 			for dx in [20,37,53,76]:
 				if dz<0 and dx<50:
@@ -440,44 +460,47 @@ func _kingdom(style: int, c: Vector3, design: int):
 	var keep := c+Vector3(0,0,-36)
 	_house("Hall",keep,2.1,0.,style)
 	_put("Rosette",keep+Vector3(0,0,25.58),1.,0.,style)
-	var spire: String = ["Crown","Guard","Luna"][design]
-	_turret(spire,keep+Vector3(0,0,-14),[2.75,4.75,3.62][design],style)
+	_turret("Crown",keep+Vector3(0,0,-14),2.75,style)
 	for side in [-1,1]:
 		_house("Hall",keep+Vector3(side*29,0,-3),1.32,0.,style)
 		for t in [Vector3(17,1.65,19),Vector3(28,1.86,-14),Vector3(40,1.1,8)]:
-			var kind := spire if t.x!=40 else "Spear"
-			var factor: float = [1.,2.,1.29][design]
-			_turret(kind,keep+Vector3(t.x*side,0,t.z),t.y*factor if kind!="Spear" else t.y,style)
+			_turret("Crown" if t.x!=40 else "Spear",keep+Vector3(t.x*side,0,t.z),t.y,style)
 		for z in [-22,0,25]:
 			_turret("Spear",keep+Vector3(11*side,0,z),1.62 if z<0 else 1.06,style)
-	if design==1:
-		_turret("Crown",keep+Vector3(0,0,-15),1.94,style)
+
+func _mill(p: Vector3,yaw: float,style: int):
+	_put("Mill",p,1.,yaw,style)
+	_post(p,3.88,12.)
+	var sails := MeshInstance3D.new()
+	sails.mesh = meshes.Sails
+	sails.material_override = materials[style]
+	sails.rotation.y = yaw
+	sails.position = p+sails.basis*Vector3(0,10.45,4.48)
+	sails.visibility_range_end = 1450.
+	add_child(sails)
+	rotors.append(sails)
+
+func _boat(p: Vector3,yaw: float,s: float,style: int):
+	var ship := MeshInstance3D.new()
+	ship.mesh = meshes.Boat
+	ship.material_override = materials[style]
+	ship.position = p
+	ship.rotation.y = yaw
+	ship.scale = Vector3.ONE*s
+	ship.visibility_range_end = 1200.
+	cutters.append(ship)
+	add_child(ship)
+	_box(p+Vector3.UP*.46,Vector3(3.91,2.6,14.)*s,yaw)
 
 func _countryside():
 	for xy in [Vector2(-72,331),Vector2(166,299),Vector2(-358,325),Vector2(374,300)]:
 		var p := Vector3(xy.x,_height(xy.x,xy.y),xy.y)
 		var yaw := rng.randf_range(-.65,.65)
-		_put("Mill",p,1.,yaw)
-		_post(p,3.88,12.)
-		var sails := MeshInstance3D.new()
-		sails.mesh = meshes.Sails
-		sails.material_override = materials[0]
-		sails.rotation.y = yaw
-		sails.position = p+sails.basis*Vector3(0,10.45,4.48)
-		add_child(sails)
-		rotors.append(sails)
+		_mill(p,yaw,0)
 	for xy in [Vector2(-171,319),Vector2(-190,318),Vector2(254,351)]:
 		_house("Gable",Vector3(xy.x,_height(xy.x,xy.y),xy.y),1.,.26,1)
 	for p in [Vector3(-32,0,118),Vector3(116,0,105),Vector3(-219,0,133),Vector3(234,0,161)]:
-		var ship := MeshInstance3D.new()
-		ship.mesh = meshes.Boat
-		ship.material_override = materials[cutters.size()%3]
-		ship.position = p
-		ship.rotation.y = rng.randf_range(.47,1.31)
-		ship.scale = Vector3.ONE*rng.randf_range(1.02,1.32)
-		cutters.append(ship)
-		add_child(ship)
-		_box(p+Vector3.UP*.46,Vector3(3.91,2.6,14.)*ship.scale,ship.rotation.y)
+		_boat(p,rng.randf_range(.47,1.31),rng.randf_range(1.02,1.32),cutters.size()%3)
 	var moorings := PackedVector4Array()
 	for boat in cutters:
 		moorings.append(Vector4(boat.position.x,boat.position.z,boat.rotation.y,boat.scale.x))

@@ -47,6 +47,177 @@ func _profile(origin: Vector3, tilt: Basis, sides: int, levels: Array, col: Colo
 		last = ring
 		h = k
 
+func _rod(a: Vector3,b: Vector3,r: float,col: Color,kind := 0):
+	var axis := Basis(Quaternion(Vector3.UP,a.direction_to(b)))
+	_profile(a,axis,6,[[0,r],[a.distance_to(b),r]],col,kind)
+
+func _lantern(top: Vector3):
+	var brass := Color(.69,.35,.069)
+	_profile(top,Basis.IDENTITY,8,[[-1.02,0],[-.83,.21],[-.76,.21],[-.72,.13],
+		[-.3,.14],[-.27,.26],[-.06,.04],[.01,.04]],brass,2)
+	_profile(top,Basis.IDENTITY,8,[[-.76,.14],[-.59,.204],[-.32,.18]],Color(1.,.51,.115),5)
+	for i in 4:
+		var p := top+Basis(Vector3.UP,i*PI*.5).x*.19
+		_rod(p-Vector3.UP*.78,p-Vector3.UP*.26,.016,brass,2)
+
+func festival(cloth: Color,region: int) -> Mesh:
+	# Catenary ropes carry the lanterns. Each vertical panel has a woven
+	# edging and a gold diamond, with the top edge fixed to its crossbar.
+	_start()
+	var brass := Color(.76,.43,.105)
+	var wood := Color(.119,.054,.032)
+	for s in [-1,1]:
+		var root := Vector3(s*6,0,0)
+		_profile(root,Basis.IDENTITY,8,[[-2,.47],[.31,.47],[.56,.31],[1.2,.26],[1.43,.17],[8.93,.117]],wood)
+		for h in [.36,1.23,7.88,8.52]:
+			var radius := .48 if h<1. else (.34 if h<2. else .18)
+			_profile(root+Vector3.UP*h,Basis.IDENTITY,8,[[0,radius],[.14,radius],[.2,radius*.68]],brass,2)
+		_profile(root+Vector3.UP*8.9,Basis.IDENTITY,6,[[0,.07],[.28,.22],[.94,0]],brass,2)
+		_rod(root+Vector3.UP*8.21,root+Vector3(-s*1.94,8.21,0),.067,brass,2)
+		var edge := root+Vector3(-s*.23,8.2,0)
+		for i in 12:
+			var u := i/12.
+			var v := (i+1)/12.
+			var a := edge+Vector3(-s*1.51*u,0,0)
+			var b := edge+Vector3(-s*1.51*v,0,0)
+			var c := a+Vector3(0,-3.12-.91*sin(PI*u),.1*sin(19*u))
+			var d := b+Vector3(0,-3.12-.91*sin(PI*v),.1*sin(19*v))
+			# Encode the province on the fabric so its embroidery follows every fold.
+			_face(a,b,c,cloth,7+region,0.,0.,1.)
+			_face(b,d,c,cloth,7+region,0.,1.,1.)
+	var last := Vector3.ZERO
+	for j in 33:
+		var x := (j-16)*.375
+		var p := Vector3(x,6.54+x*x*.053,0)
+		if j>0:
+			_rod(last,p,.027,wood)
+		if j in [5,16,27] or (region in [0,4,5] and j in [10,22]):
+			_lantern(p)
+		elif j%2==1 and region in [0,1,5]:
+			_face(p,last,(last+p)*.5+Vector3.DOWN*.51,cloth if j%4==1 else brass,4,0.,0.,1.)
+		last = p
+	return tool.commit()
+
+func ground_cover(plants: bool) -> Mesh:
+	_start()
+	if plants:
+		for i in 9:
+			var b := Basis(Vector3.UP,i*2.4)
+			var h := .52+.25*sin(2.2*i)
+			var base := b.x*.045
+			var tip := b.x*(.47-h*.44)+Vector3.UP*h
+			var mid := base.lerp(tip,.5)+Vector3.UP*.11
+			var w := b.z*.039
+			_face(base-w,base+w,mid+w,Color.WHITE,0,0.,0.,.6)
+			_face(base-w,mid+w,mid-w,Color.WHITE,0,0.,.6,.6)
+			_face(mid-w,mid+w,tip,Color.WHITE,0,.6,.6,1.)
+	else:
+		_profile(Vector3.ZERO,Basis.IDENTITY,5,[[-.081,.13],[.035,.16],[.09,.091],[.112,0]],Color.WHITE)
+	return tool.commit()
+
+func wagon() -> Mesh:
+	# Oak freight cart, with iron tyres, spoke hubs and three coopered casks.
+	_start()
+	var oak := Color(.243,.095,.034)
+	var metal := Color(.081,.071,.064)
+	var turn := Basis(Vector3.FORWARD,PI*.5)
+	for z in [-.98,.98]:
+		_rod(Vector3(-1.1,.56,z),Vector3(1.1,.56,z),.075,metal)
+		for s in [-1,1]:
+			var hub := Vector3(s*.97,.56,z)
+			_profile(hub,turn,16,[[-.055,.46],[-.055,.55],[.055,.55],[.055,.46],[-.055,.46]],oak)
+			_profile(hub,turn,16,[[-.065,.55],[.065,.55]],metal)
+			_rod(hub-Vector3.RIGHT*.11,hub+Vector3.RIGHT*.11,.12,oak)
+			for j in 10:
+				var arm := Basis(Vector3.RIGHT,j*TAU/10.).y
+				_rod(hub,hub+arm*.48,.029,oak)
+	for i in 10:
+		var a := Vector3(.157*i-.706,.79,-1.47)
+		_rod(a,a+Vector3.BACK*2.94,.104,oak)
+	for s in [-1,1]:
+		for z in [-1.4,0.,1.4]:
+			var support := Vector3(.81*s,.72,z)
+			_rod(support,support+Vector3.UP*.89,.066,metal)
+		for j in 3:
+			var a := Vector3(s*.78,.94+j*.24,-1.46)
+			_rod(a,a+Vector3.BACK*2.92,.078,oak)
+		var handle := Vector3(s*.47,.71,.95)
+		_rod(handle,handle+Vector3(0,-.58,2.4),.065,oak)
+	for j in 3:
+		var p := Vector3(.16*sin(j*4.),.87,(j-1)*.92)
+		_profile(p,Basis.IDENTITY,14,[[0,.35],[.52,.434],[1.04,.35],[1.04,0]],Color(.38,.178,.059))
+		for h in [.08,.32,.72,.96]:
+			var w := .384 if h<.2 or h>.8 else .423
+			_profile(p+Vector3.UP*h,Basis.IDENTITY,14,[[0,w],[.052,w]],metal)
+	return tool.commit()
+
+func fungi() -> Mesh:
+	# A colony of bell-shaped caps nested against a larger crystal.
+	_start()
+	for i in 12:
+		var axis := Basis(Vector3.UP,i*2.4)*Basis(Vector3.FORWARD,.24)
+		var p := axis.x*sqrt(i)*.27
+		p.y = -.14
+		var h := 1.16/(1.+i*.18)
+		_profile(p,axis,6,[[0,.064],[h,.035]],Color(.36,.34,.55))
+		_profile(p+axis.y*h,axis,9,[[-.047,0],[0,h*.38],[.14*h,.31*h],[.23*h,.14*h],[.26*h,0]],
+			Color(.28,.92,.89) if i%3 else Color(.94,.38,.68),1)
+	return tool.commit()
+
+func lilies() -> Mesh:
+	_start()
+	for i in 14:
+		var axis := Basis(Vector3.UP,i*2.4)
+		var p := axis.x*sqrt(i)*.45
+		var radius := .26+.11*cos(i*3.1)
+		for j in 11:
+			var a := Basis(Vector3.UP,TAU*j/12.)*axis.x
+			var b := Basis(Vector3.UP,TAU*(j+1)/12.)*axis.x
+			_face(p,p+a*radius,p+b*radius,Color(.035,.167,.074),3)
+		if i%4==0:
+			for j in 12:
+				var b := Basis(Vector3.UP,j*2.4)
+				var tip := p+b.x*(.151-j*.007)+Vector3.UP*(.12+j*.009)
+				_face(p-b.z*.046,p+b.z*.046,tip,Color(.93,.354,.52),3)
+	return tool.commit()
+
+func planter() -> Mesh:
+	_start()
+	var stone := Color(.381,.298,.205)
+	_profile(Vector3.ZERO,Basis.IDENTITY,12,[[-.08,.91],[.09,.91],[.16,.83],[.4,.91],
+		[.43,.97],[.54,.97],[.54,.835],[.43,.835]],stone)
+	_profile(Vector3.ZERO,Basis.IDENTITY,12,[[.445,.84],[.445,0]],Color(.064,.037,.016))
+	_profile(Vector3.ZERO,Basis.IDENTITY,12,[[.29,.89],[.335,.91]],Color(.64,.36,.081),2)
+	return tool.commit()
+
+func wildflowers() -> Mesh:
+	_start()
+	for i in 19:
+		var b := Basis(Vector3.UP,i*2.4)
+		var p := b.x*.21*sqrt(i)-Vector3.UP*.14
+		var bud := p+b.x*.14+Vector3.UP*(.46+.47*rng.randf())
+		var stem := Color(.064,.146,.039)
+		_rod(p,bud,.013,stem,3)
+		for side in [-1,1]:
+			var a := p.lerp(bud,.46)
+			_face(a,a+b.x*.114,a+side*b.z*.31+Vector3.UP*.19,stem,3)
+		var petals := Color(.87,.244,.347) if i%3 else Color(.91,.72,.47)
+		for j in 6:
+			var petal := Basis(Vector3.UP,TAU*j/6.)
+			var end := bud+petal.x*.103+Vector3.UP*.046
+			_face(bud,end+petal.z*.048,end-petal.z*.048,petals,3)
+	return tool.commit()
+
+func butte() -> Mesh:
+	# Split sandstone columns with eroded necks and projecting hard caps.
+	_start()
+	for i in 4:
+		var offset := Vector3(3.2*cos(i*2.4),-i*2.3,3.2*sin(i*2.4))
+		var lean := Basis(Vector3.FORWARD,rng.randf_range(-.13,.13))
+		_profile(offset,lean,8,[[-8,4.7],[1,4.1],[3,3.2],[5,3.3],[6,2.6],[11,2.2],
+			[12,2.8],[13,2.4],[15,1.9],[16,3.16],[18,3.31],[19,2.94],[19.4,0]],Color(.52,.196,.073))
+	return tool.commit()
+
 func cluster(col: Color, basalt := false) -> Mesh:
 	_start()
 	for i in 8:
@@ -57,7 +228,7 @@ func cluster(col: Color, basalt := false) -> Mesh:
 		var axis := Basis(Vector3.UP,a)*Basis(Vector3.FORWARD,r*.34 if not basalt else .024)
 		var base := Vector3(r*cos(a),0,-r*sin(a))
 		if basalt:
-			_profile(base,axis,6,[[-2,w],[h-.17,w],[h,w*.87],[h,0]],col)
+			_profile(base,axis,6,[[-2,w],[h-.17,w],[h,w*.87],[h,0]],col,6)
 		else:
 			_profile(base,axis,6,[[-1,w*.89],[h*.76,w],[h,0]],col,1)
 	return tool.commit()

@@ -1,8 +1,8 @@
 extends CanvasLayer
 ## The atlas uses the baked terrain coordinates, including the player's heading.
 const MAP := preload("res://assets/models/vale/vale_atlas.png")
-const SIGHTS := ["Three castles and a lake","Dunes and an oasis","Snow passes and ice spires",
-	"Volcanic rim trail","Island causeway","Blossom woods","Crystal caverns"]
+const SIGHTS := ["Lake capital","Caravan market","Alpine village",
+	"Volcanic foundry","Harbour metropolis","Garden kingdom","Marsh and crystal caves"]
 const GOLD := Color("f6ce85")
 const WHITE := Color("fff7e2")
 const INK := Color("101e2b")

@@ -7,9 +7,10 @@ const POWER := [Color(3,.035,1.5),Color(.035,.48,3.5),Color(2.8,2.1,.015),Color(
 var arcs: Array[MeshInstance3D] = []
 var emitters: Array[Vector3] = []
 const HEIGHT := 66.
-var platform := MeshInstance3D.new()
+# Allocate loose nodes only when this arena actually enters the tree.
+@onready var platform := MeshInstance3D.new()
 var deck_material: ShaderMaterial
-var prompt := Label.new()
+@onready var prompt := Label.new()
 var riding := false
 var tower
 var field: Node
@@ -20,7 +21,7 @@ const ROUTE := [Vector2(0,11),Vector2(-7,11),Vector2(0,11),Vector2(0,29),Vector2
 var elapsed := 0.
 var player: CharacterBody3D
 var display := ShaderMaterial.new()
-var cage := Node3D.new()
+@onready var cage := Node3D.new()
 var plasma := ShaderMaterial.new()
 var last_score := 0
 var pulse_age := 10.

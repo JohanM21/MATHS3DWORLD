@@ -17,10 +17,33 @@ extends Node3D
 ## test per problem per frame. The floor height is ray-cast only every
 ## `ground_check_interval` s, shader values are pushed only when they change,
 ## nothing casts shadows, and every part has a visibility range.
+##
+## Title crest (opt-in via setup's `crest_tier`, e.g. Sunvale monsters): MMO-style
+## ornaments mounted round the card — two wings, a crown, a pendant (all behind the
+## card) and two jewelled clasps in front of its side borders. Richer for harder
+## tiers; a tier missing from the layout JSON (tier 1) gets none. The art is one
+## atlas baked by blender/scripts/generate_title_crests.py, which also writes
+## each part's atlas rect, quad size and anchor; shaders/title_crest.gdshader
+## animates it (light sweep, pulsing gems, aura, wing beat).
 
 signal vanished(problem: Node3D)
 
 const MathExpr := preload("res://scripts/math/math_expr.gd")
+const CREST_LAYOUT := preload("res://assets/ui/title_crests.json")
+const CREST_SHADER := preload("res://shaders/title_crest.gdshader")
+const CREST_ATLAS := preload("res://assets/ui/title_crests.png")
+const CREST_GLOW := preload("res://assets/ui/title_crests_glow.png")
+# One entry per crest node: [layout part, mirrored (right side), in front of the
+# card, beat / swing amplitude in radians].
+const CREST_PARTS := [
+	["wing", false, false, 0.05], ["wing", true, false, 0.05],
+	["crown", false, false, 0.0], ["pendant", false, false, 0.08],
+	["clasp", false, true, 0.0], ["clasp", true, true, 0.0],
+]
+# Shared by every card: [behind the card (priority 0), in front (priority 2)],
+# and one QuadMesh per tier/part size.
+static var _crest_materials: Array[ShaderMaterial] = []
+static var _crest_meshes := {}
 
 enum State { SPAWNING, WANDER, FOCUSED, VANISHING }
 
@@ -71,6 +94,9 @@ var _highlight_target := 0.0
 var _tint := Color(0.4, 0.9, 1.0)
 var legendary := false
 var _rng := RandomNumberGenerator.new()
+# Title crest nodes (built on the first crested setup, then reused; hidden when
+# a later problem has no crest).
+var _crest_nodes: Array[MeshInstance3D] = []
 
 @onready var _pivot: Node3D = $Pivot
 @onready var _card: MeshInstance3D = $Pivot/Card
@@ -89,7 +115,9 @@ func _ready() -> void:
 
 
 ## (Re)initialises this card with a new problem at `pos` (node must be in the tree).
-func setup(problem: Dictionary, pos: Vector3, color: Color, glyph: String, is_legendary := false) -> void:
+## `crest_tier` > 0 mounts that tier's title crest round the card (0 = none).
+func setup(problem: Dictionary, pos: Vector3, color: Color, glyph: String, is_legendary := false,
+		crest_tier := 0) -> void:
 	data = problem
 	legendary = is_legendary
 	_tint = color
@@ -118,6 +146,7 @@ func setup(problem: Dictionary, pos: Vector3, color: Color, glyph: String, is_le
 		mi.set_instance_shader_parameter(&"tint", color)
 		mi.set_instance_shader_parameter(&"legendary", 1.0 if legendary else 0.0)
 	_setup_sparkles(w)
+	_setup_crest(crest_tier, w)  # after sizing: the crest hugs the card's border
 
 	state = State.SPAWNING
 	_fade = 0.0
@@ -142,6 +171,77 @@ func _setup_sparkles(card_w: float) -> void:
 	_sparkles.visibility_aabb = AABB(Vector3(-half.x - 0.6, -half.y - 0.6, -0.5), Vector3(half.x * 2.0 + 1.2, half.y * 2.0 + 1.6, 1.0))
 	_sparkles.restart()
 	_sparkles.emitting = true
+
+
+## How far (card units) the tier's crest pendant hangs below the card's border,
+## so a field can lift crested cards clear of what is underneath (0 = no crest).
+static func crest_drop(tier: int) -> float:
+	return float((CREST_LAYOUT.data as Dictionary).get(str(tier), {}).get("pendant", {}).get("drop", 0.0))
+
+
+# Mounts the tier's crest round a card `card_w` wide, or hides it (no layout
+# for this tier). Each part's layout anchor is its attach point seen from the
+# quad centre: the wing root / crown base / pendant top / clasp centre.
+func _setup_crest(tier: int, card_w: float) -> void:
+	var layout: Dictionary = (CREST_LAYOUT.data as Dictionary).get(str(tier), {})
+	for node in _crest_nodes:
+		node.visible = not layout.is_empty()
+	if layout.is_empty():
+		return
+	if _crest_nodes.is_empty():
+		_build_crest_nodes()
+	# The card's visible border (math_card.gdshader keeps 0.12 m for its glow).
+	var hx := card_w * 0.5 - 0.12
+	var hy := card_height * 0.5 - 0.12
+	var mid := _card.position.y
+	var attach := {"wing": Vector2(-hx, mid), "crown": Vector2(0.0, mid + hy),
+		"pendant": Vector2(0.0, mid - hy), "clasp": Vector2(-hx, mid)}
+	for i in CREST_PARTS.size():
+		var spec: Array = CREST_PARTS[i]
+		var part: Dictionary = layout[spec[0]]
+		var node := _crest_nodes[i]
+		var size := Vector2(part.size[0], part.size[1])
+		var anchor := Vector2(part.anchor[0], part.anchor[1])
+		var key := "%d/%s" % [tier, spec[0]]
+		if not _crest_meshes.has(key):
+			var quad := QuadMesh.new()
+			quad.size = size
+			_crest_meshes[key] = quad
+		node.mesh = _crest_meshes[key]
+		# Right-hand parts are the left art mirrored (scale.x = -1), so the wing
+		# beat in the shader mirrors too.
+		var side := -1.0 if spec[1] else 1.0
+		var at: Vector2 = attach[spec[0]] * Vector2(side, 1.0) - anchor * Vector2(side, 1.0)
+		node.scale = Vector3(side, 1.0, 1.0)
+		node.position = Vector3(at.x, at.y, 0.02 if spec[2] else -0.03)
+		var uv: Array = part.uv
+		node.set_instance_shader_parameter(&"region", Vector4(uv[0], uv[1], uv[2], uv[3]))
+		node.set_instance_shader_parameter(&"tint", _tint)
+		node.set_instance_shader_parameter(&"hinge", anchor)
+		node.set_instance_shader_parameter(&"flap", spec[3])
+		node.set_instance_shader_parameter(&"phase", _phase + (1.3 if spec[0] == "pendant" else 0.0))
+
+
+func _build_crest_nodes() -> void:
+	if _crest_materials.is_empty():
+		for priority in [0, 2]:  # behind the card (1) / over it, under the labels' text (3)
+			var mat := ShaderMaterial.new()
+			mat.shader = CREST_SHADER
+			mat.render_priority = priority
+			mat.set_shader_parameter(&"atlas", CREST_ATLAS)
+			mat.set_shader_parameter(&"glow_mask", CREST_GLOW)
+			_crest_materials.append(mat)
+	for spec in CREST_PARTS:
+		var mi := MeshInstance3D.new()
+		mi.name = "Crest_%s%s" % [spec[0], "_R" if spec[1] else ""]
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.visibility_range_end = _card.visibility_range_end
+		mi.layers = _card.layers
+		mi.material_override = _crest_materials[1 if spec[2] else 0]
+		# The crown always sorts over the wings where their glows meet.
+		mi.sorting_offset = 0.3 if spec[0] == "crown" else 0.0
+		_pivot.add_child(mi)
+		_crest_nodes.append(mi)
 
 
 ## Can the player start answering it right now?
@@ -279,6 +379,8 @@ func _text_width(label: Label3D) -> float:
 func _apply_fade() -> void:
 	for mi in [_card, _halo]:
 		mi.set_instance_shader_parameter(&"fade", _fade)
+	for mi in _crest_nodes:  # crest fades with its card (no-op on uncrested cards)
+		mi.set_instance_shader_parameter(&"fade", _fade)
 	# Label3D rebuilds its mesh when modulate changes: only done during fades.
 	_expr_label.modulate.a = _fade
 	_expr_label.outline_modulate.a = _fade * 0.9
@@ -288,4 +390,6 @@ func _apply_fade() -> void:
 
 func _apply_highlight() -> void:
 	for mi in [_card, _halo]:
+		mi.set_instance_shader_parameter(&"highlight", _highlight)
+	for mi in _crest_nodes:  # gems and aura brighten when looked at
 		mi.set_instance_shader_parameter(&"highlight", _highlight)

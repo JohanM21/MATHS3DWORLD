@@ -1,0 +1,597 @@
+"""Title crests: MMO-style ornaments mounted round a Sunvale monster's maths card.
+
+  blender --background --python blender/scripts/generate_title_crests.py [-- --preview <png>]
+
+The existing problem card (task + expression) stays the title plate; these ornaments frame it,
+richer for harder problems (tier 1 gets none):
+  tier 2  Knight  polished silver, violet enamel, amethysts: swept blade wings, diamond crest.
+  tier 3  Queen   gold, crimson enamel, rubies and pearls: layered feather wings, crowned
+                  sun medallion with rays, scrolls, jewelled pendant.
+
+Parts are built Z-up facing +Z (Y = image up) in card units (= metres of the unscaled 1.3 m card):
+  wing     root at (0,0) = the card's left border at mid height (Godot mirrors it for the right)
+  crown    base at (0,0) = middle of the card's top border
+  pendant  top  at (0,0) = middle of the card's bottom border
+  clasp    centre at (0,0), drawn IN FRONT of the card over each side border
+One Cycles render packs every part into godot/assets/ui/title_crests.png (RGBA + a dark outline
+added here), a second pass writes title_crests_glow.png (gems 1, enamel ~0.3: what the shader
+pulses) and title_crests.json gives each part's atlas uv rect, quad size and anchor, read by
+math_problem.gd. --preview composes a mock card with both crests on a daylight sky.
+"""
+import bpy, bmesh, sys, json
+from math import sin, cos, pi, tau, radians, hypot
+from pathlib import Path
+from mathutils import Vector as V
+import numpy as np
+
+ROOT = Path(__file__).resolve().parents[2]
+OUT = ROOT/'godot/assets/ui'
+ARGV = sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else []
+PX = 360            # atlas pixels per card unit (~2x the on-screen size up close)
+PAD = .12           # clear margin round each part: room for the outline and the shader's aura
+GUTTER = 8          # extra pixels between atlas rects
+ATLAS_W = 2048
+OUTLINE_PX = 5      # dark sticker outline so the metal reads against Sunvale's bright sky
+OUTLINE = np.array([.055, .03, .035])
+
+
+def clamp(x, a=0., b=1.): return a if x < a else b if x > b else x
+def sstep(e0, e1, x):
+    t = clamp((x-e0)/(e1-e0)); return t*t*(3-2*t)
+
+
+# ---------------------------------------------------------------- materials
+def material(name, color, metallic=0., rough=.3, coat=0., emit=None, strength=0., glow=0., chased=False):
+    """Principled material; `glow` is its value in the glow mask (custom property)."""
+    m = bpy.data.materials.new(name)
+    try: m.use_nodes = True
+    except Exception: pass
+    nt = m.node_tree
+    b = next(n for n in nt.nodes if n.type == 'BSDF_PRINCIPLED')
+    b.inputs['Base Color'].default_value = (*color, 1)
+    b.inputs['Metallic'].default_value = metallic
+    b.inputs['Roughness'].default_value = rough
+    if coat: b.inputs['Coat Weight'].default_value = coat
+    if emit:
+        b.inputs['Emission Color'].default_value = (*emit, 1)
+        b.inputs['Emission Strength'].default_value = strength
+    if chased:   # fine hammered relief so flat metal faces catch broken highlights
+        tc = nt.nodes.new('ShaderNodeTexCoord'); nz = nt.nodes.new('ShaderNodeTexNoise')
+        nz.inputs['Scale'].default_value = 55.; nz.inputs['Detail'].default_value = 3.
+        bump = nt.nodes.new('ShaderNodeBump'); bump.inputs['Strength'].default_value = .08
+        bump.inputs['Distance'].default_value = .002
+        nt.links.new(tc.outputs['Object'], nz.inputs['Vector'])
+        nt.links.new(nz.outputs['Fac'], bump.inputs['Height'])
+        nt.links.new(bump.outputs['Normal'], b.inputs['Normal'])
+    m['glow'] = glow
+    return m
+
+
+def palettes():
+    gold = (1., .70, .30)
+    # Deep, glossy enamel and gems (low emission: the Godot shader adds the pulsing glow).
+    royal = dict(
+        metal=material('Gold', gold, 1., .2, chased=True),
+        enamel=material('Crimson', (.28, .004, .016), 0., .15, coat=1., emit=(.5, .01, .03), strength=.12, glow=.3),
+        gem=material('Ruby', (.55, 0., .02), 0., .03, coat=1., emit=(.9, .02, .06), strength=.9, glow=1.),
+        pearl=material('Pearl', (.95, .9, .86), 0., .18, coat=1., glow=.15))
+    silver = dict(
+        metal=material('Silver', (.86, .88, .95), 1., .16, chased=True),
+        enamel=material('Violet', (.09, .015, .3), 0., .15, coat=1., emit=(.2, .05, .6), strength=.15, glow=.3),
+        gem=material('Amethyst', (.32, .07, .8), 0., .03, coat=1., emit=(.5, .2, 1.), strength=.9, glow=1.),
+        pearl=material('Moonstone', (.86, .9, 1.), 0., .18, coat=1., glow=.15))
+    return {2: silver, 3: royal}
+
+
+# ---------------------------------------------------------------- 2D outlines
+def area(pts): return .5*sum(pts[i][0]*pts[i-1][1]-pts[i-1][0]*pts[i][1] for i in range(len(pts)))
+def mirror(pts): return [(-x, y) for x, y in pts]
+def circle(cx, cy, r, n=48, ry=None):
+    return [(cx+r*cos(tau*i/n), cy+(ry or r)*sin(tau*i/n)) for i in range(n)]
+
+
+def blade(spine, width, n=44, t0=0., t1=1.):
+    """Closed outline round a spine(t) with half width(t); width 0 at an end makes a point."""
+    left, right = [], []
+    for k in range(n+1):
+        t = t0+(t1-t0)*k/n
+        (x, y), (x1, y1), (x2, y2) = spine(t), spine(max(0., t-1e-3)), spine(min(1., t+1e-3))
+        tx, ty = x2-x1, y2-y1; ln = hypot(tx, ty) or 1e-9
+        nx, ny, w = -ty/ln, tx/ln, max(0., width(t))
+        left.append((x+nx*w, y+ny*w)); right.append((x-nx*w, y-ny*w))
+    pts = left+right[::-1]
+    out = []
+    for p in pts:   # drop the doubled points a zero-width tip leaves
+        if not out or hypot(p[0]-out[-1][0], p[1]-out[-1][1]) > 1e-5: out.append(p)
+    if hypot(out[0][0]-out[-1][0], out[0][1]-out[-1][1]) < 1e-5: out.pop()
+    return out
+
+
+def leaf(wmax, base=.55, tip=2.2):
+    """Feather / blade profile: a rounded body tapering to a sharp tip."""
+    return lambda t: wmax*(base+(1-base)*sstep(0., .22, t))*max(0., 1-t**tip)**.6
+
+
+def ray(angle, start, length, bend=0., origin=(0., 0.)):
+    """Straight-ish spine from origin; bend curls the tip counter-clockwise."""
+    dx, dy = cos(angle), sin(angle)
+    return lambda t: (origin[0]+dx*(start+length*t)-dy*bend*length*t*t,
+                      origin[1]+dy*(start+length*t)+dx*bend*length*t*t)
+
+
+def volute(lead_from, centre, r0, turns, sense):
+    """Scroll: a lead-in from lead_from to the bottom of a spiral round centre that winds
+    `turns` times inward (sense -1 = clockwise). Returns spine(t)."""
+    a0 = -pi/2
+    start = (centre[0]+r0*cos(a0), centre[1]+r0*sin(a0))
+    def sp(t):
+        if t < .25:
+            u = t/.25
+            return (lead_from[0]+(start[0]-lead_from[0])*u, lead_from[1]+(start[1]-lead_from[1])*u)
+        u = (t-.25)/.75
+        a, r = a0+sense*turns*tau*u, r0*(1-.68*u)
+        return (centre[0]+r*cos(a), centre[1]+r*sin(a))
+    return sp
+
+
+def rhombus(cx, cy, w, h, pinch=0., n=10):
+    """Diamond with optionally concave (pinch > 0) sides."""
+    tips = [(cx, cy+h/2), (cx-w/2, cy), (cx, cy-h/2), (cx+w/2, cy)]
+    pts = []
+    for i in range(4):
+        (ax, ay), (bx, by) = tips[i], tips[(i+1) % 4]
+        for k in range(n):
+            u = k/n; mx, my = ax+(bx-ax)*u, ay+(by-ay)*u
+            s = pinch*sin(pi*u)   # pull the side toward the centre
+            pts.append((mx+(cx-mx)*s, my+(cy-my)*s))
+    return pts
+
+
+# ---------------------------------------------------------------- 3D pieces
+class Part:
+    def __init__(self, tier, kind):
+        self.tier, self.kind, self.objs = tier, kind, []
+
+
+def slab(part, pts, mat, z=0., depth=.03, bevel=.012, segs=3):
+    """Extruded outline with bevelled rim (flat shaded: crisp metal facets)."""
+    if area(pts) < 0: pts = pts[::-1]
+    n = len(pts)
+    verts = [(x, y, z) for x, y in pts]+[(x, y, z+depth) for x, y in pts]
+    faces = [list(range(n-1, -1, -1)), list(range(n, 2*n))]
+    faces += [[i, (i+1) % n, n+(i+1) % n, n+i] for i in range(n)]
+    me = bpy.data.meshes.new('Slab'); me.from_pydata(verts, [], faces); me.validate()
+    me.materials.append(mat)
+    ob = bpy.data.objects.new('Slab', me); bpy.context.scene.collection.objects.link(ob)
+    if bevel:
+        mod = ob.modifiers.new('Bevel', 'BEVEL')
+        mod.width, mod.segments, mod.limit_method = bevel, segs, 'ANGLE'
+        mod.angle_limit, mod.use_clamp_overlap = radians(30), True
+    part.objs.append(ob)
+    return ob
+
+
+def ridge(part, spine, width, mat, z=0., depth=.02, slope=.55, n=44, t0=0., t1=1., bevel=.005):
+    """Blade with a raised central ridge (height = slope x half width): its two flat facets
+    catch the light differently, like a sword or a stylised feather."""
+    L, S, R, H = [], [], [], []
+    for k in range(n+1):
+        t = t0+(t1-t0)*k/n
+        (x, y), (x1, y1), (x2, y2) = spine(t), spine(max(0., t-1e-3)), spine(min(1., t+1e-3))
+        tx, ty = x2-x1, y2-y1; ln = hypot(tx, ty) or 1e-9
+        nx, ny, w = -ty/ln, tx/ln, max(.002, width(t))
+        L.append((x+nx*w, y+ny*w)); R.append((x-nx*w, y-ny*w)); S.append((x, y)); H.append(slope*w)
+    if area(L+R[::-1]) < 0: L, R = R, L   # keep the outline counter-clockwise
+    ring = L+R[::-1]; m = len(ring); n1 = n+1
+    verts = [(x, y, z) for x, y in ring]+[(x, y, z+depth) for x, y in ring]
+    verts += [(x, y, z+depth+h) for (x, y), h in zip(S, H)]
+    u = lambda i: m+i                    # top rim vertex of ring index i
+    s = lambda k: 2*m+k                  # ridge vertex k
+    r = lambda k: u(m-1-k)               # top rim vertex of R[k]
+    faces = [list(range(m-1, -1, -1))]
+    faces += [[i, (i+1) % m, u((i+1) % m), u(i)] for i in range(m)]
+    for k in range(n):
+        faces += [[u(k), u(k+1), s(k+1), s(k)], [r(k+1), r(k), s(k), s(k+1)]]
+    faces += [[r(0), u(0), s(0)], [u(n), r(n), s(n)]]
+    me = bpy.data.meshes.new('Ridge'); me.from_pydata(verts, [], faces); me.validate()
+    me.materials.append(mat)
+    ob = bpy.data.objects.new('Ridge', me); bpy.context.scene.collection.objects.link(ob)
+    if bevel:
+        mod = ob.modifiers.new('Bevel', 'BEVEL')
+        mod.width, mod.segments, mod.limit_method = bevel, 2, 'ANGLE'
+        mod.angle_limit, mod.use_clamp_overlap = radians(30), True
+    part.objs.append(ob)
+    return ob
+
+
+def gem(part, cx, cy, z, rx, mat, ry=None, sides=10, rot=pi/2):
+    """Faceted cabochon seen from the front: girdle, star facets and a flat table."""
+    ry = ry or rx; h = .5*min(rx, ry); st = tau/sides
+    g = [(cx+rx*cos(rot+i*st), cy+ry*sin(rot+i*st), z) for i in range(sides)]
+    c = [(cx+.56*rx*cos(rot+(i+.5)*st), cy+.56*ry*sin(rot+(i+.5)*st), z+h) for i in range(sides)]
+    s = sides
+    faces = [list(range(s-1, -1, -1)), list(range(s, 2*s))]
+    for i in range(s):
+        j = (i+1) % s
+        faces += [[i, j, s+i], [s+i, j, s+j]]
+    me = bpy.data.meshes.new('Gem'); me.from_pydata(g+c, [], faces); me.validate()
+    me.materials.append(mat)
+    ob = bpy.data.objects.new('Gem', me); bpy.context.scene.collection.objects.link(ob)
+    part.objs.append(ob)
+
+
+def bead(part, cx, cy, z, r, mat):
+    me = bpy.data.meshes.new('Bead'); bm = bmesh.new()
+    bmesh.ops.create_uvsphere(bm, u_segments=20, v_segments=12, radius=r)
+    bm.to_mesh(me); bm.free()
+    for p in me.polygons: p.use_smooth = True
+    me.materials.append(mat)
+    ob = bpy.data.objects.new('Bead', me); ob.location = (cx, cy, z)
+    ob.scale.z = .6   # half-sunk into its setting
+    bpy.context.scene.collection.objects.link(ob); part.objs.append(ob)
+
+
+def scroll(part, mat, lead_from, centre, r0, w0, sense, z, turns=.85, depth=.025):
+    sp = volute(lead_from, centre, r0, turns, sense)
+    slab(part, blade(sp, lambda t: w0*(1-.55*t), n=60), mat, z, depth, .009)
+    end = sp(1.)
+    bead(part, end[0], end[1], z+depth, w0*.75, mat)
+
+
+# ---------------------------------------------------------------- designs
+# Blades, rays and spikes are ridged (two facets); plaques and medallions are domed slabs.
+def wing(tier, P, primaries, secondaries, tail, bend, shape):
+    """Fan of feathers / blades rising up and out from the root at (0,0) (left wing):
+    gold rims round raised enamel panels, short bright coverts, a scroll over the roots."""
+    part = Part(tier, 'wing')
+    for i, (a, length, w) in enumerate(primaries):   # each lower feather overlaps the one above
+        sp, prof, z = ray(radians(a), .1, length, bend), leaf(w, *shape), i*.03
+        ridge(part, sp, prof, P['metal'], z, .02, .55)
+        # Same slope, 3 cm in from the rim: the panel sits just proud of the metal everywhere.
+        ridge(part, sp, lambda t, p=prof: p(t)-.03, P['enamel'], z+.022, .02, .55, t0=.13, t1=.8, bevel=.003)
+    zc = len(primaries)*.03+.02
+    for a, length, w in secondaries:   # coverts over the feather bases
+        ridge(part, ray(radians(a), .08, length, bend*.7), leaf(w, .6, 1.8), P['metal'], zc, .015, .6)
+    if tail:   # flourish sweeping down and curling back up
+        a, length, w = tail
+        ridge(part, ray(radians(a), .06, length, -.25), leaf(w, .5, 1.6), P['metal'], -.03, .015, .6)
+    scroll(part, P['metal'], (.02, .1), (-.2, .07), .1, .045, -1, zc+.08)
+    return part
+
+
+def royal_crown(P):
+    part = Part(3, 'crown')
+    c = (0., .33)
+    for k in range(9):   # sun rays fanning behind the medallion, long and short in turn
+        a = radians(25+k*16.25); long_ray = k % 2 == 0
+        ridge(part, ray(a, .2, .56 if long_ray else .38, 0., c),
+              lambda t, w=.05 if long_ray else .036: w*(1-t)**.9, P['metal'], 0., .012, .6)
+    # Mounting rail along the card's top border, with a crimson inlay.
+    rail = [(-.64, .05), (-.53, .1), (.53, .1), (.64, .05), (.53, 0.), (-.53, 0.)]
+    slab(part, rail, P['metal'], .04, .03, .014)
+    slab(part, [(-.48, .035), (.48, .035), (.48, .065), (-.48, .065)], P['enamel'], .07, .006, .003)
+    for s in (1, -1):   # side scrolls flanking the medallion, curling outward
+        scroll(part, P['metal'], (s*.2, .12), (s*.43, .25), .11, .045, s, .07)
+        bead(part, s*.585, .07, .075, .026, P['pearl'])
+    # Medallion: domed gold disc, crimson ring, gold bezel, ruby, ring of beads.
+    slab(part, circle(*c, .27, 64), P['metal'], .08, .05, .035, 4)
+    slab(part, circle(*c, .205, 64), P['enamel'], .13, .006, .003)
+    slab(part, circle(*c, .152, 64), P['metal'], .136, .014, .007)
+    gem(part, *c, .15, .125, P['gem'], sides=12)
+    for k in range(12):
+        a = tau*k/12+pi/12
+        bead(part, c[0]+.238*cos(a), c[1]+.238*sin(a), .13, .021, P['metal'])
+    # Crown on top: arched band, five spikes tipped with pearls, three rubies.
+    band = [(x, .53+.03*(x/.27)**2) for x in np.linspace(-.27, .27, 16)]
+    band += [(x, .615+.03*(x/.27)**2) for x in np.linspace(.27, -.27, 16)]
+    for x, h in ((-.22, .13), (-.11, .19), (0., .27), (.11, .19), (.22, .13)):
+        base = .6+.03*(x/.27)**2
+        sp = ray(radians(90-x*60), 0., h, 0., (x, base))
+        ridge(part, sp, lambda t: .046*(1-t)**.85, P['metal'], .14, .012, .6)
+        tipx, tipy = sp(1.)
+        bead(part, tipx, tipy+.012, .17, .03 if x == 0 else .024, P['pearl'])
+    slab(part, band, P['metal'], .15, .035, .016)
+    for x, r in ((-.135, .028), (0., .036), (.135, .028)):
+        gem(part, x, .575+.03*(x/.27)**2, .185, r, P['gem'], sides=8)
+    return part
+
+
+def royal_pendant(P):
+    part = Part(3, 'pendant')
+    sp = lambda t: (0., .04-.4*t)
+    prof = lambda t: .125*max(0., 1-t**1.6)**.8
+    ridge(part, sp, prof, P['metal'], 0., .02, .5)
+    ridge(part, sp, lambda t: prof(t)-.03, P['enamel'], .022, .02, .5, t0=.1, t1=.74, bevel=.003)
+    gem(part, 0., -.11, .08, .055, P['gem'], ry=.072, sides=10)
+    for s in (1, -1):
+        scroll(part, P['metal'], (s*.06, -.03), (s*.17, .0), .055, .028, s, .06, .8, .02)
+    bead(part, 0., -.375, .02, .026, P['pearl'])
+    return part
+
+
+def royal_clasp(P):
+    part = Part(3, 'clasp')
+    slab(part, rhombus(0., 0., .27, .54, .18), P['metal'], 0., .05, .03, 4)
+    slab(part, rhombus(0., 0., .15, .33, .18), P['enamel'], .05, .006, .003)
+    gem(part, 0., 0., .056, .058, P['gem'], ry=.075, sides=10)
+    for y in (.28, -.28):
+        bead(part, 0., y, .03, .024, P['pearl'])
+    return part
+
+
+def knight_crown(P):
+    part = Part(2, 'crown')
+    c = (0., .3)
+    rail = [(-.48, .045), (-.39, .09), (.39, .09), (.48, .045), (.39, 0.), (-.39, 0.)]
+    slab(part, rail, P['metal'], 0., .028, .012)
+    slab(part, [(-.34, .033), (.34, .033), (.34, .058), (-.34, .058)], P['enamel'], .028, .006, .003)
+    for s in (1, -1):
+        # Side blades sweeping out and slightly up from the diamond.
+        ridge(part, ray(radians(90-s*78), .19, .3, s*.12, c), leaf(.05, .8, 3.), P['metal'], .01, .012, .6)
+        scroll(part, P['metal'], (s*.13, .1), (s*.3, .2), .075, .03, s, .03, .8, .02)
+    ridge(part, ray(pi/2, .27, .2, 0., c), lambda t: .044*(1-t)**.9, P['metal'], .01, .012, .6)
+    bead(part, 0., c[1]+.49, .04, .022, P['pearl'])
+    slab(part, rhombus(*c, .46, .58, .12), P['metal'], .05, .05, .032, 4)
+    slab(part, rhombus(*c, .31, .41, .12), P['enamel'], .1, .006, .003)
+    slab(part, rhombus(*c, .2, .27, .12), P['metal'], .106, .014, .007)
+    gem(part, *c, .12, .085, P['gem'], ry=.115, sides=4)
+    return part
+
+
+def knight_pendant(P):
+    part = Part(2, 'pendant')
+    slab(part, rhombus(0., -.1, .19, .27, .15), P['metal'], 0., .04, .025, 4)
+    gem(part, 0., -.1, .04, .05, P['gem'], ry=.07, sides=4)
+    bead(part, 0., -.245, .02, .02, P['pearl'])
+    return part
+
+
+def knight_clasp(P):
+    part = Part(2, 'clasp')
+    slab(part, rhombus(0., 0., .21, .42, .15), P['metal'], 0., .045, .028, 4)
+    slab(part, rhombus(0., 0., .13, .28, .15), P['enamel'], .045, .006, .003)
+    gem(part, 0., 0., .051, .05, P['gem'], ry=.065, sides=4)
+    return part
+
+
+def build():
+    P = palettes()
+    return [
+        wing(3, P[3], primaries=[(108, 1.0, .1), (127, 1.2, .118), (147, 1.24, .125), (167, 1.08, .118), (188, .8, .1)],
+             secondaries=[(118, .52, .085), (138, .56, .09), (158, .5, .085), (178, .4, .08)],
+             tail=(214, .5, .05), bend=.13, shape=(.55, 2.2)),
+        royal_crown(P[3]), royal_pendant(P[3]), royal_clasp(P[3]),
+        # Knight blades: straighter, broad until near the sharp tip.
+        wing(2, P[2], primaries=[(120, .78, .1), (146, .9, .11), (172, .76, .1), (196, .5, .085)],
+             secondaries=[(133, .4, .075), (159, .38, .075)], tail=None, bend=.06, shape=(.8, 4.)),
+        knight_crown(P[2]), knight_pendant(P[2]), knight_clasp(P[2]),
+    ]
+
+
+# ---------------------------------------------------------------- atlas layout + render
+def bounds(objs):
+    bpy.context.view_layer.update()
+    dg = bpy.context.evaluated_depsgraph_get()
+    pts = [o.matrix_world@V(c) for o in objs for c in o.evaluated_get(dg).bound_box]
+    return (min(p.x for p in pts), min(p.y for p in pts)), (max(p.x for p in pts), max(p.y for p in pts))
+
+
+def pack(parts):
+    """Shelf-pack every part's padded bounds into the atlas; move its objects there."""
+    items = []
+    for part in parts:
+        (x0, y0), (x1, y1) = bounds(part.objs)
+        w, h = int(np.ceil((x1-x0+2*PAD)*PX)), int(np.ceil((y1-y0+2*PAD)*PX))
+        items.append((part, (x0, y0, x1, y1), w, h))
+    items.sort(key=lambda it: -it[3])
+    x = y = shelf = 0
+    for it in items:
+        if x+it[2] > ATLAS_W: x, y, shelf = 0, y+shelf+GUTTER, 0
+        it[0].rect = (x, y, it[2], it[3])   # pixels, top-down
+        x, shelf = x+it[2]+GUTTER, max(shelf, it[3])
+    H = (y+shelf+63)//64*64
+    layout = {'px_per_unit': PX, 'atlas': [ATLAS_W, H]}
+    for part, (x0, y0, x1, y1), w, h in items:
+        rx, ry, _, _ = part.rect
+        # Rect centre in world units (camera centred on the atlas, Y up).
+        cx, cy = (rx+w/2-ATLAS_W/2)/PX, (H/2-(ry+h/2))/PX
+        bx, by = (x0+x1)/2, (y0+y1)/2
+        for o in part.objs: o.location += V((cx-bx, cy-by, 0))
+        entry = {'uv': [rx/ATLAS_W, ry/H, w/ATLAS_W, h/H], 'size': [w/PX, h/PX],
+                 'anchor': [round(-bx, 5), round(-by, 5)]}   # local origin seen from the quad centre
+        if part.kind == 'pendant': entry['drop'] = round(-y0, 5)   # reach below the card border
+        layout.setdefault(str(part.tier), {})[part.kind] = entry
+    return layout
+
+
+def studio(scene):
+    """Directional lighting only, so every atlas cell is lit the same: a vertical
+    gradient world (bright above, dark below) gives the metal its bulk, two sun lamps
+    give the bevels their glints."""
+    world = bpy.data.worlds.new('Studio'); scene.world = world
+    try: world.use_nodes = True
+    except Exception: pass
+    nt = world.node_tree
+    bg = next(n for n in nt.nodes if n.type == 'BACKGROUND')
+    tc = nt.nodes.new('ShaderNodeTexCoord'); sep = nt.nodes.new('ShaderNodeSeparateXYZ')
+    mr = nt.nodes.new('ShaderNodeMapRange'); ramp = nt.nodes.new('ShaderNodeValToRGB')
+    mr.inputs['From Min'].default_value, mr.inputs['From Max'].default_value = -1., 1.
+    nt.links.new(tc.outputs['Generated'], sep.inputs['Vector'])
+    nt.links.new(sep.outputs['Y'], mr.inputs['Value'])
+    nt.links.new(mr.outputs['Result'], ramp.inputs['Fac'])
+    nt.links.new(ramp.outputs['Color'], bg.inputs['Color'])
+    els = ramp.color_ramp.elements
+    stops = [(0., (.01, .008, .006)), (.36, (.05, .04, .03)), (.5, (.34, .3, .26)), (.6, (.7, .66, .6)),
+             (.75, (1.05, 1., .94)), (.9, (1.15, 1.1, 1.05)), (1., (.9, .9, .95))]   # tops ~1: gold stays gold
+    els[0].position, els[0].color = stops[0][0], (*stops[0][1], 1)
+    els[1].position, els[1].color = stops[-1][0], (*stops[-1][1], 1)
+    for pos, col in stops[1:-1]:
+        e = els.new(pos); e.color = (*col, 1)
+    bg.inputs['Strength'].default_value = 1.
+    for name, d, energy, col in (('Key', (-.35, .75, .6), 2.4, (1., .97, .9)),
+                                 ('Fill', (.65, -.15, .75), 1.4, (.9, .92, 1.)),
+                                 ('Kick', (.1, -.8, .55), .8, (1., .85, .7))):
+        ld = bpy.data.lights.new(name, 'SUN'); ld.energy = energy; ld.color = col; ld.angle = radians(28)   # wide discs: a flat facet never fills with one blown-out glint
+        lo = bpy.data.objects.new(name, ld)
+        lo.rotation_euler = V(d).normalized().to_track_quat('Z', 'Y').to_euler()
+        scene.collection.objects.link(lo)
+
+
+def render(scene, layout, path, mask=False):
+    W, H = layout['atlas']
+    scene.render.resolution_x, scene.render.resolution_y = W, H
+    scene.render.resolution_percentage = 50 if mask else 100
+    scene.render.film_transparent = not mask
+    scene.cycles.samples = 16 if mask else 160
+    scene.cycles.use_denoising = not mask
+    s = scene.render.image_settings
+    s.file_format, s.color_mode, s.color_depth = 'PNG', 'BW' if mask else 'RGBA', '8'
+    scene.render.filepath = str(path)
+    bpy.ops.render.render(write_still=True)
+
+
+def to_mask(scene):
+    """Swap every material for a flat emission of its `glow` value; black world."""
+    cache = {}
+    for ob in scene.objects:
+        if ob.type != 'MESH': continue
+        for slot in ob.material_slots:
+            g = float(slot.material.get('glow', 0.))
+            if g not in cache:
+                m = bpy.data.materials.new(f'Mask{g}')
+                try: m.use_nodes = True
+                except Exception: pass
+                nt = m.node_tree; nt.nodes.clear()
+                em = nt.nodes.new('ShaderNodeEmission'); outn = nt.nodes.new('ShaderNodeOutputMaterial')
+                em.inputs['Color'].default_value = (g, g, g, 1)
+                nt.links.new(em.outputs['Emission'], outn.inputs['Surface'])
+                cache[g] = m
+            slot.material = cache[g]
+    bg = next(n for n in scene.world.node_tree.nodes if n.type == 'BACKGROUND')
+    for l in list(bg.inputs['Color'].links): scene.world.node_tree.links.remove(l)
+    bg.inputs['Color'].default_value = (0, 0, 0, 1)
+
+
+def load(path):
+    img = bpy.data.images.load(str(path))
+    w, h = img.size; px = np.empty(w*h*4, np.float32); img.pixels.foreach_get(px)
+    bpy.data.images.remove(img)
+    return px.reshape(h, w, 4)   # bottom row first
+
+
+def save(arr, path):
+    h, w = arr.shape[:2]
+    img = bpy.data.images.new(Path(path).stem, w, h, alpha=True)
+    img.pixels.foreach_set(np.ascontiguousarray(arr, np.float32).ravel())
+    img.filepath_raw, img.file_format = str(path), 'PNG'
+    img.save(); bpy.data.images.remove(img)
+
+
+def dilate(a, r):
+    d = a.copy()
+    for i in range(r):
+        m = d.copy()
+        m[1:] = np.maximum(m[1:], d[:-1]); m[:-1] = np.maximum(m[:-1], d[1:])
+        m[:, 1:] = np.maximum(m[:, 1:], d[:, :-1]); m[:, :-1] = np.maximum(m[:, :-1], d[:, 1:])
+        if i % 2:   # diagonals every other step: a rounder outline
+            m[1:, 1:] = np.maximum(m[1:, 1:], d[:-1, :-1]); m[:-1, :-1] = np.maximum(m[:-1, :-1], d[1:, 1:])
+            m[1:, :-1] = np.maximum(m[1:, :-1], d[:-1, 1:]); m[:-1, 1:] = np.maximum(m[:-1, 1:], d[1:, :-1])
+        d = m
+    return d
+
+
+def outline(arr):
+    """Composite a dark rim under the art (straight alpha in, straight alpha out)."""
+    a = arr[..., 3]
+    d = dilate(a, OUTLINE_PX)
+    d = (d+np.roll(d, 1, 0)+np.roll(d, -1, 0)+np.roll(d, 1, 1)+np.roll(d, -1, 1))/5   # soften 1 px
+    rim = d*(1-a)
+    out_a = a+rim
+    rgb = (arr[..., :3]*a[..., None]+OUTLINE*rim[..., None])/np.maximum(out_a, 1e-6)[..., None]
+    return np.dstack([rgb, out_a])
+
+
+# ---------------------------------------------------------------- preview mock-up
+def preview(path, atlas, layout):
+    """Mock card (3.2 units wide) with each tier's crest, on a daylight sky gradient."""
+    H = atlas.shape[0]
+    cw, ch = 3.2, 1.3
+    cols, rows = int(7.4*PX), int(3.0*PX)
+    y = np.linspace(0, 1, rows*2)[:, None, None]
+    canvas = np.broadcast_to(np.array([.75, .86, .97])*(1-y*.35)+np.array([.25, .45, .75])*y*.35,
+                             (rows*2, cols, 3)).copy()
+
+    def paste(img, cx, cy, flip):
+        if flip: img = img[:, ::-1]
+        h, w = img.shape[:2]
+        x0, y0 = int(round(cx*PX-w/2)), int(round(cy*PX-h/2))
+        sub = canvas[y0:y0+h, x0:x0+w]
+        al = img[:sub.shape[0], :sub.shape[1], 3:4]
+        sub[:] = sub*(1-al)+img[:sub.shape[0], :sub.shape[1], :3]*al
+
+    def cell(entry):
+        u, v, du, dv = entry['uv']
+        x0, w = int(round(u*ATLAS_W)), int(round(du*ATLAS_W))
+        top, h = int(round(v*H)), int(round(dv*H))
+        return atlas[H-top-h:H-top, x0:x0+w]   # atlas rows are bottom-up
+
+    def card(ox, oy, tint):
+        hh, ww = int(ch*PX), int(cw*PX)
+        yy, xx = np.mgrid[0:hh, 0:ww].astype(np.float32)
+        p = np.dstack([(xx-ww/2)/PX, (yy-hh/2)/PX])
+        b = np.array([cw/2-.12, ch/2-.12])
+        q = np.abs(p)-b+.12
+        d = np.linalg.norm(np.maximum(q, 0), axis=2)+np.minimum(q.max(2), 0)-.12
+        inside = (d < 0).astype(np.float32)
+        line = (np.abs(d) < .012).astype(np.float32)
+        glow = np.clip(1-np.maximum(d, 0)/.12, 0, 1)**2*(1-inside)*.5
+        fill = np.array([.1, .05, .2])
+        rgba = np.zeros((hh, ww, 4), np.float32)
+        rgba[..., :3] = np.where(line[..., None] > 0, tint, np.where(inside[..., None] > 0, fill, tint))
+        rgba[..., 3] = np.maximum(np.maximum(inside*.66, line), glow)
+        for ty, tw, th in ((.31, 1.2, .1), (-.12, 1.9, .2)):   # stand-ins for the task / expression text
+            m = (np.abs(p[..., 1]-ty) < th/2) & (np.abs(p[..., 0]) < tw/2)
+            rgba[m, :3] = .95; rgba[m, 3] = 1.
+        paste(rgba, ox, oy, False)
+
+    for row, (tier, tint) in enumerate(((3, np.array([1., .78, .32])), (2, np.array([.95, .45, 1.])))):
+        L = layout[str(tier)]
+        ox, oy = 3.7, (row*2+1)*rows/PX/2-.35
+        hx, hy, mid = cw/2-.12, ch/2-.12, oy
+        def at(kind, px_, py_, flip):
+            a = L[kind]['anchor']
+            paste(cell(L[kind]), px_-(-a[0] if flip else a[0]), py_-a[1], flip)
+        at('wing', ox-hx, mid, False); at('wing', ox+hx, mid, True)
+        at('crown', ox, mid+hy, False); at('pendant', ox, mid-hy, False)
+        card(ox, oy, tint)
+        at('clasp', ox-hx, mid, False); at('clasp', ox+hx, mid, True)
+    save(np.dstack([canvas, np.ones(canvas.shape[:2])]), path)
+    print("PREVIEW", path)
+
+
+if __name__ == '__main__':
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    scene = bpy.context.scene
+    scene.render.engine = 'CYCLES'
+    scene.cycles.device = 'CPU'
+    scene.cycles.use_adaptive_sampling = True
+    scene.render.filter_size = 1.0   # crisp edges (the atlas is downsampled on screen anyway)
+    scene.view_settings.view_transform = 'Standard'
+    OUT.mkdir(parents=True, exist_ok=True)
+    parts = build()
+    layout = pack(parts)
+    W, H = layout['atlas']
+    cd = bpy.data.cameras.new('Cam'); cd.type = 'ORTHO'; cd.ortho_scale = W/PX
+    cam = bpy.data.objects.new('Cam', cd); cam.location = (0, 0, 5)
+    scene.collection.objects.link(cam); scene.camera = cam
+    studio(scene)
+    atlas_png = OUT/'title_crests.png'
+    render(scene, layout, atlas_png)
+    atlas = outline(load(atlas_png))
+    save(atlas, atlas_png)
+    to_mask(scene)
+    render(scene, layout, OUT/'title_crests_glow.png', mask=True)
+    (OUT/'title_crests.json').write_text(json.dumps(layout, indent=1))
+    print("ATLAS", W, H, "->", OUT)
+    if '--preview' in ARGV:
+        preview(ARGV[ARGV.index('--preview')+1], atlas, layout)

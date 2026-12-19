@@ -21,6 +21,7 @@ void vertex() {
     vec4 zone=regions(p);
     size*=1.-zone.x-zone.y;
     if(zone.z>0.){
+        if(marsh_floor(p,h)) size=0.;
         vec2 cave=p.x < -2900. ? abs(p-vec2(-3330.,2500.))/.74 : abs(p-vec2(-2420.,2370.));
         size*=smoothstep(172.,209.,max(cave.y,3.*cave.x));
     }

@@ -11,11 +11,20 @@ float rampart(vec2 p) {
     vec2 d = abs(p)-vec2(92.,80.);
     return max(d.x,d.y);
 }
+// Marsh vegetation is placed around the wharves in vale_settlements.gd.
+// Suppress the moving grass layer on planks and below the waterline.
+bool marsh_floor(vec2 point, float h) {
+    vec2 p=point-vec2(-2420.,1940.);
+    if(abs(p.x)>152. || abs(p.y)>135.) return false;
+    return h<63.6 || (abs(p.y-77.)<3. && p.x>=-77. && p.x<0.)
+        || (abs(p.y-43.)<3. && p.x<=87. && p.x>0.)
+        || (abs(p.x+32.)<3. && p.y<0. && p.y>=-46.);
+}
 float city(vec2 p) {
     float d = min(rampart(p-vec2(64.,-62.)), min(rampart(p-vec2(-556.,-344.)),rampart(p-vec2(612.,-472.))));
-    d=min(d,min(rampart(p-vec2(-2500.,-1920.)),rampart(p-vec2(0.,-2680.))));
-    d=min(d,min(rampart(p-vec2(2410.,-1700.)),rampart(p-vec2(2440.,1900.))));
-    d=min(d,min(rampart(p-vec2(0.,2700.)),rampart(p-vec2(-2420.,1940.))));
+    d=min(d,rampart(p-vec2(0.,2700.)));
+    vec2 port=abs(p-vec2(2440.,1847.))-vec2(335.,158.);
+    d=min(d,max(port.x,port.y));
     return 1.0-smoothstep(-1.,1.,d);
 }
 // Outer regions meet along broad shoulders so paths cross gradual changes of soil.

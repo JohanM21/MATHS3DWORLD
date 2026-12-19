@@ -5,9 +5,10 @@ extends Node3D
 var surface := SurfaceTool.new()
 @onready var player = $"../../Player"
 @onready var water = $"../BlackWater"
-var view := SubViewport.new()
+# Only create the flight renderer when this area survives dungeon selection.
+@onready var view := SubViewport.new()
 var field := ShaderMaterial.new()
-var screen := MeshInstance3D.new()
+@onready var screen := MeshInstance3D.new()
 var blend := StandardMaterial3D.new()
 var amount := 0.0
 var world_mask: int

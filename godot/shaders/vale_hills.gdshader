@@ -4,6 +4,7 @@ render_mode diffuse_lambert, specular_disabled;
 
 uniform sampler2D masonry : filter_linear_mipmap,repeat_enable;
 uniform sampler2D granite : filter_linear_mipmap,repeat_enable;
+uniform sampler2D gravel : filter_linear_mipmap_anisotropic,repeat_enable;
 varying vec3 pos;
 
 
@@ -63,14 +64,15 @@ void fragment() {
     col=mix(col,vec3(.714,.79,.87)*(.78+.36*seams),snow);
     col*=mix(1.,clamp(.96+convex*.21,.65,1.1),alpine);
     float strand=1.-smoothstep(.31,3.8,pos.y+2.6*(b.r-.5));
-    float path=smoothstep(.23,.71,data.b+.46*(b.r-.5)+.27*(c.g-.5));
+    float path=smoothstep(.18,.84,data.b+.58*(b.r-.5)+.41*(c.g-.5));
     vec4 zone=regions(p);
     // Fine rippled sand, orange beds of sandstone and wind-polished caps.
     float grain=.53+.42*seams+.22*c.g+.19*a.r;
-    float ripple=sin(p.x*11.+p.y*5.2+5.*b.b+.72*c.r);
+    float phase=p.x*11.+p.y*5.2+7.*b.b+1.4*c.r;
+    float ripple=sin(phase)+.35*sin(2.*phase);
     vec3 dune=mix(vec3(.59,.245,.072),vec3(.99,.713,.348),.32*a.g+.54*b.b+.12*c.r);
     dune*=grain+.067*ripple*(1.-smoothstep(6.,21.,d));
-    vec3 mesa=mix(vec3(.255,.062,.032),vec3(.723,.36,.15),.53+.31*sin(pos.y*.64+ledge.g*4.))*relief;
+    vec3 mesa=mix(vec3(.255,.062,.032),vec3(.723,.36,.15),.53+.24*sin(pos.y*.31+ledge.g*4.+a.b*8.)+.23*(bedding.r-.5))*relief;
     col=mix(col,mix(dune,mesa,smoothstep(.085,.29,1.-n.y)),zone.x);
     // Incandescent streams follow the cone down from the broken lip.
     if (zone.y>0.) {
@@ -88,16 +90,39 @@ void fragment() {
     vec3 heath=mix(vec3(.051,.114,.144),vec3(.302,.18,.424),pasture)*grain;
     col=mix(col,mix(heath,cliff*vec3(.84,.78,1.3),rock*.77),zone.z);
     float roses=zone.w*step(0.,p.y);
-    col=mix(col,mix(meadow*vec3(1.38,1.06,1.),vec3(.59,.24,.31)*grain,smoothstep(.48,.84,a.b+.28*b.g)),roses*(1.-rock*.58));
+    col=mix(col,mix(meadow*vec3(1.24,1.06,1.),vec3(.41,.19,.18)*grain,smoothstep(.56,.91,a.b+.28*b.g)),roses*(1.-rock*.58));
     col=mix(col,vec3(.68,.81,.93)*grain,zone.w*step(p.y,0.)*smoothstep(110.,223.,altitude)*smoothstep(.45,.87,n.y));
     vec3 sand=mix(vec3(.166,.107,.068),vec3(.48,.361,.21),b.b*.54+c.r*.46);
-    sand*=vec3(1.)+zone.x*vec3(.22,.03,-.15)+zone.y*vec3(.08,-.28,-.38);
+    sand*=vec3(1.)+zone.x*vec3(.17,-.05,-.21)+zone.y*vec3(-.57,-.61,-.54)+zone.z*vec3(-.48,-.32,.19);
+    float ice=zone.w*step(p.y,0.);
+    sand=mix(sand,vec3(.19,.203,.224),ice*.81);
     sand*=.52+.72*stones.r+.17*smoothstep(.34,.58,c.g);
+    vec2 grit=vec2(0.);
+    if(d<95.){
+        // Blend two scales of aggregate and trace the wheel tracks from both
+        // verges. This follows bends and fades on multi-road intersections.
+        vec4 chips=texture(gravel,p*.33+.026*b.rg,-.43);
+        vec4 fines=texture(gravel,vec2(p.x+p.y,p.x-p.y)*.57);
+        float near_weight=1.-smoothstep(42.,94.,d);
+        vec2 shift=vec2(3.2,0.);
+        vec2 shoulders=vec2(field(p+shift).b+field(p-shift).b,field(p+shift.yx).b+field(p-shift.yx).b);
+        float rut=1.-smoothstep(.06,.32,abs(min(shoulders.x,shoulders.y)-1.12+.19*(c.r-.5)));
+        float exposed=clamp(.19+.89*(1.-data.b)+.66*(b.g-.5)+.47*c.b,0.,1.);
+        float shingle=chips.a*exposed;
+        float wear=mix(fines.r,chips.r,.65);
+        vec3 base_sand=sand;
+        sand*=max(.25,.56+.81*wear-.19*rut+.27*(b.g-.5));
+        sand=mix(sand,vec3(.33,.31,.29)*(.27+chips.r)*(.53+.47*c.g),shingle*.58);
+        sand=mix(sand,vec3(.58,.68,.77)*(.51+wear),ice*smoothstep(.43,.69,c.g+.17*b.r-.22*rut));
+        sand=mix(base_sand,sand,near_weight);
+        col*=1.+near_weight*(.49*(wear-.5)+zone.x*.042*ripple);
+        grit=(chips.gb+fines.gb-1.)*near_weight*(.13+.61*max(path,strand)+.19*zone.y);
+    }
     col=mix(col,sand,max(path,strand));
     col*=.55+.45*smoothstep(.05,.87,pos.y);
     float paved=city(p);
     float axis=min(abs(p.x-64.),min(abs(p.x+556.),abs(p.x-612.)));
-    if(length(p)>1300.) axis=abs(p.x-(abs(p.x)<1000.?0.:(p.y<0.?(p.x<0.?-2500.:2410.):(p.x<0.?-2420.:2440.))));
+    if(length(p)>1300.) axis=abs(p.x-(p.x>1000.?2440.:0.));
     float kerb=1.-smoothstep(.11,.15,abs(axis-5.8));
     float verge=smoothstep(5.72,5.75,axis);
     vec4 stone=texture(masonry,mix(p,p.yx,verge)/4.3,-.48);
@@ -114,6 +139,7 @@ void fragment() {
     }
     vec2 bump=mix(stones.gb,stone.gb,paved)*2.-1.;
     bump*=mix(.12,.43,max(paved,max(strand,path)))*(1.-smoothstep(27.,89.,d));
+    bump+=grit*(1.-paved);
     NORMAL=normalize(mat3(VIEW_MATRIX)*(n+vec3(bump.x,0.,bump.y)));
     // High, slow cloud shadows break up the full-sun plains.
     float cloud=texture(pigment,p*.00094-vec2(.00062,.00027)*TIME).b;

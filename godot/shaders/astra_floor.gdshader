@@ -7,7 +7,7 @@ varying vec3 world;
 void vertex(){world=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;}
 float stripe(float d,float w){return 1.-smoothstep(w,w+max(fwidth(d),.001),abs(d));}
 void fragment(){
- vec2 p=world.xz-vec2(3000.,0.);
+ vec2 p=world.xz-MODEL_MATRIX[3].xz;
  vec2 tile=abs(fract(p/vec2(2.,1.))*2.-1.);
  float seam=stripe(1.-max(tile.x,tile.y),.004);
  float grain=fract(52.982*fract(dot(floor(p*220.),vec2(.06711,.00583))));

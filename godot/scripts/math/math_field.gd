@@ -64,6 +64,9 @@ const XPSystem := preload("res://scripts/xp_system.gd")
 @export var xp_per_tier := PackedInt32Array([10, 25, 50])
 ## Tiers >= this get the "legendary" look (sparkles, foil, richer floor circle). 0 = none.
 @export var legendary_tier := 3
+## Mount MMO-style title crests (wings, crown, gems) round the cards of tiers
+## that have one in assets/ui/title_crests.json (2 silver, 3 royal; 1 none).
+@export var title_crests := false
 ## Wrong tries before the answer is revealed.
 @export var max_tries := 3
 ## Seconds before a solved problem is replaced by a new one.
@@ -258,7 +261,7 @@ func _spawn(p: MathProblem, min_player_dist: float) -> void:
 	var tier := _pick_tier()
 	var data: Dictionary = _area_generators.get(p, _generator).generate(_rng, tier)
 	p.setup(data, _spawn_point(min_player_dist, p), _tier_color(tier), _tier_glyph(tier),
-		legendary_tier > 0 and tier >= legendary_tier)
+		legendary_tier > 0 and tier >= legendary_tier, tier if title_crests else 0)
 
 
 # Random point in the card's own area, away from the player and from the other problems.

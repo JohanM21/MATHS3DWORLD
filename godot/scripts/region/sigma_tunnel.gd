@@ -5,7 +5,8 @@ const LENGTH := 200.0
 const RADIUS := 18.0
 const BASE := 4.0
 var panels: Array[ShaderMaterial] = []
-var ring := Node3D.new()
+# Sunvale dungeon visits omit the tunnel before it enters the tree.
+@onready var ring := Node3D.new()
 var charge := 0.0
 var formulas: Array[ArrayMesh] = []
 var spill: Array[OmniLight3D] = []

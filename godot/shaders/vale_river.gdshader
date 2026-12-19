@@ -41,6 +41,20 @@ void fragment() {
     vec3 water=mix(vec3(.009,.051,.081),vec3(.002,.113,.154),.29+.65*wave.b);
     water=mix(vec3(.056,.353,.296),water,smoothstep(.3,5.9,depth));
     water=mix(vec3(.28,.337,.236),water,smoothstep(.0,.83,depth));
+    // A warmer, sandy bed in the oasis and blue-green shallows in the delta.
+    float oasis=regions(p).x;
+    float delta=smoothstep(1200.,1900.,p.x)*smoothstep(80.,660.,p.y);
+    water=mix(water,vec3(.014,.224,.267)*(.74+.51*wave.b),delta*.45);
+    water=mix(water,mix(vec3(.32,.33,.13),vec3(.007,.236,.214),smoothstep(.2,3.8,depth)),oasis);
+    if(d<95. && depth<4.2){
+        // Moving caustic threads fade below deep water and at grazing angles.
+        vec2 st=p*.036+ripple*.21;
+        float u=texture(pigment,st+vec2(.004,.012)*t).b;
+        float v=texture(pigment,st.yx-vec2(.007,.006)*t).b;
+        float line=1.-smoothstep(.003,.051,abs(u+v-1.));
+        float bed=(1.-smoothstep(1.2,4.2,depth))*(1.-smoothstep(45.,95.,d));
+        water+=vec3(.17,.24,.14)*line*bed*(1.-fresnel)*smoothstep(.08,.4,depth);
+    }
     // Let deep blue and green absorption show through the reflected sky.
     water=mix(water,image*vec3(.49,.82,.96),.043+.79*pow(fresnel,1.52));
     // Sun path and the broken edge of a travelling wash.

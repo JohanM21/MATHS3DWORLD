@@ -150,6 +150,9 @@ func _find_ground(i: int, p: MathProblem, here: Vector3, minimum: float) -> Vect
 		var hit := space.intersect_ray(ray)
 		if not hit or hit.collider != get_parent().ground or hit.position.y <= 0.15 or hit.normal.y <= 0.82:
 			continue
+		# The marsh pool is perched above sea level. Keep encounters on its levees.
+		if absf(point.x+2420)<154 and absf(point.z-1940)<148 and hit.position.y<63.72:
+			continue
 		var owner_id: int = hit.collider.shape_find_owner(hit.shape)
 		var surface: CollisionShape3D = hit.collider.shape_owner_get_owner(owner_id)
 		if surface.shape is HeightMapShape3D or surface.is_in_group(&"sunvale_trail"):

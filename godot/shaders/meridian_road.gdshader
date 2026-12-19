@@ -41,6 +41,19 @@ void fragment(){
 	vec4 clip=reflection_vp*vec4(world,1.);
 	vec2 uv=clip.xy/max(.001,clip.w)*vec2(.5,-.5)+.5;
 	float puddle=smoothstep(.47,.67,wear+.05*rut);
+	// Thin runoff along the gutters and cast iron access covers near crossings.
+	puddle=max(puddle,line(d-6.46,.13)*smoothstep(.22,.51,wear));
+	vec2 cover=vec2(d-1.42,along-13.);
+	float radius=length(cover);
+	float grate=line(dot(cover,vec2(1.,1.))-.09*round(dot(cover,vec2(1.,1.))/.09),.012);
+	base=mix(base,vec3(.026,.032,.043)*(.5+grit)*(1.-.7*grate),line(radius,.43));
+	base+=vec3(.087,.098,.115)*line(radius-.42,.015);
+	// Recessed guidance lights move in opposite directions on each side.
+	float side=grid.x<grid.y ? sign(mod(p.x+40.,80.)-40.) : -sign(mod(p.y+40.,80.)-40.);
+	float travel=grid.x<grid.y ? p.y : p.x;
+	float pulse=pow(.5+.5*cos(.48*travel*side+TIME*3.),8.);
+	base+=vec3(.018,.58,.96)*pulse*lane*line(d-5.77,.043)*step(.32,fract(travel*.77));
+	base+=vec3(.009,.058,.11)*pulse*lane*exp(-abs(d-5.77)*5.);
 	float blur=.001+(.009+.016*grain)*(1.-puddle);
 	uv.y+=(wear+grit*.22-.6)*blur*1.6;
 	vec2 o=vec2(.0015*grain,blur);
