@@ -168,29 +168,47 @@ def solid(m, kind, c, r, rot, fill, wire, wire_r=.007):
             if (a-b).length < edge:
                 tube(g, [a.lerp(b,t) for t in lin(4)], lambda t: wire_r, wire, 6)
 
-def web(m, la, lb, colour, k=12, rows=7, sag=.22, thick=.014):
-    """Two-sided wing membrane between polylines la and lb (both start at the wrist),
-    trailing edge scalloped toward the wrist."""
-    A, B = densify(la, k, False), densify(lb, k, False)
-    root = A[0]
-    grid = [[A[j].lerp(B[j], i/rows).lerp(root, sag*sin(pi*i/rows)*(j/(k-1))**2)
-             for j in range(k)] for i in range(rows+1)]
-    part = m.part('Fur', closed=False, ao=.45)
-    front, back = [], []
-    for i in range(rows+1):
-        fr, br = [], []
-        for j in range(k):
-            du = grid[min(i+1,rows)][j]-grid[max(i-1,0)][j]
-            dv = grid[i][min(j+1,k-1)]-grid[i][max(j-1,0)]
-            n = du.cross(dv)
-            n = n.normalized() if n.length > 1e-9 else V((0,0,0))
-            col = colour(i/rows, j/(k-1))
-            fr.append(part.add(grid[i][j]+n*thick*.5, col)); br.append(part.add(grid[i][j]-n*thick*.5, col))
-        front.append(fr); back.append(br)
-    for i in range(rows):
-        for j in range(k-1):
-            part.f.append((front[i][j], front[i][j+1], front[i+1][j+1], front[i+1][j]))
-            part.f.append((back[i][j], back[i+1][j], back[i+1][j+1], back[i][j+1]))
+def matrix_wings(m):
+    """Nine detached enamel keys per wing. Only the diagonal is lit.
+    Sweep the grid up and away from the ribs so it also reads in profile."""
+    obsidian, copper, aqua, mint = map(H, ('201644','ff9346','0dddbf','adfff4'))
+    plates = m.part(smooth=False)
+    fire = m.part('Glow',ao=0)
+    for s in SIDES:
+        def point(u,v):
+            return V((s*(.83+.483*u+.14*v),.25+.13*u-.054*v,
+                      1.15+.19*u+.465*v+.057*u*u))
+        def rim(pts,r,c,lit=False):
+            tube(fire if lit else plates,pts,lambda t:r,c,8)
+        # Forked brackets extend beyond the outer corners.
+        for u,du in ((-.61,.5),(2.64,-.5)):
+            pts = [point(u+du,-.52),point(u,-.52),point(u,2.52),point(u+du,2.52)]
+            rim(pts,.048,obsidian)
+            rim([p+FRONT*.042 for p in pts],.018,copper,True)
+        for i in range(3):
+            for j in range(3):
+                lit = i==j
+                # Clipped corners, deep bevel, contrasting inset and a central gem.
+                edge = [(-.44,-.31),(-.31,-.44),(.31,-.44),(.44,-.31),
+                        (.44,.31),(.31,.44),(-.31,.44),(-.44,.31)]
+                ink = aqua if lit else H(['b43155','ef4441','ff862f'][j])
+                rows = []
+                for size,depth,dye in ((.8,-.064,ink),(1,0,obsidian),(.88,.044,copper),
+                                       (.77,.045,obsidian),(.65,.049,ink),(.24,.102,mint if lit else ink)):
+                    row = [plates.add(point(i+x*size,j+y*size)+FRONT*depth,dye) for x,y in edge]
+                    if rows:
+                        old = rows[-1]
+                        for k in range(8):
+                            plates.f.append((old[k-1],old[k],row[k],row[k-1]))
+                    rows.append(row)
+                plates.f.extend([tuple(reversed(rows[0])),tuple(rows[-1])])
+                if lit:
+                    solid(m,'octa',point(i,j)+FRONT*.127,.109,Euler((0,0,0)).to_matrix(),
+                          lambda n:mix(aqua,mint,.5+.48*n.z),mint,.006)
+        for i in range(3):
+            # Spilled sparks follow the outer edge.
+            solid(m,'cube',point(3.04,i),.072+.019*i,Euler((.4,.7,s*.36)).to_matrix(),
+                  lambda n:mix(obsidian,aqua,.5+.5*n.z),aqua,.006)
 
 
 # ================================================================ Minuck (pawn, arithmetic)
@@ -782,8 +800,9 @@ def zetaphinx():
              cap((0,-.28,.75),(0,-.38,1.05),.22), ball(hc,.23), egg((0,-.62,1.11),(.13,.1,.095))]
     for s in SIDES:
         elems += [ball((s*.13,-.53,1.1),.09),
-                  cap((s*.2,-.35,.32),(s*.22,-.85,.12),.1), egg((s*.22,-.95,.08),(.12,.15,.08)),
-                  egg((s*.32,.62,.28),(.15,.34,.22)), egg((s*.3,.2,.07),(.1,.16,.07))]
+                  cap((s*.2,-.35,.52),(s*.22,-.44,.14),.106), egg((s*.22,-.5,.08),(.127,.16,.08)),
+                  egg((s*.28,.65,.36),(.16,.27,.25)), cap((s*.28,.62,.34),(s*.29,.71,.12),.1),
+                  egg((s*.29,.64,.074),(.119,.155,.074))]
     body, bvh = blob('ZetaphinxBlob', elems, .013, 26000, col)
     m.parts.append(body)
     eyes(m, bvh, (.085,-.42,1.23), .056, .045, aim=(.4,-1,0))
@@ -813,7 +832,7 @@ def zetaphinx():
         blade(fur, D+rd*.28, rd, .2 if k % 2 == 0 else .12, .035, .012, lambda t: mix(gold, H('fff1c0'), t), rd.cross(BACK))
     zeta = [(-.08,.16),(.07,.16),(-.02,.08),(-.09,-.02),(-.08,-.1),(0,-.13),(.06,-.15),(.07,-.21),(.03,-.25)]
     tube(g, catmull([D+V((x,-.03,z)) for x,z in zeta], 60), lambda t: .016, teal, 10, (.04,.06))
-    tail = catmull([(0,1.02,.35),(.12,1.15,.18),(.4,1.0,.07),(.58,.7,.07),(.6,.45,.1)], 30)
+    tail = catmull([(0,1.02,.35),(.12,1.26,.42),(.4,1.29,.81),(.58,1.1,.94),(.6,.9,.82)],30)
     tube(fur, tail, lambda t: .055-.02*t, lambda t: mix(sand, tan, t))
     tuft(fur, tail[-1], tail[-1]-tail[-3], .16, .07, lambda t: mix(lapis, gold, t))
     return m, crown(m,-.2,.18), .35, True
@@ -822,8 +841,8 @@ def zetaphinx():
 # ================================================================ Matrigon (queen, algebra)
 def matrigon():
     m = Monster('Matrigon')
-    scale_c, back, plate, grid, horn, horn_tip, web_in, web_out, ember = (H('2c2342'), H('1b1530'), H('d9a35a'),
-        H('ff8a3d'), H('f3ead2'), H('d4a24a'), H('6e1c3a'), H('ff6a3d'), H('ffb347'))
+    scale_c, back, plate, grid, horn, horn_tip, ember = map(H,
+        ('35306c','131639','ffc062','40ffe4','fff0c8','fb7537','ffbd3a'))
     hc = V((0,-.95,2.1))
     gl = lambda c: sstep(.8,.98,cos(tau*c/.213))
     def col(p, n):
@@ -870,9 +889,16 @@ def matrigon():
         loc, n = skin(bvh, (s*.05,-1.2,2.08), FRONT)
         ellipsoid(m.part('Eye', ao=.4), loc-n*.006, *basis(n), .022, .013, .012, lambda x,y,z: H('120d1e'))
         tuft(fur, (s*.08,-1.33,1.97), (0,-.2,-1), .06, .016, horn)
-        hp = catmull([(s*.1,-.9,2.24),(s*.18,-.72,2.4),(s*.25,-.47,2.5),(s*.28,-.25,2.64)], 30)
-        loft(horns, hp, lambda t,th: ((.06*(1-t)**.8+.006)*cos(th), (.06*(1-t)**.8+.006)*sin(th)), 12,
-             lambda t,th,p: mix(horn, horn_tip, sstep(.3,1,t)))
+        # Paired bracket horns contain the floating missing matrix entry.
+        path = [V((s*x,y,z)) for x,y,z in ((.1,-.9,2.23),(.31,-.83,2.38),
+                (.31,-.74,2.69),(.158,-.74,2.69))]
+        tube(horns,path,lambda t:.085-.041*t,lambda t:mix(H('ed473e'),plate,t),8)
+        tube(g,[p+FRONT*(.078-.011*k) for k,p in enumerate(path)],lambda t:.015,grid)
+        # Long catfish feelers curl below the jaw.
+        whisker = catmull([(s*.115,-1.24,2.015),(s*.32,-1.38,1.96),
+                          (s*.6,-1.21,1.74),(s*.78,-.97,1.9),(s*.7,-.99,1.99)],28)
+        tube(horns,whisker,lambda t:.026-.015*t,lambda t:mix(plate,grid,t))
+        tuft(horns,whisker[-1],(-s,-.28,.6),.124,.043,grid)
         tuft(horns, (s*.18,-.98,2.05), (s,.8,.25), .17, .035, lambda t: mix(horn, horn_tip, t))
     # Sawn tooth line and central ridge of overlapping copper scales.
     stroke(m,bvh,[(x,-2,z) for x,z in ((-.16,2.0),(-.116,1.97),(-.053,1.982),
@@ -909,23 +935,16 @@ def matrigon():
     for i in range(6, len(pts)-6, 7):
         blade(g, pts[i]+Us[i]*rt(tts[i])*.8, Us[i]+T[i]*.4, .14*(1-tts[i])+.06, .09, .02,
               lambda t: mix(H('ff5a2a'), ember, t), T[i])
-    blade(g, pts[-1]-T[-1]*.06, T[-1], .32, .15, .02, lambda t: mix(grid, ember, t), T[-1].cross(Us[-1]))
-    # Membrane wings on four fingers, the last panel joining the flank.
-    for s in SIDES:
-        S, E, W = V((s*.3,-.15,1.5)), V((s*.72,0,1.92)), V((s*1.0,.12,2.25))
-        tips = [V((s*1.98,.32,2.57)), V((s*2.15,.58,1.97)), V((s*1.88,.85,1.38)), V((s*1.21,.95,1.07))]
-        tube(fur, catmull([S,E,W], 20), lambda t: .075-.03*t, scale_c, 10)
-        fingers = []
-        for tip in tips:
-            f = catmull([W, W.lerp(tip,.5)+V((0,-.05,.06)), tip], 16)
-            tube(fur, f, lambda t: .035*(1-t)+.008, scale_c, 8, (0,.15))
-            fingers.append(f)
-        def wc(u,v):
-            c = mix(web_in, web_out, sstep(.13,.89,v)*.88)
-            return mix(c,scale_c,.82*sstep(.76,.94,u+.067*cos(tau*v)))
-        for a, b in zip(fingers, fingers[1:]): web(m, a, b, wc)
-        web(m, fingers[-1], [W, E, S, V((s*.3,.6,1.22))], wc)
-        tuft(fur, W, (s*.3,-.6,.6), .14, .03, horn)
+    # A cube captured inside its own wireframe shadow, echoed by the crown.
+    for centre, r in ((pts[-1],.209),(V((0,-.81,2.536)),.135)):
+        rot = Euler((.39,.66,.29)).to_matrix()
+        solid(m,'cube',centre,r,rot,lambda n:mix(H('074e6a'),grid,.52+.48*n.z),H('baffef'),.009)
+        corners = [rot@V(v).normalized()*r*1.41+centre for v in SOLIDS['cube']]
+        for i,a in enumerate(corners):
+            for b in corners[:i]:
+                if (b-a).length < r*1.7:
+                    tube(horns,[a,b],lambda t:.013,plate,6)
+    matrix_wings(m)
     return m, crown(m,-.6,.15), .35, True
 
 

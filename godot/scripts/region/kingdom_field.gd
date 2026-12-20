@@ -51,13 +51,58 @@ const SPECIES := [
 ## At most this many of one species at once; when a realm's natives are used up the
 ## slot goes to visitors (one-native realms would otherwise fill with one species).
 @export var max_copies := 3
-## Creatures face a random way of their own (only their card turns to the camera) and
-## now and then look somewhere else. Off: they keep the heading they spawned with.
+## Wild creatures take short walks between rests. The showcase stays in formation.
+@export var roaming := true
+## Pick a new direction after a rest. Obstructions also trigger a turn.
 @export var idle_turns := true
-## Seconds between two idle turns (random in this range).
+## Seconds of travel between rests.
 @export var turn_interval := Vector2(5.0, 12.0)
-var _heading := {}     # card -> yaw its creature is turning to
-var _next_turn := {}   # card -> time of its next idle turn
+
+class Roam:
+	var heading: float
+	var destination: Vector3
+	var depart: float
+	var rest_at: float
+	var speed := 0.0
+	var phase := 0.0
+	var blend := 0.0
+	var animation: AnimationPlayer
+	var skeleton: Skeleton3D
+	var clip: StringName
+
+	func _init(body: Node3D, at: Vector3, start: float, duration: float):
+		heading = body.rotation.y
+		destination = at
+		depart = start
+		rest_at = start + duration
+		animation = body.find_children("*","AnimationPlayer",true,false)[0]
+		skeleton = body.find_children("*","Skeleton3D",true,false)[0]
+		clip = &"Walk" if animation.has_animation(&"Walk") else (
+				&"Hop" if animation.has_animation(&"Hop") else &"Glide")
+		# The field drives the clip by distance, including when a creature slows.
+		animation.play(clip)
+		animation.pause()
+		skeleton.reset_bone_poses()
+
+	func animate(delta: float, distance: float, size: float) -> void:
+		if distance == 0.0 and blend == 0.0:
+			return
+		blend = move_toward(blend,1.0 if distance > 0 else 0.0,delta*6.0)
+		# All exported walk cycles advance half a model metre per second.
+		var elapsed := distance * 2.0 / size
+		if clip == &"Glide" and distance > 0:
+			elapsed = delta
+		phase = fposmod(phase+elapsed,animation.current_animation_length)
+		animation.seek(phase,true)
+		if blend < 1.0:
+			# Ease back onto all feet instead of freezing mid-stride.
+			for i in skeleton.get_bone_count():
+				var rest := skeleton.get_bone_rest(i)
+				skeleton.set_bone_pose(i,rest.interpolate_with(skeleton.get_bone_pose(i),blend))
+		if blend == 0.0:
+			phase = 0.0
+
+var _roam: Dictionary[MathProblem,Roam] = {}
 @onready var _showcase = get_node_or_null("../MonsterShowcase")
 # Card -> SPECIES index of the creature it carries. Replaces the fixed ROSTER:
 # a card draws a new species from the current realm each time it respawns.
@@ -157,11 +202,7 @@ func _physics_process(delta: float) -> void:
 		var large: bool = species[1] == 3 or _footprint(_kind[p]) > 2.4
 		var pace := 0.46 if large else 1.0
 		var phase := _time * 1.9 * pace + i * 1.7
-		# No more facing the player: an occasional idle turn to a heading of its own.
-		if idle_turns and _time > _next_turn.get(p, 0.0):
-			_heading[p] = _heading.get(p, body.rotation.y) + _rng.randf_range(-1.3, 1.3)
-			_next_turn[p] = _time + _rng.randf_range(turn_interval.x, turn_interval.y)
-		body.rotation.y = lerp_angle(body.rotation.y, _heading.get(p, body.rotation.y), delta * 1.2 * pace)
+		_wander(p,body,here,delta,pace)
 		# Breathe from the feet, or glide vertically for the flying species.
 		body.position.y = species[3] * sin(phase * 0.72)
 		var breath := 0.018 * sin(phase)
@@ -220,16 +261,65 @@ func _place(kind: int, p: MathProblem, spot: Vector3, eye: Vector3) -> void:
 		if _footprint(kind) > 2.4 or species[1] == 3:
 			p.float_height = 2.15
 			p.card_scale = 0.72
-		p.wander_speed = 0.0
+		p.external_motion = true
 		p.probe_height = 0.3
 	var tier: int = species[1]
 	p.setup(_generator.generate(_rng,tier),spot,_tier_color(tier),_tier_glyph(tier),tier == 3,
 		tier if title_crests else 0)
 	# Random heading for the creature; the card alone starts turned to the camera.
 	body.rotation.y = _rng.randf() * TAU
-	_heading[p] = body.rotation.y
-	_next_turn[p] = _time + _rng.randf_range(turn_interval.x, turn_interval.y)
+	_roam[p] = Roam.new(body,p.global_position,_time+_rng.randf_range(.6,2.4),
+			_rng.randf_range(turn_interval.x, turn_interval.y))
 	p.get_node("Pivot").rotation.y = atan2(eye.x-spot.x,eye.z-spot.z)
+	p.reset_physics_interpolation()
+
+
+func _wander(p: MathProblem, body: Node3D, here: Vector3, delta: float, pace: float) -> void:
+	var walk := _roam[p]
+	var size: float = SPECIES[_kind[p]][2]
+	var radius := _footprint(_kind[p])
+	var pos := p.global_position
+	var toward := (here-pos).slide(Vector3.UP)
+	# Don't make the player chase a puzzle or turn it away during an answer.
+	if not roaming or p.state != MathProblem.State.WANDER or toward.length() < interact_distance+radius+.9:
+		walk.speed = 0.0
+		walk.animate(delta,0.0,size)
+		return
+	var distance := 0.0
+	body.rotation.y = rotate_toward(body.rotation.y,walk.heading,delta*2.6*pace)
+	if _time >= walk.depart and absf(angle_difference(body.rotation.y,walk.heading)) < .001:
+		# Check the path in short segments. Only probe the terrain when the
+		# previous segment ends, then interpolate height along the next one.
+		var blocked := false
+		# Use an absolute tolerance even several kilometres from the origin.
+		if (walk.destination-pos).slide(Vector3.UP).length_squared() < .000001:
+			var forward := Basis(Vector3.UP,walk.heading).z
+			var next := _ground_point(p,pos+forward*.32,radius)
+			blocked = not next.is_finite() or absf(next.y-pos.y) > .21
+			if not blocked:
+				var chest := pos+Vector3.UP*clampf(size*.36,.18,.95)
+				var ray := PhysicsRayQueryParameters3D.create(chest,chest+forward*(.32+minf(radius,1.2)))
+				ray.exclude = p.ray_exclude
+				blocked = not get_world_3d().direct_space_state.intersect_ray(ray).is_empty()
+			if not blocked:
+				walk.destination = next
+		if blocked or _time >= walk.rest_at:
+			walk.destination = pos
+			walk.speed = 0.0
+			if blocked or idle_turns:
+				var turn := _rng.randf_range(1.7,3.8) if blocked else _rng.randf_range(-1.6,1.6)
+				walk.heading = wrapf(body.rotation.y+turn,-PI,PI)
+				if toward.length() > 25.0 and not blocked:
+					walk.heading = atan2(toward.x,toward.z)
+			walk.depart = _time + _rng.randf_range(1.2,3.4)
+			walk.rest_at = walk.depart + _rng.randf_range(turn_interval.x,turn_interval.y)
+		else:
+			var speed := clampf(.54*size,.39,1.26)
+			walk.speed = move_toward(walk.speed,speed,delta*2.0)
+			var gap := (walk.destination-pos).slide(Vector3.UP).length()
+			distance = minf(gap,walk.speed*delta)
+			p.global_position = walk.destination if distance >= gap else pos.lerp(walk.destination,distance/gap)
+	walk.animate(delta,distance,size)
 
 
 # Tier from tier_weights, then native or visitor (visitor_chance), then a species of
@@ -266,39 +356,38 @@ func _pick_species(p: MathProblem) -> int:
 
 func _find_ground(i: int, p: MathProblem, here: Vector3, minimum: float, radius: float) -> Vector3:
 	var view := Basis(Vector3.UP,_player.spring_arm.global_rotation.y)
-	var space := get_world_3d().direct_space_state
 	for attempt in 12:
 		var offset := Vector2.from_angle(_rng.randf()*TAU) * _rng.randf_range(maxf(minimum,9.0+radius),23.0+radius*.55)
 		if attempt == 0 and radius < 2.0 and i < GREETING.size() and not p.has_node("Creature") and not _dungeons.test_at_spawn:
 			offset = GREETING[i]
-		var point := here + view.x*offset.x - view.z*offset.y
-		# Keep clear of the dungeon portals and of the spawn monster showcase (if any).
-		if _dungeons.blocks_encounter(point) or (_showcase and _showcase.blocks_encounter(point,radius)):
+		var point := _ground_point(p,here + view.x*offset.x - view.z*offset.y,radius)
+		if point.is_finite():
+			return point
+	return Vector3.INF
+
+
+# Spawn and walking use the same exclusions, even on the elevated marsh pool.
+func _ground_point(p: MathProblem, point: Vector3, radius: float) -> Vector3:
+	if _dungeons.blocks_encounter(point) or (_showcase and _showcase.blocks_encounter(point,radius)):
+		return Vector3.INF
+	for other in _problems:
+		if other == p or not other.visible:
 			continue
-		var clear := true
-		for other in _problems:
-			if not other.visible:
-				continue
-			var gap := maxf(3.65,radius + _footprint(_kind[other]) + 0.6)
-			if Vector2(other.global_position.x-point.x,other.global_position.z-point.z).length() < gap:
-				clear = false
-				break
-		if not clear:
-			continue
-		# Reject roofs, water and steep banks on the moving terrain patch.
-		# Start below the vaulted crystal roof so encounters can appear inside.
-		var ray := PhysicsRayQueryParameters3D.create(point+Vector3.UP*12,point+Vector3.DOWN*24)
-		ray.exclude = p.ray_exclude
-		var hit := space.intersect_ray(ray)
-		if not hit or hit.collider != get_parent().ground or hit.position.y <= 0.15 or hit.normal.y <= 0.82:
-			continue
-		# The marsh pool is perched above sea level. Keep encounters on its levees.
-		if absf(point.x+2420)<154 and absf(point.z-1940)<148 and hit.position.y<63.72:
-			continue
-		var owner_id: int = hit.collider.shape_find_owner(hit.shape)
-		var surface: CollisionShape3D = hit.collider.shape_owner_get_owner(owner_id)
-		if surface.shape is HeightMapShape3D or surface.is_in_group(&"sunvale_trail"):
-			return hit.position
+		var gap := maxf(3.65,radius + _footprint(_kind[other]) + 0.6)
+		if (other.global_position-point).slide(Vector3.UP).length_squared() < gap*gap:
+			return Vector3.INF
+	# Start below the vaulted crystal roof so encounters can appear inside.
+	var ray := PhysicsRayQueryParameters3D.create(point+Vector3.UP*12,point+Vector3.DOWN*24)
+	ray.exclude = p.ray_exclude
+	var hit := get_world_3d().direct_space_state.intersect_ray(ray)
+	if not hit or hit.collider != get_parent().ground or hit.position.y <= 0.15 or hit.normal.y <= 0.82:
+		return Vector3.INF
+	if absf(point.x+2420)<154 and absf(point.z-1940)<148 and hit.position.y<63.72:
+		return Vector3.INF
+	var owner_id: int = hit.collider.shape_find_owner(hit.shape)
+	var surface: CollisionShape3D = hit.collider.shape_owner_get_owner(owner_id)
+	if surface.shape is HeightMapShape3D or surface.is_in_group(&"sunvale_trail"):
+		return hit.position
 	return Vector3.INF
 
 # Field and showcase share the same palette and lighting.

@@ -528,13 +528,17 @@ def assemble(m, anchor, ao_dist, ground=True):
     return ob, a
 
 def export(ob, a):
+    from monster_motion import rig_motion
+    rig, clip = rig_motion(ob)
     OUT.mkdir(parents=True, exist_ok=True)
     for o in bpy.context.scene.objects: o.select_set(False)
-    ob.select_set(True); a.select_set(True)
+    ob.select_set(True); a.select_set(True); rig.select_set(True)
     a.name = 'CardAnchor'   # glTF node name Godot looks for
     bpy.ops.export_scene.gltf(filepath=str(OUT/f'{ob.name.lower()}.glb'), export_format='GLB',
                               use_selection=True, export_vertex_color='ACTIVE',
-                              export_materials='EXPORT', export_yup=True)
+                              export_materials='EXPORT', export_yup=True,
+                              export_animation_mode='ACTIVE_ACTIONS',
+                              export_nla_strips_merged_animation_name=clip)
     a.name = ob.name+'CardAnchor'
 
 

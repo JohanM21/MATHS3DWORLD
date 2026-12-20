@@ -64,17 +64,118 @@ def finish(m):
         pts = [V(p)+d*t+b*t*(1-t)*4 for t in lin(9)]
         loft(skin,pts,section,4 if angular else 8,paint,U=[u]*len(pts))
 
-    if name == 'Morello':
+    def arc(p, radius, thick, color, start=0, end=tau, slope=0, lit=False):
+        x,y,z = p
+        rx,rz = radius
+        pts = [V((x+rx*cos(a),y+slope*cos(a),z+rz*sin(a)))
+               for a in [start+(end-start)*u for u in lin(33)]]
+        tube(glow if lit else skin,pts,lambda t:thick,H(color),8)
+
+    def flower(p, r, base, tip, count=5):
+        for i in range(count):
+            a = tau*i/count+.31
+            fin(p,(r*cos(a),.018,r*sin(a)),r*.39,base,tip,(0,-r*.19,0))
+        bead(p,.32*r,GOLD)
+
+    def star(p,r,c):
+        for s in (-1,1):
+            fin(p,(s*r*.77,0,0),r*.23,c,IVORY,angular=True)
+            fin(p,(0,0,s*r),r*.25,c,IVORY,angular=True)
+
+    # Each silhouette tells a small story, also visible from behind.
+    if name == 'Plusling':
+        # A pocket rainbow pouring rain from two banks of cloud.
+        for j,c in enumerate(('ff7889','ffcc54','77fbd1')):
+            arc((0,.093,.438),(.329-j*.035,.279-j*.033),.021,c,0,tau/2)
+        for s in (-1,1):
+            for i in range(3):
+                bead((s*(.274+.058*i),.058,.464-.028*abs(i-1)),.071,IVORY)
+                bead((s*(.303+.069*i),-.025,.216-.05*(i%2)),(.021,.022,.041),'5beaef',True)
+    elif name == 'Fractox':
+        # Comet tails trail a pair of broken lunar crescents.
+        for s,y,z in ((1,.57,.918),(-1,.637,.202)):
+            arc((s*.286,y,z),(.124,.135),.025,GOLD,-1.02,3.98)
+            star((s*.308,y-.052,z),.084,'ff7ec2')
+            for i in range(3):
+                bead((s*(.324+.054*i),y,z+.15-.035*i),.023-i*.005,IVORY,True)
+    elif name == 'Infinitail':
+        # Day and night nested inside the two loops.
+        bead((.625,0,1.35),.118,'ffaf39',True)
+        for j in range(10):
+            a = tau*j/10
+            fin((.625,0,1.35),(.22*cos(a),0,.22*sin(a)),.044,'f88536',GOLD)
+        arc((-.61,0,1.35),(.146,.15),.049,IVORY,.98,5.3)
+        star((-.55,0,1.35),.084,'7defff')
+    elif name == 'Budbun':
+        # A little garden growing down the folded ear.
+        for j in range(3):
+            flower((-.206-.094*j,-.097+.018*j,.782+.033*j),.094-.015*j,
+                   'a51a5d',['ffd651','fffdee','ff9180'][j])
+        flower((0,.384,.278),.2,'a72270','ffbc95',7)
+    elif name == 'Peapod':
+        # Two tiny siblings share a split pod on its back.
+        for i in range(3):
+            bead((.19+.051*i,.067,.67+.063*i),.048-.007*i,'ffbd55')
+        for s in (-1,1):
+            x = s*.131
+            bead((x,.274,.348),.128,'bef363')
+            for i in (-1,1):
+                bead((x+.05*i,.389,.373),(.016,.01,.026),'17374d')
+            sweep([(0,.248,.12),(s*.146,.373,.164),(s*.27,.326,.277),
+                   (s*.299,.222,.49)],.132,.042,'0c6567','9ffa77',(0,1,0))
+    elif name == 'Emberlynx':
+        # A hollow furnace wheel at the end of the curled tail.
+        arc((.465,.651,1.18),(.283,.296),.046,'9c2841')
+        arc((.465,.647,1.18),(.246,.259),.019,'ffb926',lit=True)
+        for j in range(8):
+            a = tau*j/8
+            fin((.465+.269*cos(a),.65,1.18+.28*sin(a)),
+                (.18*cos(a+.95),0,.18*sin(a+.95)),.068,'e6381e','ffdc42')
+    elif name == 'Iceray':
+        # A pair of broken snow crystals growing from the leading edges.
+        for s in (-1,1):
+            for j in range(6):
+                a = tau*j/6
+                fin((s*.913,-.197,1.067),(.304*cos(a),0,.304*sin(a)),
+                    .067,'488ed3',ICE,angular=True)
+            star((s*.913,-.254,1.067),.134,IVORY)
+    elif name == 'Solstag':
+        # Sun dial held between the two antlers.
+        arc((0,-.498,2.214),(.317,.317),.021,GOLD)
+        for j in range(12):
+            a = tau*j/12
+            fin((.28*cos(a),-.501,2.214+.28*sin(a)),(.119*cos(a),0,.119*sin(a)),
+                .032,'ec7941',IVORY,angular=True)
+        star((0,-.521,2.214),.239,'ffd64c')
+        bead((0,-.56,2.214),.084,'5bfff2',True)
+    elif name == 'Vespera':
+        # False eyes on the wings form a second, much larger owl face.
+        for s in (-1,1):
+            x = s*.921
+            for j,c in enumerate(('321c59','ff837f','ffe081','241345')):
+                r = .271-.054*j
+                bead((x,-.062-j*.026,1.511),(r,.061,r*1.14),c)
+            star((x-.04,-.211,1.59),.072,IVORY)
+            sweep([(s*.54,-.061,1.42),(s*.837,-.106,1.808),(s*1.29,.072,1.925)],
+                  .098,.04,'28174e','ff87d8',(0,0,1))
+    elif name == 'Morello':
         # Tiny forest sprite sheltering a second, unopened cap.
         thread([(-.18,0,.8),(-.28,0,.99),(-.41,0,1.02)],.028,'623251')
         bead((-.41,0,1.02),(.091,.084,.067),'f94760')
         for i in range(14):
             a = tau*i/14
             bead((.39*cos(a),.35*sin(a),.556),(.07,.067,.053),IVORY)
-    elif name == 'Peapod':
-        for i in range(3):
-            bead((.19+.051*i,.067,.67+.063*i),.048-.007*i,'ffbd55')
+        # A mushroom house with a little chimney and warm windows.
+        for j in (-1,0,1):
+            p = (j*.178,-.352+.048*abs(j),.712)
+            bead(p,(.069,.037,.091),'792444')
+            bead((p[0],p[1]-.02,p[2]),(.044,.027,.063),'ffcf53',True)
+        for j in range(3):
+            bead((.13+.081*j,0,1.058+.091*j),.062-.012*j,'ffd698')
     elif name == 'Medusol':
+        arc((0,.03,1.91),(.341,.346),.056,'ffdc8d',.54,4.52)
+        for j in range(3):
+            star((.176+.127*j,-.031,2.012+.124*cos(3*j)),.092-.014*j,ICE)
         # Scalloped luminous ribs running down the bell.
         for i in range(8):
             a = tau*(i+.5)/8
@@ -82,8 +183,172 @@ def finish(m):
                    for t in [.1+1.32*u for u in lin(9)]]
             thread(pts,.014,'f7c7ff',True)
     elif name == 'Voltusk':
+        # Twin copper coils wind around the lightning rod mane.
+        for j in range(4):
+            arc((0,-.136+j*.161,.788),(.43-.039*j,.415-.04*j),
+                .028,'ffad32',-.11,3.25,.069)
         thread([(0,.5,.5),(0,.83,.57),(0,.7,.74),(0,.98,.85)],.04,'35254d')
         fin((0,.9,.8),(0,.25,.24),.106,'ff821b','fff566',axis=(0,-1,1),angular=True)
+
+    elif name == 'Brineclaw':
+        # An asymmetric deep sea claw carrying its own captive pearl.
+        bead((.882,-.419,1.122),.159,'a3fff9',True)
+        for i in range(3):
+            bead((.773+.061*i,-.583,1.029+.061*i),.036-.005*i,IVORY)
+        for i in range(5):
+            fin((-.87,-.408,.889),(-.29+.129*i,.049,.65-.066*i),
+                .084,'941d49','ffac4a',(0,-.06,0))
+    elif name == 'Monolith':
+        # A levitating staircase climbs into the broken arch.
+        for s in (-1,1):
+            for j in range(5):
+                x,z = s*(1.55-j*.174),1.26+.191*j
+                bead((x,.18,z),(.19,.178,.068),'53406e')
+                fin((x-.139,.022,z),(.278,0,0),.044,'fcaf47',ICE,angular=True)
+    elif name == 'Nectara':
+        for s in (-1,1):
+            flower((s*.297,-.016,1.89),.174,'ff4f79','fff391')
+            for j in range(3):
+                bead((s*(.639+.139*j),-.084,.48-.075*j),.052-j*.01,'78ffd5',True)
+    elif name == 'Citadillo':
+        # A miniature gated citadel replaces the plain crystal skyline.
+        arc((0,-.671,1.272),(.252,.31),.075,'edaf55',0,tau/2)
+        for j in range(-2,3):
+            thread([(.074*j,-.665,1.179),(.074*j,-.67,1.516-.028*abs(j))],.031,'165957')
+        for s in (-1,1):
+            thread([(s*.4,.116,1.886),(s*.4,.116,2.34)],.026,GOLD)
+            fin((s*.4,.116,2.254),(s*.461,.11,-.097),.102,'ad3253','ff8849')
+    elif name == 'Pyrewing':
+        # The tail fire closes into a great wheel behind the bird.
+        for j in range(2):
+            arc((0,.827,1.231),(1.142+j*.08,1.104+j*.076),.032,
+                ['ff7e26','ffdb52'][j],-.81,3.95,lit=True)
+        for j in range(15):
+            a = -.63+j*.311
+            fin((1.17*cos(a),.827,1.231+1.14*sin(a)),(.425*cos(a+.81),0,.425*sin(a+.81)),
+                .116,'d02b47','ffe16a')
+
+    elif name == 'Minuck':
+        # A duckling with a life-ring belly and a rudder tail.
+        tube(skin,[V((.278*cos(a),.018+.281*sin(a),.231+.038*sin(a)))
+                   for a in [tau*i/48 for i in range(49)]],lambda t:.052,
+             lambda t:H('fb5138' if cos(4*tau*t)>.4 else 'fff6d8'),10)
+        fin((0,.24,.231),(0,.31,.29),.105,'e64039',IVORY,axis=(0,-1,1))
+    elif name == 'Cactorial':
+        # A sunshade grown from concentric rings of desert flowers.
+        for i in range(11):
+            a = tau*i/11
+            fin((0,0,.655),(.33*cos(a),.33*sin(a),-.068),.099,'b3226b','ff9352',
+                (0,0,.064),axis=(-sin(a),cos(a),0))
+        for i in range(5):
+            a = tau*i/5
+            bead((.073*cos(a),.073*sin(a),.741),.043,'ffcb56')
+    elif name == 'Limguin':
+        # Two scarf ends blowing into a fork of frost.
+        for j in range(2):
+            sweep([(.128,.12,.362),(.28,.195,.327),(.437,.247,.457-.124*j),
+                   (.563,.234,.537-.238*j)],.072,.026,'a91254','ff5f5e',(0,0,1))
+            star((.511,.204,.486-.195*j),.045,IVORY)
+    elif name == 'Xalamander':
+        # A cracked caldera on the spine. Magma ejects in an X.
+        for j in range(3):
+            r = .181-.026*j
+            bead((0,.154,.308+.046*j),(r,r,.081),'552047' if j<2 else 'ed3a34')
+        for s in (-1,1):
+            for j in range(3):
+                bead((s*(.035+.062*j),.139,.505+.071*j),.046-.009*j,'ff9d29',True)
+            fin((s*.092,.145,.388),(-s*.218,-.02,.24),.036,'ea312f','ffe769')
+    elif name == 'Toadds':
+        # A lily pad cape and a water lily balanced over one eye.
+        for j in range(8):
+            a = tau*j/8
+            fin((0,.155,.33),(.426*cos(a),.32*sin(a),-.104),.163,'0c625b','a4e458',
+                (0,0,.131),axis=(-sin(a),cos(a),0))
+        flower((-.207,-.064,.56),.162,'dc3067','ffccbc',7)
+    elif name == 'Ladybit':
+        # Signal loops at the aerial tips encode a zero and a one.
+        arc((-.162,-.269,.641),(.069,.089),.019,'36efff')
+        thread([(.152,-.269,.584),(.18,-.269,.743)],.027,'ffcf48',True)
+        for s in (-1,1):
+            for i in range(3):
+                bead((s*(.318+.053*i),-.013,.382+.063*i),.024,'ff9079')
+    elif name == 'Escargon':
+        # A sundial shell leaving a train of crystal prisms.
+        for j in range(7):
+            a = -.84+j*.326
+            fin((0,.118+.21*sin(a),.401+.221*cos(a)),(0,.229*sin(a),.24*cos(a)),
+                .077,'5342b4','65fff7',axis=(0,cos(a),-sin(a)),angular=True)
+        for s in (-1,1):
+            arc((s*.11,-.408,.63),(.057,.057),.009,GOLD)
+    elif name == 'Primamba':
+        # Flared hood with two extra snake-head decoys.
+        for s in (-1,1):
+            sweep([(s*.11,-.04,.59),(s*.302,.062,.521),(s*.529,.09,.741),
+                   (s*.475,.057,.978)],.119,.067,'196d7d','66fdd9',(1,0,0))
+            bead((s*.482,.027,.953),(.105,.12,.096),'0d787f')
+            for i in (-1,1):
+                bead((s*.482+.048*i,-.079,.977),(.02,.012,.022),'ffde73',True)
+            fin((s*.482,.065,1),(s*.081,0,.166),.055,'246982',GOLD)
+    elif name == 'Integribex':
+        # A glacier with icicles cut like organ pipes.
+        for s in (-1,1):
+            for j in range(6):
+                y = -.18+j*.109
+                fin((s*.132,y,.773),(s*.131,.096,-.291-.162*sin(j*.663)),
+                    .091,'345293',ICE,axis=(0,1,0),angular=True)
+                bead((s*.209,y,.676),.024,GOLD)
+            arc((s*.3,.052,1.219),(.077,.071),.013,GOLD)
+            fin((s*.3,.052,1.234),(0,0,-.214),.051,'598aff',ICE,angular=True)
+    elif name == 'Stochopus':
+        # Luck-bringing coin purse with a brass clasp and tasseled drawstrings.
+        arc((0,.074,1.002),(.227,.115),.036,GOLD,0,tau/2)
+        for s in (-1,1):
+            bead((s*.068,.048,1.151),.069,'ffb93d')
+            thread([(s*.212,.115,.98),(s*.368,.079,.812),(s*.401,-.094,.678)],.026,GOLD)
+            fin((s*.401,-.094,.702),(s*.062,0,-.237),.074,'9d215f','ff835b')
+    elif name == 'Pavonode':
+        # A harp-like lower train with separate strings and pearl weights.
+        for s in (-1,1):
+            sweep([(s*.156,.149,.529),(s*.576,.33,.32),(s*.857,.374,.47),
+                   (s*.94,.48,.812)],.105,.04,'17547b','59eebb',(0,0,1))
+            for j in range(4):
+                x = s*(.412+.13*j)
+                thread([(x,.412,.81),(x,.397,.264+.044*j)],.012,GOLD)
+                bead((x,.397,.264+.044*j),(.037,.037,.064),'ff6b92')
+    elif name == 'Tessaleon':
+        # Mosaic frill with alternating triangular colour cells.
+        for j in range(13):
+            a = -.28+.302*j
+            fin((0,-.132,.486),(.437*cos(a),.081,.425*sin(a)),.112,
+                '372057',['ff6562','ffd743','5bf5af'][j%3],angular=True)
+            bead((.307*cos(a),-.111,.486+.309*sin(a)),.027,'242058')
+    elif name == 'Zetaphinx':
+        # A pair of striped mantles below the raised wings.
+        for s in (-1,1):
+            for j in range(6):
+                y = -.21+.134*j
+                fin((s*.251,y,.674),(s*.208,.149,-.443+.046*j),.122,
+                    ['183d99','d8742a'][j%2],['4cecd1','ffdc69'][j%2],axis=(0,1,0))
+            arc((s*.278,-.394,1.137),(.086,.126),.019,GOLD)
+            bead((s*.278,-.394,1.013),(.045,.037,.079),'26edcd')
+    elif name == 'Bellugauss':
+        # A floating observatory. Pendants trace the area below the curve.
+        for j in range(-4,5):
+            x = j*.241
+            z = 1.84+.68*2.71828**(-x*x/.3528)
+            thread([(x,-.15,z),(x,-.15,1.733)],.012,'83eefd',True)
+            star((x,-.174,z),.088 if j else .167,'ffcd52')
+        for s in (-1,1):
+            for j in range(3):
+                bead((s*(.561+.124*j),-.326+.244*j,1.327),.109-.023*j,'d1f6ff')
+    elif name == 'Icosacorn':
+        # The crystal mane separates into two prismatic folding fans.
+        for s in (-1,1):
+            for j in range(5):
+                x = s*(.48+.154*j)
+                fin((s*.139,-.043,1.368),(x,.635,1.009-.178*j),
+                    .168,'453896',['ff9cdc','65eaff','d7baff'][j%3],angular=True)
+                bead((s*.139+x,.595,2.411-.178*j),.046,ICE,True)
 
     for s in (-1,1):
         if name == 'Plusling':
@@ -471,7 +736,8 @@ def finish(m):
                 fin((s*.028,-.173+j*.091,.562-.004*j),(s*.094,.083,.237-.021*j),
                     .064,'332885',['ff8569','ffdc64','64ffcb'][j%3],axis=(0,1,-.48),angular=True)
         elif name == 'Zetaphinx':
-            toes(s*.221,-1.035,.069,1.37,'ffdfaf','d6a049')
+            toes(s*.221,-.595,.069,1.37,'ffdfaf','d6a049')
+            toes(s*.29,.54,.064,1.24,'ffdfaf','d6a049')
             for j in range(5):
                 sweep([(s*.203,-.063,.685),(s*.378,.047,.841-j*.068),
                        (s*.691,.248,1.065-j*.086),(s*(.82+.091*j),.542,1.546-.182*j)],

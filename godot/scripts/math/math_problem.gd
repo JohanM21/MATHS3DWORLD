@@ -54,6 +54,8 @@ enum State { SPAWNING, WANDER, FOCUSED, VANISHING }
 @export var bob_speed := 1.1
 ## Drift speed (m/s) — slow, so it's easy to walk up to.
 @export var wander_speed := 0.55
+# In Sunvale the creature moves the whole encounter, including its floor point.
+var external_motion := false
 ## How fast it speeds up / glides to a stop (m/s²).
 @export var acceleration := 0.9
 ## How fast the card turns to face the camera.
@@ -160,7 +162,7 @@ func setup(problem: Dictionary, pos: Vector3, color: Color, glyph: String, is_le
 	_apply_highlight()
 	visible = true
 	set_process(true)
-	set_physics_process(true)
+	set_physics_process(not external_motion)
 
 
 # Sparkles only exist on legendary cards; the rim follows the card's border
@@ -318,9 +320,22 @@ func _process(delta: float) -> void:
 		_highlight = move_toward(_highlight, _highlight_target, delta * 3.0)
 		_apply_highlight()
 
-	# --- slow drift towards a random point of the area
+	if not external_motion:
+		_drift(delta)
+
+	# --- hover bob + gentle sway, and turn the card towards the camera (yaw only)
+	_pivot.position.y = float_height + sin(_clock * bob_speed + _phase) * bob_amplitude
+	_pivot.rotation.z = sin(_clock * 0.7 + _phase) * 0.035
+	var cam := get_viewport().get_camera_3d()
+	if cam:
+		var d := cam.global_position - _pivot.global_position
+		var yaw := atan2(d.x, d.z)  # local +Z (text front) points at the camera
+		_pivot.rotation.y = lerp_angle(_pivot.rotation.y, yaw, minf(1.0, face_turn_speed * delta))
+
+
+func _drift(delta: float) -> void:
 	var desired := Vector3.ZERO
-	if state == State.WANDER or state == State.SPAWNING:
+	if is_available():
 		var to := _target - global_position
 		to.y = 0.0
 		if to.length() < 1.0:
@@ -331,15 +346,6 @@ func _process(delta: float) -> void:
 	var pos := global_position + _velocity * delta
 	pos.y = lerpf(pos.y, _floor_y, minf(1.0, delta * 4.0))
 	global_position = pos
-
-	# --- hover bob + gentle sway, and turn the card towards the camera (yaw only)
-	_pivot.position.y = float_height + sin(_clock * bob_speed + _phase) * bob_amplitude
-	_pivot.rotation.z = sin(_clock * 0.7 + _phase) * 0.035
-	var cam := get_viewport().get_camera_3d()
-	if cam:
-		var d := cam.global_position - _pivot.global_position
-		var yaw := atan2(d.x, d.z)  # local +Z (text front) points at the camera
-		_pivot.rotation.y = lerp_angle(_pivot.rotation.y, yaw, minf(1.0, face_turn_speed * delta))
 
 
 func _physics_process(delta: float) -> void:
