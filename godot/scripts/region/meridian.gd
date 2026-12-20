@@ -9,12 +9,12 @@ const AMBER := Color(2.6,.72,.045)
 const MINT := Color(.026,1.46,.82)
 const WHITE := Color(1.8,1.73,1.52)
 const PALETTE := [ICE, ROSE, AMBER, Color(.14,.66,.82), Color(1.4,.29,.034)]
-# Indices follow the six interior plates in meridian_shops.png.
+# The first six room types in meridian_interiors.gd are retail bays.
 const SHOPS := ["KAI   /   NIGHT RAMEN","KAZE    IMPLANTS","RELAY   /   REPAIRS","24 H    MART","VANTA    AGI","FORGE   /   3D PRINT"]
 const ALLOY := 0
 const GLASS := 1
-const STORE := 4
 const LIGHT := 3
+const FAN := 4
 var rng := RandomNumberGenerator.new()
 var cube := BoxMesh.new()
 var media := ShaderMaterial.new()
@@ -28,6 +28,7 @@ var mirror := preload("res://scripts/glass_reflection.gd").new()
 var train: Node3D
 var taxis: Array[Node3D] = []
 var scouts: Array[Node3D] = []
+var scans: Array[MeshInstance3D] = []
 var orbits: Array[Node3D] = []
 var crowd: Array[Node3D] = []
 var routes: Array[Vector3] = []
@@ -37,18 +38,32 @@ var pad := MeshInstance3D.new()
 var foot_shadow: MeshInstance3D
 var spill: Array[OmniLight3D] = []
 var time := 0.
+var street_night: Environment
+var districts := preload("res://scripts/region/meridian_districts.gd").new()
+var interiors := preload("res://scripts/region/meridian_interiors.gd").new()
 @onready var player = $Player
 
 func _ready() -> void:
 	rng.seed = 8021
 	player.camera.far = 920.
-	player.spring_arm.rotation.x = -.075
+	player.spring_arm.rotation.x = .085
+	# Keep the atmospheric pass on the street camera. Other destinations
+	# share the WorldEnvironment and retain their original lighting.
+	street_night = $WorldEnvironment.environment.duplicate()
+	street_night.sky = Sky.new()
+	street_night.sky.radiance_size = Sky.RADIANCE_SIZE_64
+	var skyline := ShaderMaterial.new()
+	skyline.shader = preload("res://shaders/meridian_sky.gdshader")
+	street_night.sky.sky_material = skyline
+	street_night.fog_light_color = Color("315060")
+	street_night.fog_density = .0067
+	street_night.glow_intensity = 1.34
+	street_night.glow_hdr_threshold = .75
 	player.avatar.rotation.y = PI
 	streets.name = "Streets"
 	add_child(streets)
 	var facade := ShaderMaterial.new()
 	facade.shader = preload("res://shaders/meridian_facade.gdshader")
-	facade.set_shader_parameter("windows",preload("res://assets/meridian_shops.png"))
 	cube.material = facade
 	media.shader = preload("res://shaders/meridian_media.gdshader")
 	media.set_shader_parameter("city",preload("res://assets/meridian_ads.png"))
@@ -62,16 +77,24 @@ func _ready() -> void:
 	wide_index = slot%16
 	tall_index = slot%11
 	_pavement()
+	districts.city = self
 	for x in 4:
 		for z in 4:
-			_block(Vector3(x*80-120,0,z*80-120),x*4+z)
+			var center := Vector3(x*80-120,0,z*80-120)
+			var id := x*4+z
+			if x in [1,2] and z>0:
+				_block(center,id)
+			else:
+				districts.build(center,id)
 	for side in 4:
 		_checkpoint(side)
+	districts.boulevards()
 	_skyline()
 	_terminals()
 	_pier()
 	_transit()
-	_flush()
+	_arcade_line()
+	_projections()
 	_sidewalks()
 	_traffic()
 
@@ -105,12 +128,15 @@ func _solid(p: Vector3, size: Vector3, occlude := false) -> void:
 	col.transform = frame * Transform3D(Basis.IDENTITY,p)
 	add_child(col)
 	if occlude:
-		var blocker := OccluderInstance3D.new()
-		var box := BoxOccluder3D.new()
-		box.size = size-Vector3.ONE*.2
-		blocker.occluder = box
-		blocker.transform = col.transform
-		streets.add_child(blocker)
+		_occlude(p,size)
+
+func _occlude(p: Vector3,size: Vector3) -> void:
+	var blocker := OccluderInstance3D.new()
+	var box := BoxOccluder3D.new()
+	box.size = size-Vector3.ONE*.2
+	blocker.occluder = box
+	blocker.transform = frame*Transform3D(Basis.IDENTITY,p)
+	streets.add_child(blocker)
 
 # One draw per block. Occluders in the podiums hide entire adjacent streets.
 func _flush() -> void:
@@ -145,10 +171,13 @@ func _sign(p: Vector3, words: String, height: float, color: Color, distance := 1
 
 func _screen(p: Vector3, w: float, h: float) -> void:
 	_box(p-Vector3.BACK*.18,Vector3(w+.46,h+.46,.34),DARK)
-	var face := MeshInstance3D.new()
 	var quad := QuadMesh.new()
 	quad.size = Vector2(w,h)
-	face.mesh = quad
+	_broadcast(quad,p,w,h)
+
+func _broadcast(surface: Mesh, p: Vector3, w: float, h: float) -> void:
+	var face := MeshInstance3D.new()
+	face.mesh = surface
 	face.material_override = media
 	face.transform = frame * Transform3D(Basis.IDENTITY,p)
 	# Different strides distribute adjacent ads across the full rotation.
@@ -164,30 +193,40 @@ func _screen(p: Vector3, w: float, h: float) -> void:
 	streets.add_child(face)
 
 func _block(center: Vector3, id: int) -> void:
-	var hue: Color = PALETTE[(id*3+1)%5]
+	var hue: Color = districts.core_color(id)
 	frame.origin = center
-	_box(Vector3(0,2.2,0),Vector3(52,4.4,52),DARK)
+	# Leave 4.5 m behind the glazing. The collision still stops at the
+	# glass but the occluder stops at the service core behind the shops.
+	_box(Vector3(0,2.2,0),Vector3(42.8,4.4,42.8),DARK)
 	_box(Vector3(0,7.2,0),Vector3(52.1,5.6,52.1),DARK)
 	_box(Vector3(0,15,0),Vector3(51.9,10,51.9),hue,GLASS)
-	_solid(Vector3(0,10,0),Vector3(52,20,52),true)
+	_solid(Vector3(0,10,0),Vector3(52,20,52))
+	_occlude(Vector3(0,10,0),Vector3(42.8,20,42.8))
 	# Setbacks, twin spires and service cores break up the roofline.
 	var height := rng.randf_range(68.,168.)
-	if id%3 == 0:
+	if id in [5,7,10,11]:
+		districts.landmark(id,hue)
+	else:
 		_tower(Vector3(-10,20,0),19,40,height,hue)
 		_tower(Vector3(11,20,0),18,34,height*.72,AMBER)
-	else:
-		_tower(Vector3(0,20,0),rng.randf_range(30,46),42,height,hue)
-		_tower(Vector3(19,20,12),11,22,height*.48,ICE)
 	for side in 4:
 		frame = Transform3D(Basis(Vector3.UP,side*PI/2),center)
 		var k := id*4+side
+		_box(Vector3(0,4.28,23.5),Vector3(52,.24,5),DARK)
+		_box(Vector3(23.,2.1,23.),Vector3(6.,4.2,6.),DARK)
+		for s in [-1,1]:
+			_box(Vector3(20.75*s,2.1,23.5),Vector3(1.97,4.2,5.03),STEEL)
 		_podium(k,hue)
 		_shopfront(k,hue)
 		# Blade signs and projection screens cantilever from service frames.
 		var level := 13.8+float(k%3)*1.6
-		if k%5 != 0:
+		if _wraps_left(k):
+			_screen(Vector3(-3.92,level,26.78),9.78,6.12)
+		elif k%5 != 0:
 			_screen(Vector3(-8,level,26.78),18.,11.6)
-		if side!=1 or k%3==1:
+		if _round_corner(k):
+			_corner_spire(k,hue)
+		elif side!=1 or k%3==1:
 			var width := 9.+float(k%4)*1.5
 			_screen(Vector3(15,8.5+width,26.83),width,width*2.)
 			for s in [-1,1]:
@@ -197,17 +236,72 @@ func _block(center: Vector3, id: int) -> void:
 		_service_deck(k,hue)
 	_flush()
 
+func _round_corner(k: int) -> bool:
+	return k in [23,24,29,37,41]
+
+func _wraps_left(k: int) -> bool:
+	# The previous facade's right corner also occupies this facade's left bay.
+	return _round_corner((k/4)*4+(k+3)%4)
+
+# The streets are framed by cylindrical glazed corner towers.
+# The outboard quarter of each drum carries a single continuous video wall.
+func _corner_spire(k: int, hue: Color) -> void:
+	# The radius must clear the square podium corner on the diagonal.
+	var base := Vector3(18.5,0,18.5)
+	var h := 58.+float((k*17)%47)
+	var band := 14.+float(k%3)*1.6
+	var radius := 11.14
+	_drum(base+Vector3.UP*(h+8.)*.5,radius,h-8.,hue,GLASS)
+	for level in [8.,band-5.8,band+5.8,band+9.4,h-4.,h]:
+		_drum(base+Vector3.UP*level,radius+.43,.83,DARK,ALLOY)
+		_drum(base+Vector3.UP*(level-.31),radius+.53,.095,WHITE*.54,LIGHT)
+	_wrap_screen(base+Vector3.UP*band,radius+.32,11.02)
+	for j in range(ceili((h-band-14.)/3.44)):
+		var y := band+12.84+j*3.44
+		_drum(base+Vector3.UP*y,radius+.24,.29,STEEL,ALLOY)
+		if j%5==1:
+			_drum(base+Vector3.UP*(y-.23),radius+.28,.135,hue,LIGHT)
+	var crown := base+Vector3.UP*h
+	_drum(crown+Vector3.UP*3.9,9.7,7.8,WHITE,GLASS)
+	_drum(crown+Vector3.UP*8.,9.95,.64,STEEL,ALLOY)
+	_drum(crown+Vector3.UP*10.4,8.24,4.6,DARK,ALLOY)
+	var anchor := frame
+	for i in range(-1,7):
+		frame = anchor*Transform3D(Basis(Vector3.UP,i*PI/10.),base)
+		var top := h+8.+(3.2 if i%2 else 0.)
+		_box(Vector3(0,top*.5+3.,9.5),Vector3(.34,top-6.,.32),STEEL)
+		_box(Vector3(0,top,9.5),Vector3(.25,.36,.25),ROSE,LIGHT)
+		if i in [-1,6]:
+			_box(Vector3(0,h*.5+4.,11.48),Vector3(1.37,h-8.,1.26),DARK)
+			_box(Vector3(0,h*.5+4.,12.14),Vector3(.23,h-9.,.12),hue,LIGHT)
+	frame = anchor
+
+func _wrap_screen(p: Vector3, radius: float, height: float) -> void:
+	var strip := SurfaceTool.new()
+	strip.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in 32:
+		for v in [Vector2(0,0),Vector2(1,0),Vector2(1,1),Vector2(0,0),Vector2(1,1),Vector2(0,1)]:
+			var u: float = (i+v.x)/32.
+			var a := lerpf(-.115,PI*.5+.115,u)
+			strip.set_uv(Vector2(u,v.y))
+			strip.add_vertex(Vector3(sin(a)*radius,(.5-v.y)*height,cos(a)*radius))
+	strip.index()
+	_broadcast(strip.commit(),p,radius*1.8,height)
+
 func _podium(k: int, hue: Color) -> void:
 	# Keep the cantilevers above the shops and inside the traffic lanes.
 	# The concrete cores carry the rails and suspended signs down to street level.
 	var stone := Color(.205,.194,.176) if k%3==0 else Color(.096,.117,.138)
 	var pier := Vector3(-24.6,0,26.35)
 	_solid(pier+Vector3.UP*2.,Vector3(1.86,4.,1.62))
-	_box(pier+Vector3.UP*11.4,Vector3(1.86,22.8,1.48),stone)
-	_box(pier+Vector3.UP*11.4,Vector3(.88,22.8,1.61),DARK)
+	var pier_h := 7.8 if _wraps_left(k) else 22.8
+	_box(pier+Vector3.UP*pier_h*.5,Vector3(1.86,pier_h,1.48),stone)
+	_box(pier+Vector3.UP*pier_h*.5,Vector3(.88,pier_h,1.61),DARK)
 	for s in [-1,1]:
-		_box(pier+Vector3(.58*s,11.4,.78),Vector3(.13,22.8,.29),STEEL)
+		_box(pier+Vector3(.58*s,pier_h*.5,.78),Vector3(.13,pier_h,.29),STEEL)
 	for y in [1.1,4.5,9.,13.5,18.]:
+		if y>pier_h:
+			break
 		_box(pier+Vector3.UP*y,Vector3(2.07,.23,1.96),STEEL)
 	_box(Vector3(0,4.63,27.02),Vector3(51.9,.26,2.4),DARK)
 	for j in 5:
@@ -236,26 +330,43 @@ func _podium(k: int, hue: Color) -> void:
 			_box(unit+Vector3(0,row*.38-.78,2.29),Vector3(4.1,.105,.28),STEEL)
 
 func _shopfront(k: int, hue: Color) -> void:
-	var accent: Color = PALETTE[(k+2)%5]
+	var accent: Color = hue if k%3!=0 else PALETTE[(k+2)%5]
+	if k in [28,30,31,44,45,47]:
+		districts.terminal_front(k,hue)
+		return
 	# Give each open bay its own interior with a frame in front of the glass.
-	for i in 5:
-		var x := i*10-20
+	for i in 4:
+		var x := i*10-15
 		var shop := (k*5+i+(k/4)*3)%6
 		var depth := 1.65+.46*((i+k)%3)
 		_box(Vector3(x,4.36,26.+depth*.5),Vector3(9.92,.36,depth),STEEL)
 		_box(Vector3(x,4.17,25.87+depth),Vector3(6.7,.06,.12),WHITE if i%2 else hue,LIGHT)
-		_box(Vector3(x+4.9,2.12,26.14),Vector3(.31,4.24,.32),DARK)
+		_box(Vector3(x+4.9,2.12,26.02),Vector3(.51,4.24,.64),DARK)
 		_box(Vector3(x,.16,26.08),Vector3(10,.32,.2),DARK)
-		if (k+i)%5==0 or i==2:
+		if (k+i)%7==0:
 			_box(Vector3(x,2.11,26.09),Vector3(9.55,4.22,.14),STEEL)
 			for j in 17:
 				_box(Vector3(x,.3+j*.222,26.2),Vector3(9.6,.05,.1),DARK)
 		else:
-			_box(Vector3(x,2.22,26.06),Vector3(9.63,3.98,.11),hue,STORE+shop)
+			interiors.place(self,Vector3(x,0,26.06),shop)
 			for s in [-1,1]:
 				_box(Vector3(x+s*2.39,2.2,26.17),Vector3(.094,4.,.15),DARK)
-			if i in [1,3]:
-				_sign(Vector3(x,5.45,26.49),SHOPS[shop],.92,accent if i==3 else WHITE,84.)
+			# Deep door frames, a kick plate and twin door pulls catch the light.
+			for s in [-1,1]:
+				_box(Vector3(x+s*1.03,1.66,26.21),Vector3(.074,3.3,.14),STEEL)
+				_box(Vector3(x+s*.18,1.26,26.31),Vector3(.037,.82,.078),STEEL)
+				for y in [.91,1.61]:
+					_box(Vector3(x+s*.18,y,26.17),Vector3(.043,.037,.24),STEEL)
+			_box(Vector3(x+1.16,1.32,26.2),Vector3(.185,.39,.21),DARK)
+			_box(Vector3(x+1.16,1.44,26.31),Vector3(.126,.032,.02),MINT,LIGHT)
+			_box(Vector3(x+1.64,1.72,26.086),Vector3(.92,.39,.049),DARK)
+			_box(Vector3(x+1.228,1.72,26.118),Vector3(.044,.312,.019),accent,LIGHT)
+			_sign(Vector3(x+1.67,1.72,26.122),"M  /  %02d.%d\n%s"%[k,i+1,"24 H" if shop==3 else "06 – 02"],.106,WHITE*.81,19.)
+			_box(Vector3(x,3.32,26.22),Vector3(2.2,.15,.22),DARK)
+			_box(Vector3(x,.142,26.21),Vector3(9.68,.22,.21),STEEL)
+			_box(Vector3(x,5.55,27.87),Vector3(9.68,1.13,.53),DARK)
+			_box(Vector3(x,6.1,28.16),Vector3(8.87,.046,.09),accent,LIGHT)
+			_sign(Vector3(x,5.54,28.16),SHOPS[shop],.71,accent if i%2 else WHITE,88.)
 		for j in 4:
 			_box(Vector3(x,6.65+.19*j,26.14),Vector3(9.4,.09,.28),STEEL)
 	if k%4==1:
@@ -264,6 +375,7 @@ func _shopfront(k: int, hue: Color) -> void:
 		_charging_bay(k)
 	if k%3!=0:
 		_exhaust(k,hue)
+	_marquees(k,accent)
 	# Light poles sit on the pavement, clear of the marked crossings.
 	var pole := Vector3(-21,0,31)
 	_box(pole+Vector3.UP*3.65,Vector3(.16,7.3,.16),STEEL)
@@ -279,7 +391,7 @@ func _shopfront(k: int, hue: Color) -> void:
 	_box(pole+Vector3(.55,5.72,.23),Vector3(.28,.11,.08),ROSE,LIGHT)
 	for j in 2:
 		_cable(pole+Vector3(0,6.51+j*.22,0),Vector3(-5,7.36,26.35),1.52+.37*j,.043)
-	var atm := Vector3(3.6,1.28,26.65)
+	var atm := Vector3(21.86,1.28,26.65)
 	_box(atm,Vector3(2.,2.56,1.3),DARK)
 	_solid(atm,Vector3(2.,2.56,1.3))
 	_screen(atm+Vector3(0,.27,.99),1.42,.88)
@@ -318,13 +430,42 @@ func _shopfront(k: int, hue: Color) -> void:
 		_box(stop+Vector3.UP*.44,Vector3(.21,.88,.21),STEEL)
 		_box(stop+Vector3.UP*.76,Vector3(.22,.085,.22),AMBER,LIGHT)
 		_solid(stop+Vector3.UP*.44,Vector3(.21,.88,.21))
-	if k%2 == 0:
+	if k%2 == 0 and not _wraps_left(k):
 		_box(Vector3(-22,8,27.75),Vector3(.58,6.6,3.8),DARK)
 		var shop := frame
 		for s in [-1,1]:
 			frame = shop*Transform3D(Basis(Vector3.UP,s*PI/2),Vector3(-22,8,27.75))
 			_screen(Vector3(0,0,.65),3.12,6.24)
 		frame = shop
+
+# Draw the eye along the pavement with two-sided, staggered shop signs.
+# Even the low brackets sit above the pedestrians and the charging stations.
+func _marquees(k: int, hue: Color) -> void:
+	var anchor := frame
+	for j in 2:
+		# Preserve the line of sight to the eastbound sign from Gate 06.
+		if k==47 and j==0:
+			continue
+		var x := -4.74 if j==0 else 20.48
+		var h := 6.54+(k*7+j*3)%4*.51
+		var p := Vector3(x,h,30.05)
+		var w := 3.46+float((k+j)%3)*.51
+		var color := WHITE if (k+j)%3==0 else hue
+		for dy in [-1.22,1.22]:
+			_box(Vector3(x,h+dy,28.98),Vector3(.2,.14,6.01),STEEL)
+		_box(p,Vector3(.36,2.38,w),DARK)
+		_box(p+Vector3(0,0,w*.5),Vector3(.4,2.34,.102),color,LIGHT)
+		for side in [-1,1]:
+			frame = anchor*Transform3D(Basis(Vector3.UP,side*PI/2),p)
+			if (k+j)%3==0:
+				_screen(Vector3(0,0,.54),w-.12,2.14)
+			else:
+				var brand: String = ["KAI","KAZE","RELAY","24 H","VANTA","FORGE"][(k*5+2+j*2+(k/4)*3)%6]
+				_sign(Vector3(0,.14,.208),brand,.925,color,82.)
+				_box(Vector3(0,-.62,.21),Vector3(w*.81,.067,.067),color,LIGHT)
+			frame = anchor
+		# Cables connect the awnings to the building and frame the open pavement.
+		_cable(Vector3(x,h+1.23,31.9),Vector3(x+1.1,h+3.46,26.15),.41,.039)
 
 # Cantilevered maintenance walks, duct banks and exposed coolant lines.
 func _service_deck(k: int, hue: Color) -> void:
@@ -342,14 +483,15 @@ func _service_deck(k: int, hue: Color) -> void:
 		_box(pipe,Vector3(.38,15,1.1),STEEL if j!=1 else Color(.45,.115,.023))
 		for q in 6:
 			_box(pipe+Vector3.UP*(q*2.7-6.82),Vector3(.54,.18,1.29),DARK)
-	for j in 4:
+	for j in (0 if _wraps_left(k) else 4):
 		var mount := Vector3(-19.6,9.3+2.32*j,26.67)
 		_box(mount,Vector3(3.38,2.13,1.44),STEEL)
+		_box(mount+Vector3(-.66,0,.76),Vector3(1.86,1.86,.13),STEEL,FAN)
 		for q in 7:
-			_box(mount+Vector3(0,q*.22-.7,.76),Vector3(2.93,.137,.16),DARK)
+			_box(mount+Vector3(.96,q*.22-.7,.76),Vector3(1.06,.137,.16),DARK)
 		_box(mount+Vector3(1.16,.89,.75),Vector3(.32,.058,.05),hue,LIGHT)
 	# Massive square service shafts carry the signage back to the tower.
-	if k%3!=0:
+	if k%3!=0 and not _round_corner(k):
 		_box(Vector3(15,26,22),Vector3(13.3,25,8),DARK)
 		for s in [-1,1]:
 			_box(Vector3(15+s*6.66,26,22),Vector3(.51,26,8.52),STEEL)
@@ -369,6 +511,7 @@ func _service_deck(k: int, hue: Color) -> void:
 			frame = anchor*Transform3D(Basis(Vector3.UP,s*PI/2),blade)
 			_screen(Vector3(0,0,.8),7.1,14.4)
 		frame = anchor
+	districts.upper_street(k,hue,y)
 
 # The static housing stays batched. One shared animated mesh contains the
 # XY carriage, laser nozzle, feed rollers and the part being printed.
@@ -460,6 +603,10 @@ func _rotunda(base: Vector3, w: float, d: float, h: float, ink: Color) -> void:
 	_box(core+Vector3.UP*h*1.1,Vector3(.6,1.2,.6),ROSE,LIGHT)
 
 func _tower(base: Vector3, w: float, d: float, h: float, ink: Color) -> void:
+	# Consume the same single seeded mast draw for every skyline parcel.
+	if base.y<0. and h>86. and int(h*11.)%4!=0:
+		_distant_tower(base,w,d,h,ink,rng.randf_range(6.,33.))
+		return
 	if base.y>0. and w>=18. and int(h*7.)%3==1:
 		_rotunda(base,w,d,h,ink)
 		rng.randf_range(6.,33.) # Preserve the mast draw for the next block.
@@ -499,6 +646,43 @@ func _tower(base: Vector3, w: float, d: float, h: float, ink: Color) -> void:
 	var tip := rng.randf_range(6.,33.)
 	_box(mast+Vector3.UP*tip*.5,Vector3(.47,tip,.47),STEEL)
 	_box(mast+Vector3.UP*tip,Vector3(.68,1.1,.68),ROSE,LIGHT)
+
+# Simple large shapes still read through the haze. All three profiles stay
+# inside the existing skyline footprints and use the same district batches.
+func _distant_tower(base: Vector3,w: float,d: float,h: float,ink: Color,tip: float) -> void:
+	var style := int(h*11.)%4
+	var top := base+Vector3.UP*h
+	if style==1:
+		# Asymmetric sail, with an exposed concrete spine on the tall side.
+		for i in 5:
+			var wing := h*(.63+i*.0925)
+			var foot := base+Vector3(w*(i-2)*.198,0,0)
+			_box(foot+Vector3.UP*wing*.5,Vector3(w*.201,wing,d*(1.-i*.11)),ink,GLASS)
+			_box(foot+Vector3.UP*wing,Vector3(w*.209,.58,d*(1.-i*.11)),WHITE*.55,LIGHT)
+		top.x+=w*.396
+		_box(top+Vector3(w*.09,-h*.5,0),Vector3(1.6,h,d*.62),STEEL)
+	elif style==2:
+		# Split residential stacks with a sky lobby and a suspended crown.
+		for s in [-1,1]:
+			var foot := base+Vector3(s*w*.318,0,0)
+			_box(foot+Vector3.UP*h*.5,Vector3(w*.36,h,d*.78),ink,GLASS)
+			_box(foot+Vector3(w*.179*s,h*.5,0),Vector3(.78,h,d*.8),STEEL)
+			_box(foot+Vector3(0,h*.5,d*.39),Vector3(.54,h,.6),ink,LIGHT)
+		for level in [.46,.73,.975]:
+			var deck: Vector3 = base+Vector3.UP*h*level
+			_box(deck,Vector3(w,h*.062,d*.88),DARK)
+			_box(deck,Vector3(w+.46,h*.025,d*.89),WHITE,GLASS)
+	else:
+		# Four nested setbacks ending in a narrow illuminated lantern.
+		for j in 4:
+			var p := base+Vector3.UP*h*j*.25
+			var span := Vector3(w*(1.-.172*j),h*.25,d*(1.-.18*j))
+			_box(p+Vector3.UP*h*.125,span,ink,GLASS)
+			_box(p,Vector3(span.x+1.6,2.4,span.z+1.6),STEEL)
+			_box(p+Vector3.UP*1.3,Vector3(span.x+1.7,.32,span.z+1.7),ink,LIGHT)
+		_box(top,Vector3(w*.39,tip*.77,d*.35),WHITE,GLASS)
+	_box(top+Vector3.UP*tip*.5,Vector3(.66,tip,.66),STEEL)
+	_box(top+Vector3.UP*tip,Vector3(.9,1.26,.9),ROSE,LIGHT)
 
 # Bundled lines sag between their attachment points instead of cutting through
 # sign panels. The segments share the steel batch with the support trusses.
@@ -558,7 +742,7 @@ func _checkpoint(side: int) -> void:
 	_flush()
 
 var vapor_mesh: QuadMesh
-func _haze(p: Vector3, k: int, hue: Color) -> void:
+func _haze(p: Vector3, k: int, hue: Color, stack := false) -> void:
 	if not vapor_mesh:
 		vapor_mesh = QuadMesh.new()
 		vapor_mesh.size = Vector2(4.5,3.7)
@@ -572,8 +756,10 @@ func _haze(p: Vector3, k: int, hue: Color) -> void:
 	plume.set_instance_shader_parameter("tint",WHITE*.23+hue*.2)
 	plume.set_instance_shader_parameter("phase",float(k))
 	plume.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	plume.visibility_range_end = 92. if light else 65.
-	plume.extra_cull_margin = 2.
+	if stack:
+		plume.set_instance_shader_parameter("stack",true)
+	plume.visibility_range_end = 255. if stack else (92. if light else 65.)
+	plume.extra_cull_margin = 18. if stack else 2.
 	streets.add_child(plume)
 
 func _exhaust(k: int, hue: Color) -> void:
@@ -584,6 +770,7 @@ func _exhaust(k: int, hue: Color) -> void:
 	_haze(vent+Vector3.UP*1.85,k,hue)
 
 var coupe: ArrayMesh
+var parking_lights: PlaneMesh
 func _charging_bay(k: int) -> void:
 	# One shared mesh for parked vehicles. The charging lead stays off the footpath.
 	var dock := Vector3(-4.,0.,32.12)
@@ -594,8 +781,14 @@ func _charging_bay(k: int) -> void:
 		_box(dock+Vector3(0,1.4+.12*j,.4),Vector3(.38,.063,.05),ICE if j<4 else STEEL,LIGHT)
 	if not coupe:
 		coupe = preload("res://scripts/region/meridian_car.gd").new().build()
+		parking_lights = PlaneMesh.new()
+		parking_lights.size = Vector2(16.,5.)
+		var wash := ShaderMaterial.new()
+		wash.shader = preload("res://shaders/meridian_parking.gdshader")
+		parking_lights.material = wash
 	var car := MeshInstance3D.new()
 	car.mesh = coupe
+	car.visibility_range_end = 96.
 	var park := Vector3(-1.,0.,34.82)
 	car.transform = frame*Transform3D(Basis(Vector3.UP,PI if k%2==0 else 0.),park)
 	var paint: Color = [Color("c89d51"),Color("aa3221"),Color("d4d7da"),Color("456e82")][(k/4)%4]
@@ -609,8 +802,20 @@ func _charging_bay(k: int) -> void:
 	_box(socket,Vector3(.32,.23,.19),DARK)
 	_box(socket-Vector3.BACK*.105,Vector3(.24,.065,.044),MINT,LIGHT)
 	_cable(dock+Vector3(0,2.03,.43),socket-Vector3.BACK*.12,.72,.083)
+	var shadow := MeshInstance3D.new()
+	shadow.mesh = parking_lights
+	shadow.transform = car.transform.translated(Vector3.UP*.009)
+	shadow.visibility_range_end = 57.
+	shadow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	streets.add_child(shadow)
+	var anchor := frame
+	frame = car.transform*Transform3D(Basis(Vector3.UP,PI/2.),Vector3(2.54,.487,0))
+	_sign(Vector3.ZERO,"MD  •  %04d"%(2103+k*53),.086,WHITE,19.)
+	frame = anchor
 	for j in [-1,1]:
-		_box(park+Vector3(0,.026,j*1.33),Vector3(6.6,.036,.088),AMBER,LIGHT)
+		_box(park+Vector3(0,.012,j*1.33),Vector3(6.6,.023,.064),STEEL)
+		for end in [-1,1]:
+			_box(park+Vector3(end*2.99,.026,j*1.33),Vector3(.61,.019,.036),AMBER,LIGHT)
 
 func _skyline() -> void:
 	# Mid-rise terraces below the lift and on either side of the tunnel.
@@ -689,20 +894,19 @@ func _terminals() -> void:
 			_solid(Vector3(s*9.24,3.19,12),Vector3(.27,6.38,.36))
 			_box(Vector3(s*9.24,4,12.2),Vector3(.14,5.8,.04),AMBER,LIGHT)
 	frame = Transform3D.IDENTITY
-	# Tell arrivals where to turn before the first crossing. Leave the high
-	# express lane and pedestrian paths on both sides unobstructed.
-	_box(Vector3(0,8.6,112),Vector3(29,3.8,1.1),DARK)
-	_box(Vector3(0,10.48,112.58),Vector3(28,.09,.12),ICE,LIGHT)
-	_box(Vector3(0,6.73,112.58),Vector3(28,.09,.12),ROSE,LIGHT)
-	_sign(Vector3(0,9.28,112.64),"M E R I D I A N",1.56,WHITE,135.)
-	_sign(Vector3(0,7.63,112.64),"↑    CENTRAL  CROSSING     /     112 m",.76,ICE,135.)
+	# Split the arrival board so the player can see up the full avenue.
+	for s in [-1,1]:
+		_box(Vector3(s*10.4,8.39,112),Vector3(7.46,2.38,1.1),DARK)
+		_box(Vector3(s*10.4,9.59,112.56),Vector3(7.46,.061,.08),ICE,LIGHT)
+		_box(Vector3(s*10.4,7.2,112.56),Vector3(7.46,.047,.08),AMBER,LIGHT)
+		_box(Vector3(s*7.,8.42,112.6),Vector3(.09,1.92,.1),WHITE,LIGHT)
 	_sign(Vector3(-9.57,8.72,112.64),"W E S T",.78,ROSE)
 	_sign(Vector3(-9.57,7.62,112.64),"PRISM LIFT",.7,WHITE)
 	_sign(Vector3(9.57,8.72,112.64),"E A S T",.78,AMBER)
 	_sign(Vector3(9.57,7.62,112.64),"Σ TOWER",.7,WHITE)
-	for s in [-1,1]:
-		_box(Vector3(s*6.37,8.6,112.6),Vector3(.048,2.88,.085),STEEL)
-		_box(Vector3(s*13.47,8.6,112.6),Vector3(.14,2.88,.085),AMBER,LIGHT)
+	_sign(Vector3(-9.1,14.95,133.12),"M E R I D I A N",.78,WHITE,105.)
+	_sign(Vector3(-9.1,14.06,133.12),"↑   CENTRAL CROSSING   /   132 m",.41,ICE,105.)
+	_box(Vector3(-9.1,14.61,132.89),Vector3(7.26,1.94,.39),DARK)
 	# A kinetic longitude globe hangs above the central intersection.
 	for i in 5:
 		var loop := MeshInstance3D.new()
@@ -756,7 +960,8 @@ func _transit() -> void:
 	_box(Vector3(0,16,-80),Vector3(400,1.65,5),STEEL)
 	for s in [-1,1]:
 		_box(Vector3(0,15.8,-80+s*2.54),Vector3(400,.14,.12),AMBER,LIGHT)
-		for x in [-120,-40,40,120]:
+		# Offset the east support from the through route at x=120.
+		for x in [-120,-40,40,125]:
 			var foot := Vector3(x,0,-80+s*8)
 			_box(foot+Vector3.UP*6,Vector3(1.6,12,1.5),STEEL)
 			_solid(foot+Vector3.UP*6,Vector3(1.6,12,1.5))
@@ -767,21 +972,85 @@ func _transit() -> void:
 	train.position = Vector3(0,16.86,-80)
 	for s in [-1,1]:
 		_tower(Vector3(s*218,-42,-80),36.,42.,149.,AMBER)
-		# Stacked public skyways link the upper storeys above the side streets.
-		for z in [-116,46,105]:
-			_box(Vector3(s*80,34,z),Vector3(44,5.4,7),MINT,GLASS)
-			for y in [31.15,36.85]:
-				_box(Vector3(s*80,y,z),Vector3(44,.43,7.4),STEEL)
-				_box(Vector3(s*80,y,z+3.74),Vector3(44,.08,.08),MINT,LIGHT)
+
+# Twin elevated passenger galleries curve around the corner buildings.
+# The centre lanes and the express at z=-80 stay clear underneath and beside them.
+func _arcade_line() -> void:
+	for side in [0,1]:
+		var anchor := Transform3D(Basis(Vector3.UP,PI*side),Vector3.ZERO)
+		var path := PackedVector3Array()
+		for i in 12:
+			path.append(Vector3(-7.,16.9,164.-i*4.))
+		for i in 29:
+			var a := PI*.5*i/28.
+			path.append(Vector3(-36.+29.*cos(a),16.9,116.-29.*sin(a)))
+		for i in range(1,32):
+			path.append(Vector3(-36.-i*4.,16.9,87.))
+		for i in path.size()-1:
+			var a := path[i]
+			var b := path[i+1]
+			var span := a.distance_to(b)
+			frame = anchor*Transform3D(Basis.looking_at(b-a),(a+b)*.5)
+			_box(Vector3.ZERO,Vector3(5.36,2.51,span+.16),WHITE,GLASS)
+			_box(Vector3(0,-1.06,0),Vector3(5.69,.99,span+.17),STEEL)
+			_box(Vector3(0,1.23,0),Vector3(5.58,.29,span+.16),DARK)
+			_box(Vector3(0,-1.57,0),Vector3(4.42,.13,span+.14),DARK)
+			for s in [-1,1]:
+				_box(Vector3(2.87*s,-.79,0),Vector3(.071,.081,span+.16),WHITE*.61,LIGHT)
+				_box(Vector3(2.67*s,.33,0),Vector3(.16,1.92,.13),STEEL)
+				_box(Vector3(1.94*s,-1.66,0),Vector3(.073,.064,span*.7),AMBER if i%6==0 else WHITE,LIGHT)
+			if i%6==2 and (i<13 or i>38) and i!=50:
+				_box(Vector3(-4.2,-1.74,0),Vector3(6.75,.47,1.2),STEEL)
+				# The gallery crosses open loading aprons and the hotel lawn.
+				# Carry the free ends on raked piers outside the traffic lanes.
+				if i>50 or (side==1 and i<13):
+					var foot := Vector3(-5.3,-16.9,0)
+					districts.gallery_pier(foot,side)
+		# Cap both runs in enclosed station housings.
+		for end in [path[0],path[-1]]:
+			frame = anchor*Transform3D(Basis.IDENTITY,end)
+			_box(Vector3.ZERO,Vector3(7.81,4.14,8.),DARK)
+			_box(Vector3.UP*1.1,Vector3(8.06,.163,8.17),ICE,LIGHT)
+		_flush()
+
+func _projections() -> void:
+	# Edge-lit glass adverts face both directions along the avenues.
+	var panel := QuadMesh.new()
+	panel.size = Vector2(6.76,4.23)
+	var projection := ShaderMaterial.new()
+	projection.shader = preload("res://shaders/meridian_projection.gdshader")
+	projection.set_shader_parameter("displays",preload("res://assets/meridian_ads.png"))
+	panel.material = projection
+	for side in 4:
+		frame = Transform3D(Basis(Vector3.UP,side*PI/2),Vector3.ZERO)
+		for i in 3:
+			# The open garden and cargo yards have no walls to mount to.
+			if side in [2,3] and i<2:
+				continue
+			var p := Vector3(9.71,12.71+3.6*(i%2),[135.,92.,37.][i])
+			if side%2==1 and i==1:
+				p.y=19.
+			var ad := MeshInstance3D.new()
+			ad.mesh = panel
+			ad.transform = frame*Transform3D(Basis.IDENTITY,p)
+			ad.set_instance_shader_parameter("channel",float((i+side+1)%4))
+			ad.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			ad.visibility_range_end = 140.
+			streets.add_child(ad)
+			_box(p+Vector3(.88,-2.27,0),Vector3(8.76,.29,.45),DARK)
+			_box(p+Vector3(0,-2.12,0),Vector3(6.77,.062,.28),ICE,LIGHT)
+			for j in 3:
+				_box(p+Vector3(j*.26-3.,-2.27,0),Vector3(.13,.078,.49),WHITE,LIGHT)
+	_flush()
 
 func _sidewalks() -> void:
 	var port = player.get_node("Spaceport")
 	foot_shadow = port._contact(streets,Vector3.ZERO,Vector2(1.7,1.2))
 	for side in [-1,1]:
 		var lamp := OmniLight3D.new()
-		lamp.light_color = Color("ff5286") if side<0 else Color("4ccfff")
-		lamp.omni_range = 9.
-		lamp.light_energy = 5.2
+		lamp.light_color = Color("ff9264") if side<0 else Color("63ccff")
+		lamp.omni_range = 12.
+		lamp.light_energy = 9.2
 		lamp.omni_attenuation = .63
 		streets.add_child(lamp)
 		spill.append(lamp)
@@ -792,8 +1061,8 @@ func _sidewalks() -> void:
 		crowd.append(walker)
 	for x in 4:
 		for z in 4:
-			for i in 6:
-				routes.append(Vector3(x*80-120,i*39.+rng.randf_range(0.,14.),z*80-120))
+			for i in 12:
+				routes.append(Vector3(x*80-120,i*19.5+rng.randf_range(0.,13.),z*80-120))
 
 func _pedestrians(p: Vector3) -> void:
 	foot_shadow.position = Vector3(p.x,.012,p.z)
@@ -803,15 +1072,31 @@ func _pedestrians(p: Vector3) -> void:
 		spill[i].visible = absf(p.x)<160. and p.y<3.
 	# Keep each costume assigned to the same route until it leaves the area.
 	var nearby := {}
+	districts.promenade_walkers(nearby,p,time)
+	# Loop across all four zebra crossings. Reuse the same twelve walkers
+	# so a busy junction doesn't require any more animated skeletons.
+	for x in [-80,0,80]:
+		for z in [-80,0,80]:
+			var centre := Vector3(x,0,z)
+			if centre.distance_squared_to(p)>2401.:
+				continue
+			for j in 6:
+				var dir := 1. if j%2 else -1.
+				var edge := 8.5+dir*.39
+				var t := fposmod(time*1.34*dir+j*11.83+x*.22-z*.13,edge*8.)
+				var yaw := floorf(t/(2.*edge))*PI/2.
+				var pos := centre+Basis(Vector3.UP,yaw)*Vector3(fmod(t,edge*2.)-edge,0,edge)
+				if pos.distance_squared_to(p)<1296.:
+					nearby[Vector3(x,j,z)] = Transform3D(Basis(Vector3.UP,yaw+dir*PI/2.),pos)
 	for route in routes:
 		if absf(route.x-p.x)>81. or absf(route.z-p.z)>81.:
 			continue
-		var direction := 1. if int(route.y/39.)%2 else -1.
+		var direction := 1. if int(route.y/19.5)%2 else -1.
 		var edge := 29.5+direction*.52
 		var t := fposmod(time*1.38*direction+route.y,edge*8.)
 		var yaw := floorf(t/(2.*edge))*PI/2.
 		var pos := Vector3(route.x,0,route.z)+Basis(Vector3.UP,yaw)*Vector3(fmod(t,edge*2.)-edge,0,edge)
-		if pos.distance_squared_to(p)>2500.:
+		if pos.distance_squared_to(p)>1296.:
 			continue
 		nearby[route] = Transform3D(Basis(Vector3.UP,yaw+direction*PI/2.),pos)
 	for route in walkers.keys():
@@ -829,6 +1114,28 @@ func _pedestrians(p: Vector3) -> void:
 	for walker in crowd:
 		walker.visible = false
 
+# Build one flared scanning volume and its projected footprint. Scaling only
+# its height keeps the sweep on the pavement while the aircraft banks.
+func _scanner() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_uv2(Vector2.ONE)
+	for i in 24:
+		for q in [Vector2(0,0),Vector2(0,1),Vector2(1,1),Vector2(0,0),Vector2(1,1),Vector2(1,0)]:
+			var u: float = (i+q.x)/24.
+			var r := lerpf(.046,1.04,q.y)
+			st.set_uv(Vector2(u,q.y))
+			st.add_vertex(Vector3(r*cos(u*TAU),1.-q.y,r*sin(u*TAU)))
+	st.set_uv2(Vector2.ZERO)
+	for q in [Vector2(0,0),Vector2(0,1),Vector2(1,1),Vector2(0,0),Vector2(1,1),Vector2(1,0)]:
+		st.set_uv(q)
+		st.add_vertex(Vector3(q.x-.5,0,q.y-.5)*2.7)
+	var surface := st.commit()
+	var material := ShaderMaterial.new()
+	material.shader = preload("res://shaders/meridian_scan.gdshader")
+	surface.surface_set_material(0,material)
+	return surface
+
 func _traffic() -> void:
 	# Two shared airframes, with fleet liveries selected per vehicle.
 	var airframe := preload("res://scripts/region/meridian_car.gd").new().build(true)
@@ -836,6 +1143,7 @@ func _traffic() -> void:
 	for i in 36:
 		var car := MeshInstance3D.new()
 		car.mesh = shuttle if (i/6+i)%3==0 else airframe
+		car.visibility_range_end = 165.
 		car.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		car.layers = 8 if (i%6)/2!=1 else 1
 		car.set_instance_shader_parameter("enamel",[Color("c38b44"),Color("315569"),Color("c9cdd5"),Color("882529"),Color("524960")][i%5])
@@ -846,21 +1154,39 @@ func _traffic() -> void:
 	var paint := ShaderMaterial.new()
 	paint.shader = preload("res://shaders/scout.gdshader")
 	paint.set_shader_parameter("street_patrol",true)
+	var scan_mesh := _scanner()
 	for i in 12:
 		var drone := preload("res://assets/models/sigma_scout.glb").instantiate() as Node3D
 		drone.get_node("Scout").material_override = paint
 		drone.get_node("Scout").layers = 8
+		drone.get_node("Scout").visibility_range_end = 80.
+		drone.scale *= 1.24 if i%2 else 1.46
 		streets.add_child(drone)
 		scouts.append(drone)
+		var beam := MeshInstance3D.new()
+		beam.mesh = scan_mesh
+		beam.visibility_range_end = 48.
+		beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		beam.set_instance_shader_parameter("hue",ICE if i%2==0 else AMBER)
+		beam.set_instance_shader_parameter("phase",float(i))
+		streets.add_child(beam)
+		scans.append(beam)
 	_process(0.)
 
 func _process(delta: float) -> void:
 	var p: Vector3 = player.global_position
+	var cam: Camera3D = player.camera
+	if absf(p.x)<160. and absf(p.z)<=160. and not cam.environment:
+		cam.environment = street_night
+	elif (absf(p.x)>=160. or absf(p.z)>160.) and cam.environment==street_night:
+		cam.environment = null
 	# The tower and spaceport enclose the player. Keep their render passes small.
 	streets.visible = p.x < 350.
 	mirror.set_process(streets.visible and absf(p.x) < 161.)
 	if not streets.visible:
 		return
+	if cam.environment == street_night:
+		districts.light_street(p,street_night,spill)
 	time += delta
 	_pedestrians(p)
 	var phase := fmod(.32+time/42.,1.)
@@ -875,10 +1201,15 @@ func _process(delta: float) -> void:
 		var s := 1. if i%2 else -1.
 		var lane := (i%6)/2-1
 		var distance := s*(fmod(time*(17.+lane*2)+i*93.,364.)-182.)
-		var offset := lane*80+s*3.4
+		# Pull the descending taxis inside the curved gallery's inner edge.
+		var offset := lane*80+s*(2.18 if i>=18 and lane==0 else 3.4)
 		# Separate crossing lanes vertically and trim the nose as lift changes.
 		var bob := time*1.24+i*2.41
 		var h := (8.5+s*.48 if lane!=0 else 41.+s*.48)+.14*sin(bob)
+		# Approach the central plaza above the kinetic rings, then descend
+		# between the billboards beyond the junction.
+		if i>=18 and lane==0:
+			h -= 31.*smoothstep(24.,116.,absf(distance))
 		taxis[i].rotation.z = -.012*cos(bob)
 		taxis[i].position = Vector3(distance,h,offset) if i<18 else Vector3(offset,h+3.1,-distance)
 	for i in scouts.size():
@@ -888,3 +1219,6 @@ func _process(delta: float) -> void:
 		# Bank more sharply at the narrow ends of the elliptical patrol.
 		var bank := .07+.32*sin(t)*sin(t)
 		scouts[i].rotation = Vector3(.1*cos(t*1.73)-.09,atan2(5.1*sin(t),-13.*cos(t)),bank)
+		var lens := scouts[i].transform*Vector3(0,-.183,-.343)
+		scans[i].position = Vector3(lens.x,.017,lens.z)
+		scans[i].scale.y = lens.y-.017

@@ -36,5 +36,8 @@ void fragment(){
 	}
 	float sweep = exp(-abs(fract(t*3.)-UV.y)*41.);
 	float led = .94+.06*cos(UV.y*470.);
-	ALBEDO = picture*led*(1.24+sweep*.24);
+	// Panel seams stay subtle on the big curved displays and fade at range.
+	vec2 edge=abs(fract(UV*vec2(12.,8.))-.5);
+	float joint=smoothstep(.483,.5,max(edge.x,edge.y))*(1.-smoothstep(.001,.006,length(dx)));
+	ALBEDO = picture*led*(1.49+sweep*.24)*(1.-.36*joint);
 }
