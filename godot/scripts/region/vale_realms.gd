@@ -477,6 +477,10 @@ func _add_body(key: Vector2i):
 	add_child(body)
 
 func _reserved(p: Vector3) -> bool:
+	# Keep the approach to the watchtower free of random buttes and boulders.
+	var site := preload("res://scripts/region/vale_watchtower.gd").SITE
+	if Vector2(p.x-site.x,p.z-site.z).length_squared() < 470.0 * 470.0:
+		return true
 	if absf(p.x-2440)<350 and p.z>1680 and p.z<2245:
 		return true
 	if absf(p.x)<164 and absf(p.z-2700)<185:

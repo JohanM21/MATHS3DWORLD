@@ -8,6 +8,8 @@
 [ext_resource type="Script" path="res://scripts/region/kingdom_field.gd" id="6"]
 [ext_resource type="Script" path="res://scripts/dungeons/sunvale_dungeons.gd" id="7"]
 [ext_resource type="Script" path="res://scripts/region/monster_showcase.gd" id="8"]
+[ext_resource type="Script" path="res://scripts/region/vale_skylands.gd" id="9"]
+[ext_resource type="Script" path="res://scripts/region/vale_watchtower.gd" id="10"]
 
 [sub_resource type="ShaderMaterial" id="Day"]
 shader = ExtResource("4")
@@ -36,6 +38,12 @@ adjustment_saturation = 1.06
 
 [node name="Sunvale" type="Node3D"]
 script = ExtResource("1")
+
+[node name="Skylands" type="Node3D" parent="."]
+script = ExtResource("9")
+
+[node name="Watchtower" type="Node3D" parent="."]
+script = ExtResource("10")
 
 [node name="WorldEnvironment" type="WorldEnvironment" parent="."]
 environment = SubResource("Air")
