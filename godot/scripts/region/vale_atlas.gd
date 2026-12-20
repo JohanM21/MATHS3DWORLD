@@ -23,6 +23,8 @@ var hover := -1
 
 func _ready():
 	layer = 11
+	# The M wheel (scripts/ui/menu_wheel.gd) opens the map through this group.
+	add_to_group("world_map")
 	add_child(canvas)
 	canvas.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	canvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -47,11 +49,17 @@ func _toggle():
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if opened else previous_mouse
 	canvas.queue_redraw()
 
+## Opens the map (the Atlas slice of the M wheel).
+func open_map():
+	if not opened:
+		_toggle()
+
 func _input(event):
 	if port.hall or port.travelling or (not opened and not player.controls_enabled):
 		return
 	var key: bool = event is InputEventKey and event.pressed and not event.echo
-	if key and (event.keycode==KEY_M or (opened and event.keycode==KEY_ESCAPE)):
+	# M now opens the menu wheel; it still closes the open map, like Esc.
+	if key and opened and (event.keycode==KEY_M or event.keycode==KEY_ESCAPE):
 		_toggle()
 	elif not opened:
 		return
@@ -94,7 +102,7 @@ func _paint():
 		canvas.draw_rect(Rect2(24,22,3,58),GOLD)
 		_text(Vector2(40,46),row[0],17,WHITE)
 		_text(Vector2(40,67),row[1],13,GOLD)
-		_text(Vector2(192,67),"M  Map",12,WHITE)
+		_text(Vector2(192,67),"M  Menu",12,WHITE)
 		if tracking>=0:
 			# Directions are relative to the camera, including free look.
 			var sight: Array = vale.WORLD.data.sights[tracking]

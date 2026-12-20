@@ -94,6 +94,8 @@ var _area_generators := {}          # MathProblem -> its area's own generator
 
 
 func _ready() -> void:
+	# The Grimoire (scripts/tutorial/grimoire.gd) and the M wheel find fields by group.
+	add_to_group("math_fields")
 	if random_seed != 0:
 		_rng.seed = random_seed
 	else:
@@ -148,6 +150,39 @@ func _ready() -> void:
 				_area_generators[p] = area[4]
 			# First wave: some can be near the start so there's something to see.
 			_spawn(p, 6.0)
+
+
+## XP earned outside the cards (the Grimoire's Trials) fills the same level bar.
+func award_xp(amount: int) -> void:
+	_xp.add_xp(amount)
+
+
+## [generator script, distance] of the problem area nearest `point` (this field's
+## own area or one of its extra_areas): the Grimoire opens on that chapter.
+## Uses the live generator, so Sunvale's kingdom_field.gd reports its current realm.
+func generator_near(point: Vector3) -> Array:
+	var own: Script = _generator.get_script() if _generator else generator_script
+	var best: Array = [own, _area_distance(global_position, area_radius, area_size, point)]
+	for path in extra_areas:
+		var a := get_node_or_null(path) as Node3D
+		if a == null:
+			continue
+		var d := _area_distance(a.global_position, a.get("radius"), a.get("size"), point)
+		if d < best[1]:
+			var s: Script = a.get("generator_script")
+			best = [s if s else own, d]
+	return best
+
+
+# Distance from `point` to a card area (rectangle `size`, or circle `radius` if size is zero).
+static func _area_distance(centre: Vector3, radius: float, size: Vector2, point: Vector3) -> float:
+	var d := Vector2(point.x - centre.x, point.z - centre.z)
+	var flat: float
+	if size != Vector2.ZERO:
+		flat = (d.abs() - size * 0.5).max(Vector2.ZERO).length()
+	else:
+		flat = maxf(d.length() - radius, 0.0)
+	return Vector2(flat, point.y - centre.y).length()
 
 
 func _process(_delta: float) -> void:
