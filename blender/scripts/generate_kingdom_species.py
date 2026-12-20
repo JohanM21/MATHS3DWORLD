@@ -1,5 +1,5 @@
 """Sixteen more Sunvale kingdom creatures in a Pokemon / Pal style: chunky rounded silhouettes,
-big glossy painted eyes with catch-lights, clean colour blocks and one glowing maths symbol each.
+individual painted eyes, sculpted markings and a maths motif on each.
 
   blender --background --python blender/scripts/generate_kingdom_species.py [-- --only minuck,toadds]
 
@@ -31,30 +31,28 @@ PHI = (1+sqrt(5))/2
 
 
 # ---------------------------------------------------------------- eye looks (see gm.EYE_STYLES)
-def cute(shade, light, white='fffdf8', pw=.46, ph=.58, iw=.78, ih=.88):
-    """Round Pokemon eye: the iris fills most of it, big pupil, thin lashes."""
-    return (0., .96, .92, 0., iw, ih, pw, ph, white, shade, light, .13)
-
+# Aperture, gaze direction, iris and pupil dimensions are independent.
 gm.EYE_STYLES.update({
-    'Minuck':     cute('1d2448','3fa7e8'),
-    'Cactorial':  cute('3a1d0c','ffb347'),
-    'Limguin':    cute('101634','5ac8ff', pw=.5, ph=.62),
-    'Xalamander': cute('5a2408','ffd25a', pw=.42, ph=.56),
-    'Toadds':     cute('17301f','ffe066', pw=.5, ph=.5),
-    'Ladybit':    cute('13122a','4e8cff', pw=.5, ph=.62),
-    'Escargon':   cute('2a1650','b28cff'),
-    'Tessaleon':  cute('0f4a44','8fffc8', pw=.36, ph=.44, iw=.72, ih=.8),
-    'Bellugauss': cute('14244a','6fd8ff', white='f8fbff'),
-    'Stochopus':  (.08,.52,.9,0.,.76,1.12,.52,.15,'fff8ee','6a3a08','ffcf4a',.17),   # sly lids, bar pupil
-    'Primamba':   (.5,.55,.82,-.1,.56,1.06,.15,.84,'fff6dc','7a4a06','ffd84a',.2),
-    'Integribex': (.25,.7,.85,-.05,.62,.95,.32,.5,'f4fbff','1a4f86','9fe8ff',.17),
-    'Pavonode':   (.3,.66,.82,-.06,.64,.98,.34,.52,'fff8f0','5a1f6e','ff8fd8',.18),
-    'Zetaphinx':  (.32,.62,.8,-.08,.6,1.,.3,.5,'fffbe8','0a5a6e','4ff0e0',.25),
-    'Matrigon':   (.55,.48,.8,-.1,.55,1.1,.14,.86,'fff1d0','8a2a08','ffb84a',.22),
-    'Icosacorn':  (.22,.72,.85,-.06,.66,1.,.36,.55,'fbf8ff','3b1f7a','c9a4ff',.2),
+    'Minuck':    (-.14,.86,.75,-.19,.52,.73,.38,.54,'fffbee','212348','409cee',.12),
+    'Cactorial': (-.08,.72,.92,-.06,.78,.85,.39,.45,'fbef99','074645','74e692',.11),
+    'Limguin':   (.18,.28,.86,-.12,.52,.86,.27,.54,'eefaff','121328','4283da',.27),
+    'Xalamander':(.32,.44,.72,-.09,.92,.89,.16,.66,'3d182e','ff4d17','ffdf54',.18),
+    'Toadds':    (0,.87,.79,0,.98,.91,.76,.19,'234146','ab5c13','ffdf54',.14),
+    'Ladybit':   (.15,.9,.82,0,.98,.96,.53,.58,'181334','181045','6959ef',.16),
+    'Escargon':  (-.14,.33,.79,-.08,.59,.79,.28,.56,'f9eeff','342249','b461ed',.18),
+    'Tessaleon': (0,.97,.97,0,.77,.77,.27,.27,'142c46','1cc6a5','ffdf57',.19),
+    'Bellugauss':(-.14,.38,.5,-.05,.78,.7,.42,.48,'102045','42338a','74dfff',.14),
+    'Stochopus': (-.17,.37,.73,-.05,.84,.83,.57,.17,'f6ced8','bc4b20','ffe85c',.22),
+    'Primamba':  (.49,.34,.75,-.14,.83,.92,.15,.89,'251632','cd143f','ff9837',.18),
+    'Integribex':(.23,.39,.66,-.05,.72,.95,.5,.13,'e4faff','1a4f86','9fe8ff',.23),
+    'Pavonode':  (.44,.59,.65,-.16,.5,.84,.26,.45,'fff3d3','500f68','ff5eb4',.24),
+    'Zetaphinx': (.22,.48,.58,-.06,.54,.88,.21,.56,'113566','0aafa9','c4fff3',.28),
+    'Matrigon':  (.48,.43,.98,-.12,.74,1,.15,.92,'58142b','ff4320','fff172',.29),
+    'Icosacorn': (.12,.51,.65,-.09,.68,.85,.29,.45,'29184e','8056ef','d0ffff',.19),
 })
-gm.EYE_FLICK.update({'Primamba','Integribex','Pavonode','Zetaphinx','Matrigon','Icosacorn'})
-gm.EYE_SLIT.update({'Primamba','Matrigon'})
+gm.EYE_FLICK.update({'Pavonode','Zetaphinx','Icosacorn'})
+gm.EYE_SLIT.update({'Primamba','Matrigon','Xalamander','Zetaphinx'})
+gm.EYE_SHINE.update({'Minuck','Ladybit','Pavonode'})
 
 
 # ---------------------------------------------------------------- small helpers
@@ -106,34 +104,10 @@ def crown(m, y, margin):
 
 
 # ---------------------------------------------------------------- face features
-def eyes(m, bvh, at, rx, ry, aim=(0,-1,0), up=UP, shine=1.):
-    """Mirrored painted eyes (at = right eye, inside the head) plus Pokemon catch-lights:
-    a big oval high in the iris and a small one low, on the same world side for both eyes."""
-    tilt, high, low, cx, iw, ih = gm.EYE_STYLES[m.name][:6]
-    top, bot = min(high, ih), min(low, ih)
+def eyes(m, bvh, at, rx, ry, aim=(0,-1,0), up=UP):
     for s in SIDES:
         c, d = mir(at, s), mir(aim, s).normalized()
-        o = c+d*2
-        portrait_eye(m, bvh, o, c, rx, ry, V((s,0,0)), up)
-        if not shine: continue
-        loc, n = hit(bvh, o, c)
-        X, Y, Z = basis(n*.72+d*.28, up)
-        side = 1 if X.dot(V((s,0,0))) > 0 else -1
-        X = X*side
-        g = m.part('Glow', ao=0.)
-        for a, b, kx, ky in ((-.4, .45*top, .3*iw, .28*top), (.38, -.45*bot, .13*iw, .13*bot)):
-            x = cx+a*iw*side
-            p = onto(bvh, loc+X*(rx*x)+Y*(ry*(b+tilt*x)), Z, rx*.06)
-            ellipsoid(g, p, X, Y, Z, rx*kx*shine, ry*ky*shine, rx*.02, lambda x,y,z: WHITE, 16, 6)
-
-def smile(m, bvh, at, w, h, aim=FRONT, up=UP, inner='5c2236', tongue='ff8fa8'):
-    """Open smile (lower half-ellipse below `at`) with a tongue, painted on the face."""
-    at = V(at); o = at+V(aim)*2
-    mouth = lambda x,y: max(sqrt((x/w)**2+(y/h)**2)-1, y)
-    decal(m, bvh, o, at, mouth, w*1.7, H(inner), up=up, centre=(0,-h*.4))
-    if tongue:
-        tg = lambda x,y: max(sqrt((x/(w*.56))**2+((y+h*.64)/(h*.4))**2)-1, mouth(x,y)+h*.08)
-        decal(m, bvh, o, at, tg, w*1.3, H(tongue), lift=.0024, up=up, centre=(0,-h*.66))
+        portrait_eye(m, bvh, c+d*2, c, rx, ry, V((s,0,0)), up)
 
 def stroke(m, bvh, pts, aim, r, colour, mat='Fur', lift=.0012, n=8, taper=(.12,.12), smooth=True):
     """Tube through pts after dropping them onto the skin, looking along -aim."""
@@ -148,11 +122,6 @@ def dot(m, bvh, at, aim, r, colour, mat='Glow', lift=.0015, up=UP, aspect=1.):
     at, d = V(at), V(aim).normalized()
     return decal(m, bvh, at+d*2, at, lambda x,y: sqrt(x*x+(y/aspect)**2)-r, r*1.5*max(1, aspect),
                  H(colour) if isinstance(colour, str) else colour, mat, lift, up, n=28, rings=3)
-
-def blush(m, bvh, at, r, aim=(.5,-1,0), colour='ff9db4'):
-    for s in SIDES:
-        c, d = mir(at, s), mir(aim, s).normalized()
-        decal(m, bvh, c+d*2, c, lambda x,y: sqrt((x/r)**2+(y/(r*.62))**2)-1, r*1.4, H(colour), n=36, rings=3)
 
 def hexcell(u, v, size):
     """Pointy-top hex tiling: (cell id, 0 at the centre .. 1 on the edge)."""
@@ -232,17 +201,30 @@ def minuck():
     def col(p, n):
         c = mix(lemon, gold, .5*sstep(-.1,.9,n.y)+.25*sstep(.62,.72,p.z))      # warmer back and crown
         c = mix(c, cream, sstep(1.1,.85,(p.x/.17)**2+((p.z-.22)/.15)**2)*sstep(-.05,-.16,p.y))  # belly
+        # A swept cap and pale cheek bib follow the bill.
+        x = abs(p.x)
+        c = mix(c,cream,sstep(.49,.46,p.z-.14*x)*sstep(-.09,-.19,p.y))
+        capline = .597+.041*sin(x*21)-.09*sstep(-.08,.15,p.y)
+        c = mix(c,H('dc692f'),sstep(-.012,.012,p.z-capline))
         return mix(c, bill, sstep(.075,.055,p.z))                                  # webbed feet
     elems = [egg((0,.04,.25),(.25,.27,.21)), ball(hc,.2), egg((0,-.07,.37),(.17,.15,.1))]
     for s in SIDES: elems.append(egg((s*.11,-.1,.04),(.075,.11,.035)))
     body, bvh = blob('MinuckBlob', elems, .006, 14000, col)
     m.parts.append(body)
     eyes(m, bvh, (.085,-.05,.535), .05, .062, aim=(.25,-1,0))
-    blush(m, bvh, (.135,-.05,.46), .03)
+    for s in SIDES:
+        stroke(m,bvh,[(s*x,-1,z) for x,z in ((.036,.488),(.102,.466),(.171,.49))],
+               FRONT,.007,H('d66b37'))
+        for j in range(3):
+            tuft(m.part(),(s*.101+j*.012,-.135,.038),((j-1)*.39,-1,-.11),
+                 .115-.028*abs(j-1),.027,bill)
     fur = m.part()
     # Two-part bill, the upper one lighter on top.
     ellipsoid(fur, (0,-.24,.455), RIGHT, BACK, UP, .1, .09, .034, lambda x,y,z: mix(bill, H('ffc46a'), .5+.5*z))
     ellipsoid(fur, (0,-.22,.428), RIGHT, BACK, UP, .078, .075, .024, lambda x,y,z: H('e27a2c'))
+    for s in SIDES:
+        ellipsoid(fur,(s*.033,-.296,.48),RIGHT,BACK,UP,.008,.013,.004,
+                  lambda x,y,z:H('984935'),12,6)
     # Glowing minus sign on the brow.
     decal(m, bvh, (0,-1,.64), (0,0,.64), lambda x,y: box_sdf(x,y,.034,.0001)-.0095, .06, cyan, 'Glow', .0015)
     for x in (-.045,0,.045):   # cowlick
@@ -263,6 +245,7 @@ def cactorial():
         rib = .5+.5*cos(12*atan2(p.y, p.x))
         c = mix(deep, green, .3+.7*rib**.5)                                        # ribbed barrel
         c = mix(c, lime, sstep(1.1,.85,(p.x/.17)**2+((p.z-.37)/.17)**2)*sstep(-.08,-.16,p.y))  # face
+        c = mix(c,deep,sstep(.098,.153,abs(p.x))*sstep(.3,.17,p.z))
         return mix(c, deep, sstep(.07,.04,p.z))
     elems = [egg((0,0,.34),(.25,.23,.31))]
     for s in SIDES:
@@ -271,8 +254,11 @@ def cactorial():
     body, bvh = blob('CactorialBlob', elems, .006, 14000, col)
     m.parts.append(body)
     eyes(m, bvh, (.078,0,.44), .046, .056, aim=(.2,-1,0))
-    smile(m, bvh, (0,0,.355), .03, .026)
-    blush(m, bvh, (.135,0,.385), .026)
+    # A puckered whistle and a row of seed freckles.
+    dot(m,bvh,(0,0,.345),FRONT,.016,'482846','Fur',aspect=1.27)
+    for s in SIDES:
+        for i in range(3):
+            dot(m,bvh,(s*(.083+.023*i),0,.365+.012*i),FRONT,.008,'e97755','Fur',aspect=.76)
     # Glowing "!" on the tummy (factorial).
     stroke(m, bvh, [(0,-1,.272),(0,-1,.212)], FRONT, lambda t: .0105*(1-.45*t), gold, 'Glow', taper=(.15,.12))
     dot(m, bvh, (0,0,.186), FRONT, .0105, gold)
@@ -314,9 +300,9 @@ def limguin():
     body, bvh = blob('LimguinBlob', elems, .006, 14000, col)
     m.parts.append(body)
     eyes(m, bvh, (.072,-.02,.565), .046, .056, aim=(.15,-1,0))
-    blush(m, bvh, (.12,-.02,.5), .024)
     fur, g = m.part(), m.part('Glow', ao=0.)
-    tuft(fur, (0,-.19,.505), (0,-1,-.2), .065, .03, beak)
+    tuft(fur,(0,-.179,.509),(0,-1,.12),.109,.035,beak,bend=(0,0,-.038))
+    tuft(fur,(0,-.19,.496),(0,-1,-.12),.073,.022,H('b95339'))
     for s in SIDES:
         blade(fur, (s*.225,0,.4), (s*.5,.1,-1), .21, .075, .028, lambda t: mix(navy, dusk, t*.7), (0,1,0),
               bend=(s*.04,0,0))
@@ -325,7 +311,7 @@ def limguin():
         tuft(fur, (x,0,.73), (x*5,.3,1), .07, .022, navy, bend=(0,-.04,-.02))
     # Striped knitted scarf with a hanging end.
     stripes = lambda t: mix(red, white, sstep(.42,.58,abs((t*12)%1-.5)*2))
-    tube(fur, ring(bvh, (0,-.01,.43), UP, .012, 40), lambda t: .033, stripes, 12)
+    tube(fur, ring(bvh, (0,-.01,.43), UP, .012, 156), lambda t: .033, stripes, 12)
     blade(fur, (.13,-.16,.42), (.35,-.45,-1), .18, .06, .02, lambda t: mix(red, white, sstep(.4,.6,abs((t*3)%1-.5)*2)),
           (1,-.3,0))
     # Glowing arrow crest: x -> a, read left to right from the front.
@@ -346,6 +332,9 @@ def xalamander():
         c = mix(plum, dusk, .6*sstep(.1,.85,n.z))
         c = mix(c, lava, sstep(-.1,-.5,n.z)*sstep(.24,.12,p.z))                   # molten belly
         q = p-hc
+        # Black volcanic eye mask with a lava stripe above the brows.
+        ridge = q.z-.36*abs(q.x)
+        c = mix(c,H('ef5141'),sstep(.033,.008,abs(ridge-.067))*sstep(-.14,-.28,p.y))
         return mix(c, muzzle, sstep(1.1,.8,(q.x/.16)**2+((q.z+.035)/.09)**2)*sstep(-.06,-.12,q.y))
     elems = [egg(hc,(.2,.16,.14)), egg((0,-.14,.22),(.15,.11,.11)), egg((0,.03,.2),(.14,.24,.12)), ball((0,.24,.19),.11)]
     for s in SIDES:
@@ -355,7 +344,9 @@ def xalamander():
     m.parts.append(body)
     eyes(m, bvh, (.1,-.3,.31), .05, .055, aim=(.35,-1,.15))
     stroke(m, bvh, [(x*.1,-1,.225+.022*x*x) for x in [2*t-1 for t in lin(9)]], FRONT, .0055, H('2a1022'))
-    blush(m, bvh, (.14,-.3,.24), .025, colour='ff8a9a')
+    for s in SIDES:
+        dot(m,bvh,(s*.041,-.3,.267),FRONT,.008,'291933','Fur',aspect=.62)
+        tuft(m.part(),(s*.073,-.447,.24),(s*.25,0,-1),.027,.009,H('ffedcb'))
     # Glowing frilly gills (lava fronds).
     g = m.part('Glow', ao=0.)
     for s in SIDES:
@@ -386,6 +377,8 @@ def toadds():
     def col(p, n):
         c = mix(jade, deep, .65*sstep(.15,.9,n.z)*sstep(-.15,.1,p.y))
         c = mix(c, pale, sstep(-.1,-.55,n.y)*sstep(.31,.24,p.z)*sstep(.25,.17,abs(p.x)))   # throat
+        c = mix(c,H('165b5f'),sstep(.032,.01,abs(p.z-.391-.34*abs(p.x)))*sstep(.035,.117,abs(p.x)))
+        c = mix(c,H('c6eb63'),sstep(.061,.026,abs(p.x))*sstep(.41,.5,p.z))
         return mix(c, pale, sstep(-.4,-.8,n.z))
     elems = [egg((0,.06,.24),(.3,.27,.22)), egg((0,-.1,.34),(.27,.2,.16))]
     for s in SIDES:
@@ -398,7 +391,10 @@ def toadds():
     decal(m, bvh, (0,-1,.296), (0,0,.296), lambda x,y: sqrt((x/.022)**2+((y+.006)/.017)**2)-1, .04,
           H('ff8fa8'), lift=.002)
     stroke(m, bvh, [(x*.15,-1,.305+.03*x*x) for x in [2*t-1 for t in lin(9)]], FRONT, .006, H('1d3b2c'))
-    blush(m, bvh, (.17,-.1,.33), .028)
+    for s in SIDES:
+        dot(m,bvh,(s*.046,-.1,.37),FRONT,.009,'153343','Fur',aspect=.59)
+        stroke(m,bvh,[(s*x,0,z) for x,z in ((.051,.367),(.143,.366),(.206,.4))],
+               FRONT,.009,H('b9ef89'))
     # Die face on the back (five) and three-pips on each flank.
     loc, X, Y, Z = decal(m, bvh, (0,.08,.9), (0,.08,.2), lambda x,y: box_sdf(x,y,.075,.075)-.03, .16, die,
                          'Fur', .0015, up=BACK)
@@ -429,8 +425,11 @@ def ladybit():
     body, bvh = blob('LadybitBlob', elems, .006, 15000, col)
     m.parts.append(body)
     eyes(m, bvh, (.065,-.22,.3), .05, .062, aim=(.2,-1,0))
-    smile(m, bvh, (0,-.22,.235), .026, .022)
-    blush(m, bvh, (.105,-.22,.25), .022)
+    stroke(m,bvh,[(-.037,0,.236),(-.012,0,.227),(.017,0,.228),(.032,0,.241)],
+           FRONT,.0045,H('4e2046'))
+    for s in SIDES:
+        for i in range(2):
+            dot(m,bvh,(s*(.084+.019*i),-.22,.226+i*.005),FRONT,.008,'ff8674','Fur')
     # Binary spots: "1" bars and "0" rings over the wing cases.
     def spot(d, kind):
         d = V(d).normalized(); up = BACK if d.z > .9 else UP
@@ -466,8 +465,9 @@ def escargon():
     body, bvh = blob('EscargonBlob', elems, .006, 13000, col)
     m.parts.append(body)
     eyes(m, bvh, (.058,-.33,.365), .044, .054, aim=(.15,-1,0))
-    smile(m, bvh, (0,-.33,.292), .026, .022)
-    blush(m, bvh, (.092,-.33,.31), .02)
+    stroke(m,bvh,[(-.03,0,.291),(0,0,.298),(.03,0,.291)],FRONT,.004,H('483c7f'))
+    for i in range(3):
+        dot(m,bvh,(0,-.33,.398+i*.021),FRONT,.006+.002*i,teal)
     fur, g = m.part(), m.part('Glow', ao=0.)
     for s in SIDES:   # feelers with glowing tips
         path = catmull([(s*.045,-.35,.46),(s*.075,-.38,.56),(s*.11,-.4,.63)], 14)
@@ -481,8 +481,16 @@ def escargon():
         P.append(c0+u*.27*e+V((.05*(1-e),0,0))); U.append(u); R.append(.155*e)
     ts, _ = arclen(P)
     def scol(t, th, p):
-        return mix(teal, violet, sstep(0,.7,t))*(.82+.18*cos(th*2+t*9))
+        pearl = sstep(.54,.92,cos(th*3+t*32))
+        base = mix(teal, violet, sstep(0,.7,t))*(.82+.18*cos(th*2+t*9))
+        return mix(base,H('f4d2ff'),.75*pearl)
     loft(m.part(smooth=False), P, lambda t,th: (interp(ts,R,t)*cos(th), interp(ts,R,t)*sin(th)), 8, scol, U=U)
+    # Seat each pearl on the local cross-section of the spiral.
+    for i in range(12,82,8):
+        for s in SIDES:
+            rad = .019-.00012*i
+            ellipsoid(fur,P[i]+RIGHT*(s*R[i]),RIGHT,BACK,UP,rad,rad,rad,
+                      lambda x,y,z:gold if i%16==4 else H('b0fff6'),10,6)
     tube(g, [p+u*r*1.02 for p,u,r in zip(P,U,R)], lambda t: .0065*(1-.6*t), gold, 6)
     return m, crown(m,-.1,.16), .16, True
 
@@ -494,6 +502,8 @@ def primamba():
     hc, H0 = V((0,-.23,.9)), V((0,-.14,.86))
     def hcol(p, n):
         c = mix(sand, band, .45*sstep(.3,.9,n.z)*sstep(-.02,.06,(p-hc).y))
+        arch = p.z-.963+.28*abs(p.x)
+        c = mix(c,band,sstep(.038,.013,abs(arch)))
         return mix(c, cream, sstep(-.2,-.6,n.z))
     helems = [egg(hc,(.12,.14,.095)), egg(hc+V((0,-.1,-.015)),(.09,.085,.068)), ball(hc+V((0,.08,-.03)),.08)]
     for s in SIDES: helems.append(ball(hc+V((s*.05,-.05,.07)),.05))
@@ -522,7 +532,7 @@ def primamba():
     i0, i1 = len(coil)-1+int(len(neck)*.42), len(path)-3
     hp = [pts[i]+Us[i]*.02 for i in range(i0, i1)]
     def hsec(t, th):
-        return ((.19*sin(pi*min(t,1)**.8)**.7+.015)*cos(th), .028*sin(th))
+        return ((.265*sin(pi*min(t,1)**.8)**.7+.015)*cos(th), .028*sin(th))
     def hcolr(t, th, p):
         c = mix(mix(sand, band, sstep(.6,.85,cos(tau*t*4))), cream, sstep(.1,-.3,sin(th)))
         return mix(c, band, sstep(.78,.95,abs(cos(th))))
@@ -537,7 +547,8 @@ def primamba():
     eyes(m, hb, (.055,-.28,.93), .036, .028, aim=(.5,-1,.25))
     fur = m.part()
     for s in SIDES:
-        tuft(fur, (s*.03,-.39,.86), (0,-.25,-1), .05, .009, H('fffaf0'))
+        dot(m,hb,(s*.028,-.33,.9),FRONT,.007,'562334','Fur',aspect=1.5)
+        tuft(fur, (s*.046,-.404,.87), (0,-.25,-1), .068, .013, H('fffaf0'))
     tube(fur, [(0,-.41,.865),(0,-.45,.855),(0,-.49,.85)], lambda t: .006, red, 8)
     for s in SIDES:
         tube(fur, [V((0,-.49,.85)).lerp(V((s*.018,-.53,.855)),t) for t in lin(5)], lambda t: .005, red, 8, (0,.4))
@@ -553,6 +564,8 @@ def integribex():
     hc = V((0,-.36,1.0))
     def col(p, n):
         c = mix(snow, slate, sstep(.25,.75,n.z)*sstep(.62,.7,p.z)*sstep(-.3,-.15,p.y))   # saddle
+        bridge = abs(p.x)-.064-.032*sin(17*p.z)
+        c = mix(c,slate,sstep(.047,.012,abs(bridge))*sstep(-.29,-.46,p.y))
         c = mix(c, dusk, sstep(.36,.26,p.z))                                            # stockings
         return mix(c, hoof, sstep(.085,.06,p.z))
     elems = [egg((0,.05,.64),(.19,.36,.19)), ball((0,-.2,.66),.19), ball((0,.3,.66),.18),
@@ -603,13 +616,19 @@ def stochopus():
         d = (p-mc).normalized()
         sp = max(sstep(.975,.99,d.dot(s)) for s in spots)*max(sstep(.6,.66,p.z), sstep(-.4,-.2,n.y))
         c = mix(coral, deep, sp*sstep(.3,.5,p.z))                                 # random speckles
+        c = mix(c,H('973065'),sstep(.062,.019,abs(p.z-.498+.037*cos(19*p.x))))
         return mix(c, under, sstep(-.3,-.7,n.z)*sstep(.42,.3,p.z))
     elems = [egg(mc,(.31,.31,.35),pitch(-15)), egg((0,-.03,.44),(.3,.27,.22)), egg((0,0,.29),(.29,.29,.11))]
     body, bvh = blob('StochopusBlob', elems, .008, 15000, col)
     m.parts.append(body)
+    for s in SIDES:
+        stroke(m,bvh,[(s*x,0,z) for x,z in ((.043,.927),(.12,.816),(.177,.777))],
+               FRONT,.014,H('fa9f82'))
     eyes(m, bvh, (.11,-.03,.53), .076, .066, aim=(.25,-1,.05))
     stroke(m, bvh, [(x*.04,-1,.43+.012*x*x+.006*x) for x in [2*t-1 for t in lin(7)]], FRONT, .005, deep)
-    blush(m, bvh, (.17,-.03,.45), .03)
+    for s in SIDES:
+        for i in range(3):
+            dot(m,bvh,(s*(.12+i*.041),0,.439+i*.014),FRONT,.011-i*.001,gold,'Fur')
     tent, coins, g = m.part(), m.part(ao=.3), m.part('Glow', ao=0.)
     rr = lambda t: .068*(1-t)**.8+.01
     tcol = lambda t,th,p: mix(coral, under, sstep(-.2,-.7,cos(th)))
@@ -658,7 +677,7 @@ def pavonode():
                   egg((s*.08,-.02,.012),(.03,.06,.012))]
     body, bvh = blob('PavonodeBlob', elems, .007, 16000, col)
     m.parts.append(body)
-    eyes(m, bvh, (.058,-.17,1.055), .037, .037, aim=(.45,-1,0))
+    eyes(m, bvh, (.048,-.17,1.055), .039, .04, aim=(.21,-1,0))
     fur, g = m.part(), m.part('Glow', ao=0.)
     tuft(fur, (0,-.275,1.02), (0,-1,-.25), .065, .025, gold)
     for x in (-1,0,1):   # crest of node beads
@@ -709,7 +728,14 @@ def tessaleon():
         i = min(int(g), len(pal)-2)
         return mix(mix(pal[i], pal[i+1], g-i), edge, sstep(.8,.93,e))
     def col(p, n):
-        return mix(tile(p), belly, sstep(-.35,-.7,n.z)*sstep(.45,.3,p.z))
+        # Keep the tessellation on the back and tail. A band surrounds
+        # each turret eye and leaves clear space for the mouth.
+        orbit = ((abs(p.x)-.108)**2+(p.z-.55)**2)**.5
+        face = mix(pal[0],pal[1],sstep(.65,.39,p.z))
+        face = mix(face,edge,sstep(.092,.066,orbit))
+        face = mix(face,gem,sstep(.063,.048,orbit))
+        c = mix(face,tile(p),sstep(-.32,-.17,p.y))
+        return mix(c, belly, sstep(-.35,-.7,n.z)*sstep(.45,.3,p.z))
     hc = V((0,-.36,.5))
     elems = [egg((0,.05,.42),(.14,.32,.22)), egg(hc,(.14,.16,.135)), egg((0,-.26,.64),(.075,.13,.1),pitch(25)),
              egg((0,-.44,.43),(.11,.1,.07)), egg((0,-.2,.47),(.12,.1,.13))]
@@ -748,7 +774,8 @@ def zetaphinx():
         q = p-hc
         if q.length < .3 and p.z > .96:   # striped royal headcloth over the crown and behind the face
             cloth = max(sstep(.05,.09,q.z), sstep(-.1,-.04,q.y)*sstep(-.16,-.1,q.z))
-            c = mix(c, mix(lapis, gold, sstep(-.25,.25,cos(tau*p.z/.055))), cloth)
+            c = mix(c, mix(lapis, gold, sstep(.22,.72,cos(tau*p.z/.088))),
+                    cloth*sstep(-.62,-.51,p.y))
             c = mix(c, cream, sstep(1.1,.8,(q.x/.11)**2+((q.z+.1)/.08)**2)*sstep(-.15,-.2,q.y))
         return c
     elems = [egg((0,.25,.42),(.36,.6,.32)), ball((0,-.25,.58),.34), egg((0,.72,.4),(.38,.36,.33)),
@@ -798,11 +825,14 @@ def matrigon():
     scale_c, back, plate, grid, horn, horn_tip, web_in, web_out, ember = (H('2c2342'), H('1b1530'), H('d9a35a'),
         H('ff8a3d'), H('f3ead2'), H('d4a24a'), H('6e1c3a'), H('ff6a3d'), H('ffb347'))
     hc = V((0,-.95,2.1))
-    gl = lambda c: sstep(.86,.97,cos(tau*c/.19))
+    gl = lambda c: sstep(.8,.98,cos(tau*c/.213))
     def col(p, n):
         a = V((abs(n.x),abs(n.y),abs(n.z))); a = a/(a.x+a.y+a.z)
         g = a.x*max(gl(p.y),gl(p.z))+a.y*max(gl(p.x),gl(p.z))+a.z*max(gl(p.x),gl(p.y))   # matrix grid
-        c = mix(mix(scale_c, back, .6*sstep(.3,.9,n.z)), grid, .85*g)
+        c = mix(mix(scale_c, back, .6*sstep(.3,.9,n.z)), grid, .66*g*sstep(2.02,1.58,p.z)*sstep(.36,.86,p.z))
+        # Copper bridge plates separate the brow horns from the muzzle.
+        bridge = abs(p.x) - .053 - .035*cos(27*p.z)
+        c = mix(c,H('9f3d37'),sstep(.012,-.014,bridge)*sstep(2.024,2.18,p.z))
         under = max(sstep(-.35,-.7,n.z), sstep(-.5,-.8,n.y)*sstep(1.55,1.4,p.z)*sstep(.75,.85,p.z)*sstep(.3,.2,abs(p.x)))
         bands = mix(plate, H('a97436'), sstep(.6,.9,cos(tau*p.z/.085)))
         return mix(c, bands, under*sstep(.25,.4,p.z))
@@ -817,9 +847,26 @@ def matrigon():
                   cap((s*.36,.85,.3),(s*.36,.78,.1),.1), egg((s*.36,.7,.08),(.15,.22,.08))]
     body, bvh = blob('MatrigonBlob', elems, .016, 32000, col)
     m.parts.append(body)
-    eyes(m, bvh, (.12,-1.02,2.15), .058, .04, aim=(.55,-1,.12))
+    eyes(m, bvh, (.12,-1.02,2.15), .076, .052, aim=(.55,-1,.12))
     fur, horns, g = m.part(), m.part(), m.part('Glow', ao=0.)
     for s in SIDES:
+        # Stagger the armour down the neck. Each scute grows from the actual
+        # surface, with a copper bevel and a darker basal plate.
+        for row in range(7):
+            z = 1.91-.088*row
+            for col in range(3):
+                d = V((s,-.68+.72*col,0)).normalized()
+                p,n = skin(bvh,(0,-.851+.046*row,z+.026*(col%2)),d)
+                blade(fur,p-n*.025,n*.46+V((0,.63,-1)),.185,.08,.034,
+                      lambda t:mix(H('402447'),plate,sstep(.64,.89,t)),(0,1,.6),n=6)
+        # Hooked claws and segmented greaves anchor the heavy forequarters.
+        for y in (-.62,.7):
+            for toe in (-1,0,1):
+                tuft(horns,(s*.37+.095*toe,y-.109,.097),(.14*toe,-1,.24),
+                     .229-.038*abs(toe),.052,lambda t:mix(plate,horn,t),(0,0,-.12))
+        for k in range(4):
+            blade(fur,(s*.418,-.47,.74-.117*k),(s*.48,-.4,-1),.29,.138,.07,
+                  lambda t:mix(H('532038'),plate,sstep(.67,.8,t)),(0,1,0),n=6)
         loc, n = skin(bvh, (s*.05,-1.2,2.08), FRONT)
         ellipsoid(m.part('Eye', ao=.4), loc-n*.006, *basis(n), .022, .013, .012, lambda x,y,z: H('120d1e'))
         tuft(fur, (s*.08,-1.33,1.97), (0,-.2,-1), .06, .016, horn)
@@ -827,6 +874,19 @@ def matrigon():
         loft(horns, hp, lambda t,th: ((.06*(1-t)**.8+.006)*cos(th), (.06*(1-t)**.8+.006)*sin(th)), 12,
              lambda t,th,p: mix(horn, horn_tip, sstep(.3,1,t)))
         tuft(horns, (s*.18,-.98,2.05), (s,.8,.25), .17, .035, lambda t: mix(horn, horn_tip, t))
+    # Sawn tooth line and central ridge of overlapping copper scales.
+    stroke(m,bvh,[(x,-2,z) for x,z in ((-.16,2.0),(-.116,1.97),(-.053,1.982),
+           (0,1.97),(.053,1.982),(.116,1.97),(.16,2.0))],FRONT,.009,H('170b22'))
+    for i in range(4):
+        p,n = skin(bvh,(0,-1.03,2.112+.039*i),FRONT)
+        blade(horns,p-n*.012,n*.63+UP,.104+.028*i,.044+.009*i,.031,
+              lambda t:mix(H('8c3530'),plate,sstep(.25,.91,t)),RIGHT,8)
+    for s in SIDES:
+        for j in range(2):
+            p,n = skin(bvh,(s*(.113+.023*j),-1.11,1.976),FRONT)
+            tuft(horns,p-n*.003,(s*.17,-.29,-1),.072-.016*j,.014,horn)
+        stroke(m,bvh,[(s*x,-2,z) for x,z in ((.052,2.183),(.108,2.228),(.18,2.251))],
+               FRONT,.014,plate)
     # Matrix emblem on the chest: [ : : ].
     for sg in SIDES:
         stroke(m, bvh, [(sg*x,-2,1.2+y) for x,y in ((-.085,.13),(-.13,.13),(-.13,-.13),(-.085,-.13))], FRONT,
@@ -853,14 +913,16 @@ def matrigon():
     # Membrane wings on four fingers, the last panel joining the flank.
     for s in SIDES:
         S, E, W = V((s*.3,-.15,1.5)), V((s*.72,0,1.92)), V((s*1.0,.12,2.25))
-        tips = [V((s*1.55,.32,2.34)), V((s*1.65,.58,1.92)), V((s*1.5,.85,1.48)), V((s*1.1,.95,1.15))]
+        tips = [V((s*1.98,.32,2.57)), V((s*2.15,.58,1.97)), V((s*1.88,.85,1.38)), V((s*1.21,.95,1.07))]
         tube(fur, catmull([S,E,W], 20), lambda t: .075-.03*t, scale_c, 10)
         fingers = []
         for tip in tips:
             f = catmull([W, W.lerp(tip,.5)+V((0,-.05,.06)), tip], 16)
             tube(fur, f, lambda t: .035*(1-t)+.008, scale_c, 8, (0,.15))
             fingers.append(f)
-        wc = lambda u, v: mix(web_in, web_out, sstep(.25,1,v)*.85+.15*u)
+        def wc(u,v):
+            c = mix(web_in, web_out, sstep(.13,.89,v)*.88)
+            return mix(c,scale_c,.82*sstep(.76,.94,u+.067*cos(tau*v)))
         for a, b in zip(fingers, fingers[1:]): web(m, a, b, wc)
         web(m, fingers[-1], [W, E, S, V((s*.3,.6,1.22))], wc)
         tuft(fur, W, (s*.3,-.6,.6), .14, .03, horn)
@@ -872,19 +934,33 @@ def bellugauss():
     m = Monster('Bellugauss')
     white, sky, lav, gold, cyan, line = H('f5f8ff'), H('c6d8f6'), H('e3defc'), H('ffd86b'), H('7ff6ff'), H('6b7fb8')
     def col(p, n):
-        return mix(mix(white, sky, .55*sstep(.35,.95,n.z)), lav, .6*sstep(-.3,-.8,n.z))
+        # Indigo dorsal mantle breaking into pale waves above the eyes.
+        edge = 1.28+.12*cos(4*p.y)+.045*sin(10*p.y)+.19*sstep(-.55,-1.1,p.y)
+        sea = mix(H('252552'),H('398cbd'),sstep(.22,0,p.z-edge))
+        base = mix(white,lav,.8*sstep(-.3,-.8,n.z))
+        return mix(base,sea,sstep(-.024,.024,p.z-edge))
     elems = [ball((0,-.95,1.3),.42), egg((0,-1.3,1.12),(.22,.15,.13)), egg((0,-.75,1.16),(.45,.4,.43)),
              egg((0,-.1,1.15),(.56,.85,.52)), egg((0,.75,1.17),(.3,.45,.27)), cap((0,1.0,1.18),(0,1.38,1.22),.12)]
     body, bvh = blob('BellugaussBlob', elems, .014, 26000, col)
     m.parts.append(body)
-    eyes(m, bvh, (.22,-1.05,1.24), .07, .078, aim=(.5,-1,0))
+    eyes(m, bvh, (.211,-1.05,1.24), .092, .089, aim=(.5,-1,0))
     stroke(m, bvh, [(x*.24,-2,1.05+.05*x*x) for x in [2*t-1 for t in lin(9)]], FRONT, .011, line)
-    blush(m, bvh, (.3,-1.0,1.1), .045, aim=(.6,-1,0))
     fur, g = m.part(), m.part('Glow', ao=0.)
     fin = lambda t: mix(white, mix(sky, gold, sstep(.8,1,t)), sstep(.3,1,t))
     for s in SIDES:
+        # Ventral pleats follow the throat. Large layered flippers sweep aft.
+        for k in range(1,6):
+            pts = []
+            for t in lin(22):
+                p,n = skin(bvh,(0,-.94+1.49*t,1.18),(s*k*.21,0,-1))
+                pts.append(p+n*.003)
+            tube(fur,pts,lambda t:.009,line,6,(.14,.14))
+        for k in range(4):
+            blade(fur,(s*.38,-.46+k*.12,1.06),(s,.65,-.52),1.31-k*.19,.153,.058,
+                  lambda t:mix(H('273c87'),cyan,sstep(.52,.96,t)),(0,1,0),
+                  bend=(0,.34,.31))
         blade(fur, (s*.42,-.55,.95), (s*.8,.35,-.45), .5, .19, .04, fin, (0,1,0), bend=(0,.06,0))
-        blade(fur, (s*.04,1.36,1.22), (s,.55,.08), .5, .23, .045, fin, (0,1,0), bend=(0,.12,0))
+        blade(fur, (s*.04,1.36,1.22), (s,.55,.08), .93, .3, .075, fin, (0,1,0), bend=(0,.28,.16))
     for k in range(5):
         tuft(fur, (0,-.3+k*.18,1.64-.02*k), (0,.5,1), .06, .035, sky)
     # Gaussian arc above the back, pearls at the mean and at one and two sigma.
@@ -912,6 +988,9 @@ def icosacorn():
         c = mix(coat, mist, .5*sstep(.2,-.6,n.z))
         c = mix(c, mix(cyan, violet, .5+.5*n.y), .16*sstep(.3,1,abs(n.x)))   # prismatic sheen
         c = mix(c, peri, sstep(.75,.35,p.z))
+        c = mix(c,H('6d60b1'),sstep(.42,.21,p.z))
+        saddle = p.z-1.28+.13*cos(3*p.y)
+        c = mix(c,H('715aba'),sstep(-.042,.17,saddle)*sstep(-.4,-.05,p.y))
         q = p-hc
         c = mix(c, muzzle, sstep(1.1,.8,(q.x/.1)**2+((q.z+.11)/.09)**2)*sstep(-.12,-.2,q.y))
         return mix(c, hoof, sstep(.13,.1,p.z))
@@ -925,7 +1004,7 @@ def icosacorn():
                       egg((s*.16,y+(0 if hind else .04),1.0),(.13,.24 if hind else .2,.28))]
     body, bvh = blob('IcosacornBlob', elems, .014, 30000, col)
     m.parts.append(body)
-    eyes(m, bvh, (.08,-.86,2.0), .05, .046, aim=(.6,-1,.1))
+    eyes(m, bvh, (.077,-.86,2.0), .064, .059, aim=(.6,-1,.1))
     fur, crystal, g = m.part(), m.part('Eye', smooth=False, ao=.3), m.part('Glow', ao=0.)
     for s in SIDES:
         loc, n = skin(bvh, (s*.045,-1.03,1.8), FRONT)

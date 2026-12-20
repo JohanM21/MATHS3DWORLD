@@ -14,6 +14,8 @@ extends Node3D
 @export var spots: Array[Vector2] = [Vector2(-1.5,-3.), Vector2(1.6,-2.6), Vector2(-3.6,-1.2)]
 ## Display scale per monster (the small ones are enlarged to stand out of the tall meadow grass).
 @export var sizes: Array[float] = [1.5, 1.3, 1.]
+## Sunvale shows the same sizes as the wild encounters.
+@export var use_field_sizes := false
 ## Hover bob amplitude per monster (m); 0 = stays on the ground and only breathes.
 @export var hover: Array[float] = [0., 0., .12]
 @export var player_path: NodePath = ^"../Player"
@@ -52,12 +54,18 @@ func _ready() -> void:
 		var eye := Vector3(viewer.x, body.global_position.y, viewer.z)
 		body.look_at(eye, Vector3.UP, true)
 		var k: float = sizes[i] if i < sizes.size() else 1.
+		if use_field_sizes:
+			k = get_node("../MathField").species_scale(scene)
+			# Turn long tails away from the portal lane at the hilltop.
+			if k > 3.0:
+				body.look_at(Vector3(player.global_position.x,eye.y,player.global_position.z),Vector3.UP,true)
 		body.scale = Vector3.ONE*k
 		var reach := 0.5
 		for node in body.find_children("*", "MeshInstance3D", true, false):
 			var mi := node as MeshInstance3D
 			var box := mi.get_aabb()
-			reach = maxf(reach, maxf(box.size.x, box.size.z)*.5*k)
+			var extent := box.position.abs().max(box.end.abs())
+			reach = maxf(reach, maxf(extent.x, extent.z)*k)
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 			for s in mi.mesh.get_surface_count():
 				var src := mi.mesh.surface_get_material(s)
@@ -72,12 +80,12 @@ func _ready() -> void:
 
 ## True when point lies on a showcased monster (same interface as the Sunvale dungeons),
 ## so a maths field can keep its cards from spawning inside the lineup.
-func blocks_encounter(point: Vector3) -> bool:
+func blocks_encounter(point: Vector3, extra := 0.0) -> bool:
 	if not _placed:
 		return true   # lineup not stood up yet: the field simply retries a moment later
 	for i in _bodies.size():
 		var d := _bodies[i].global_position - point
-		if Vector2(d.x, d.z).length() < _reach[i] + clearance:
+		if Vector2(d.x, d.z).length() < _reach[i] + clearance + extra:
 			return true
 	return false
 
@@ -109,25 +117,6 @@ func _ground(p: Vector3, player: Node3D) -> Vector3:
 	return p
 
 
-# Godot materials for the Blender slots (vertex colour 'Col' = albedo with baked AO).
+# Field and showcase share the same palette and lighting.
 func _materials() -> Dictionary:
-	var fur := StandardMaterial3D.new()
-	fur.vertex_color_use_as_albedo = true
-	fur.roughness = .72
-	fur.rim_enabled = true      # soft fuzzy edge light, reads as fur
-	fur.rim = .15
-	fur.rim_tint = .6
-	var eye := StandardMaterial3D.new()
-	eye.vertex_color_use_as_albedo = true
-	eye.roughness = .06
-	eye.metallic_specular = .9
-	eye.clearcoat_enabled = true
-	eye.clearcoat_roughness = .02
-	var glow := StandardMaterial3D.new()
-	glow.vertex_color_use_as_albedo = true
-	glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	glow.albedo_color = Color(1.35,1.35,1.35)   # HDR so the marks stay bright under tonemapping
-	# Godot's glTF importer stores vertex colours in sRGB: decode them, or every colour washes out.
-	for m in [fur, eye, glow]:
-		m.vertex_color_is_srgb = true
-	return {"MonsterFur": fur, "MonsterEye": eye, "MonsterGlow": glow}
+	return preload("res://scripts/region/monster_materials.gd").create()

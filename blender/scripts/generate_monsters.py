@@ -87,6 +87,37 @@ def blob(name, elems, res, target, col):
     part = Part()
     for v in me2.vertices: part.add(v.co, col(v.co, v.normal))
     part.f = [tuple(p.vertices) for p in me2.polygons]
+    # Sample the original paint function along high-contrast boundaries.
+    # Split shared edges once, including the neighbouring triangles, so a
+    # cheek patch stays smooth without subdividing the whole animal.
+    normals = [v.normal.copy() for v in me2.vertices]
+    mids = {}
+    for edge in me2.edges:
+        i,j = edge.vertices
+        if (part.c[i]-part.c[j]).length_squared < .064:
+            continue
+        mid = (part.v[i]+part.v[j])*.5
+        normal = (normals[i]+normals[j]).normalized()
+        mids[min(i,j),max(i,j)] = part.add(mid, col(mid,normal))
+    if mids:
+        faces = []
+        for face in part.f:
+            # Decimation may preserve a quad. Fan-split it before edge refinement.
+            for k in range(1,len(face)-1):
+                a,b,c = face[0],face[k],face[k+1]
+                ab,bc,ca = [mids.get((min(i,j),max(i,j))) for i,j in ((a,b),(b,c),(c,a))]
+                if not (ab or bc or ca):
+                    faces.append((a,b,c))
+                    continue
+                while not ab or (ca and not bc):
+                    a,b,c,ab,bc,ca = b,c,a,bc,ca,ab
+                if ca:
+                    faces.extend([(a,ab,ca),(ab,b,bc),(ca,bc,c),(ab,bc,ca)])
+                elif bc:
+                    faces.extend([(a,ab,c),(ab,b,bc),(ab,bc,c)])
+                else:
+                    faces.extend([(a,ab,c),(ab,b,c)])
+        part.f = faces
     bpy.data.meshes.remove(me2)
     return part, BVHTree.FromPolygons(part.v, part.f)
 
@@ -239,18 +270,18 @@ def eye(m, bvh, origin, target, rx, ry, rz, iris, up=V((0,0,1)), glints=((-.36,.
 # radii, pupil radii, sclera, iris shadow, iris light, lash weight (half-eye units).
 # Module level so other creature scripts (generate_kingdom_species.py) can add their own.
 EYE_STYLES = {
-    'Fractox':   (.59,.54,.85,-.13,.53,1.08,.145,.83,'fff3d4','9c3618','ffc338',.20),
-    'Emberlynx': (.87,.12,.87,-.08,.54,1.09,.21,.65,'fff4d8','046282','50ebff',.27),
+    'Fractox':   (.48,.62,.94,-.17,.57,1.08,.18,.89,'fff3d4','9c3618','ffc338',.20),
+    'Emberlynx': (.68,.38,.96,-.13,.61,1.09,.16,.78,'fff4d8','046282','50ebff',.27),
     'Solstag':   (.18,.71,.64,-.10,.72,.89,.52,.155,'fff2c8','a55217','ffd665',.16),
     'Vespera':   (.38,.83,.97,-.07,.91,1.05,.26,.62,'281036','c53a44','ffcd55',.23),
-    'Iceray':    (.15,.45,.54,0,1,1,.28,.32,'143463','18bded','afffff',.14),
-    'Peapod':    (.0,1.,1.,0,.79,.82,.59,.63,'f9d55f','173f45','36907a',.105),
+    'Iceray':    (.24,.68,.74,-.08,.81,1,.25,.57,'143463','18bded','afffff',.14),
+    'Peapod':    (.06,.8,.93,-.12,.8,1,.48,.54,'f9d55f','173f45','36907a',.105),
     'Budbun':    (-.14,1.,.91,-.16,.68,.94,.41,.69,'fff6ec','702550','fa7892',.16),
     'Infinitail':(.47,.38,.72,-.14,.47,1.05,.145,.88,'cefaff','0c6591','21f6da',.21),
 }
 EYE_FLICK = {'Fractox','Solstag','Infinitail'}   # softer lid arch + winged outer lash
 EYE_SLIT = {'Fractox','Infinitail'}              # pupil tapers to a point (cat / dragon)
-EYE_SHINE = {'Budbun','Peapod','Vespera'}        # small round catch-light
+EYE_SHINE = {'Budbun','Peapod','Vespera','Escargon','Cactorial','Bellugauss'}
 
 def portrait_eye(m,bvh,origin,target,rx,ry,outer,up=V((0,0,1))):
     """Paint the eye directly on the face. X always travels toward the temple."""
@@ -259,46 +290,71 @@ def portrait_eye(m,bvh,origin,target,rx,ry,outer,up=V((0,0,1))):
     side = 1 if X.dot(outer)>0 else -1
     X *= side
     tilt,high,low,cx,iw,ih,pw,ph,white,shade,light,weight = EYE_STYLES[m.name]
+    name = m.name
     ink = H('100e21')
+    # A smaller opening leaves room for the bony orbit on a mature face.
+    brow = {'Matrigon':'712838','Primamba':'b57635','Integribex':'73819d',
+            'Solstag':'344775','Emberlynx':'441626','Fractox':'55337e',
+            'Limguin':'333764','Stochopus':'b12e66','Infinitail':'d79543',
+            'Zetaphinx':'244577','Xalamander':'6e3355'}
+    if name in brow:
+        ry *= .98
+    if name in ('Bellugauss','Cactorial','Escargon','Peapod'):
+        rx *= .92
+        ry *= .9
     # Reuse the unlit vertex-colour slot to keep graphic shapes readable in shade.
     paint = m.part('Glow',closed=False,ao=0.)
     def lids(x):
         arch = sqrt(max(0,1-x*x))
         if m.name in EYE_FLICK:
             arch = (1-x*x)**.81
-        if m.name == 'Emberlynx':
-            arch = min((1+x)*.96,(1-x)*3.25)
+        if name in ('Emberlynx','Primamba','Matrigon','Limguin','Xalamander'):
+            # A cut inner corner and a rounded sweep to the temple.
+            arch = min((1+x)*1.22,(1-x)*2.55,1.05-.23*x*x)
+            return tilt*x-low*arch, tilt*x+high*arch*(1+.25*x)
+        if name in ('Ladybit','Iceray','Icosacorn'):
+            arch = min(1.,(1-abs(x))*1.65)
+        if name in ('Stochopus','Escargon','Integribex'):
+            return tilt*x-low*arch, tilt*x+high*min(1,4*(1-abs(x)))
+        if name == 'Bellugauss':
+            return tilt*x-.63*arch, tilt*x+.27*arch**2
         if m.name == 'Vespera':
             return tilt*x-low*arch, min(.42+.64*x,high*arch+.38*x)
         return tilt*x-low*arch,tilt*x+high*arch
     def point(x,y):
         q = loc+X*(rx*x)+Y*(ry*y)
-        return onto(bvh,q,Z,max(.0018,rx*.04))
+        # A low convex cornea that meets the skin at both corners.
+        bulge = max(0,1-x*x-y*y*.83)
+        return onto(bvh,q,Z,max(.0018,rx*.04)) + Z*(rx*.092*bulge)
     # Separate colour boundaries keep the ink crisp. Collapse clipped columns
     # to one vertex so the hidden portions of the iris produce no triangles.
-    def strip(xs,edges,colour):
+    def strip(xs,edges,colour,steps=4):
         last = None
         for x in xs:
             a,b = edges(x)
             row = []
-            for v in (lin(4) if b-a>1e-6 else [0.]):
+            for v in (lin(steps) if b-a>1e-6 else [0.]):
                 y = a+(b-a)*v
                 row.append(paint.add(point(x,y),colour(x,y,v)))
             if len(row)==1:
-                row *= 4
+                row *= steps
             if last:
                 for j in range(len(row)-1):
                     face = tuple(dict.fromkeys((last[j],row[j],row[j+1],last[j+1])))
                     if len(face)>2:
                         paint.f.append(face if side>0 else face[::-1])
             last = row
-    xs = [-cos(pi*t) for t in lin(45)]
+    # Include pupil and iris tangencies exactly for smooth clipped edges.
+    xs = sorted(set([-cos(pi*t) for t in lin(41)]+
+                    [cx+w*s for w in (pw,iw) for s in (-1,1) if abs(cx+w*s)<1]))
     def boundary(x,w,h):
         a,b = lids(x)
         u = (x-cx)/w
         extent = h*sqrt(max(0,1-u*u))
-        if m.name=='Iceray':
+        if name in ('Iceray','Icosacorn') or (name=='Vespera' and w==pw):
             extent = h*max(0,1-abs(u))
+        if name in ('Solstag','Toadds','Stochopus','Integribex') and w==pw:
+            extent = h*max(0,1-u**6)**.25
         if m.name in EYE_SLIT and w==pw:
             extent = h*max(0,1-abs(u))**.75
         return min(b,max(a,-extent)),max(a,min(b,extent))
@@ -307,20 +363,58 @@ def portrait_eye(m,bvh,origin,target,rx,ry,outer,up=V((0,0,1))):
         ia,ib = boundary(x,iw,ih)
         pa,pb = boundary(x,pw,ph)
         return a,ia,pa,pb,ib,b
-    sclera = lambda x,y,t: mix(H(white),H('706480'),.28*sstep(.0,.8,y))
-    iris = lambda x,y,t: mix(H(shade),H(light),sstep(.36,-.5,y))
+    white,shade,light = map(H,(white,shade,light))
+    sclera = lambda x,y,t: mix(white,H('706480'),.28*sstep(.0,.8,y))
+    def iris(x,y,t):
+        u,v = (x-cx)/iw,y/ih
+        r = sqrt(u*u+v*v)
+        c = mix(shade,light,sstep(.46,-.45,y))
+        if name in ('Tessaleon','Vespera','Toadds','Ladybit'):
+            c = mix(c,light,sstep(.13,.035,abs(r-.66)))
+        if name in ('Iceray','Zetaphinx','Matrigon','Infinitail'):
+            c = mix(c,light,.36)
+        # Refracted arc along the bottom, inked limbus and upper lid shadow.
+        _,b = lids(x)
+        bloom = sstep(.18,.02,abs(r-.67))*sstep(.04,-.43,y)
+        c = mix(c,mix(light,WHITE,.55),.88*bloom)
+        c = mix(c,ink,.44*sstep(.32,.02,b-y))
+        return mix(c,ink,.8*sstep(.78,.97,r))
+    def pupil(x,y,t):
+        return mix(ink,shade,.34*sstep(-.17,.29,y))
     black = lambda x,y,t: ink
-    for j,col in enumerate((sclera,iris,black,iris,sclera)):
-        strip(xs,lambda x:bands(x)[j:j+2],col)
-    strip(xs,lambda x:(lids(x)[0]-weight*.58,lids(x)[0]),black)
+    for j,col in enumerate((sclera,iris,pupil,iris,sclera)):
+        strip(xs,lambda x:bands(x)[j:j+2],col,7 if j in (1,3) else 4)
+    strip(xs,lambda x:(lids(x)[0]-weight*(.27+.35*x*x),lids(x)[0]),black)
     strip(xs,lambda x:(lids(x)[1],lids(x)[1]+weight*(1+.42*x)),black)
     if m.name in EYE_FLICK:
         strip([1+.3*t for t in lin(10)],
               lambda x:(tilt+(x-1)*1.4,tilt+weight*1.42+(x-1)*(1.4-weight*1.42/.3)),black)
-    if m.name in EYE_SHINE:
-        p = point(cx-.24*side,.29)
-        ellipsoid(m.part('Glow',ao=0.),p,X*side,Y,Z,rx*.135,rx*.117,rx*.04,
-                  lambda x,y,z:WHITE,12,6)
+    if name in brow:
+        # A tapered ridge projects above the painted lid and catches side light.
+        crest = [point(x,lids(x)[1]+weight+.15) for x in [-.96+1.95*t for t in lin(18)]]
+        tube(m.part(),crest,lambda t:ry*(.058+.104*sin(pi*t)),
+             lambda t:mix(H(brow[name]),ink,.45*t),8,(.22,.35))
+    if name in ('Zetaphinx','Pavonode','Budbun','Icosacorn'):
+        for i in range(2):
+            x = .68+i*.16
+            start = lids(x)[1]+weight*.5
+            tube(paint,[point(x+t*.29,start+t*(.57-i*.12)) for t in lin(8)],
+                 lambda t:ry*.105*(1-t),ink,6)
+    # Catchlights follow the visible opening even on a half-closed lid.
+    # Squarer glints for faceted eyes, reflected colour for the lower fleck.
+    bright = name in EYE_SHINE
+    for j in range(2 if bright else 1):
+        x = cx + side*iw*(.34 if j else -.26)
+        a,b = lids(x)
+        y = a+(b-a)*(.22 if j else .72)
+        if name=='Vespera' and not j:
+            y = .146
+        r = min(rx*(.081 if j else .166 if bright else .105), ry*(b-a)*.16)
+        p = point(x,y)+Z*rx*.012
+        color = mix(light,WHITE,.56) if j else WHITE
+        facets = 4 if name in ('Ladybit','Iceray','Icosacorn','Tessaleon') else 14
+        ellipsoid(m.part('Glow',ao=0.),p,X*side,Y,Z,r,r*(1.12 if bright else .77),r*.36,
+                  lambda x,y,z:color,facets,6)
 
 def decal(m, bvh, origin, target, sdf, ext, color, mat='Fur', lift=.0012, up=V((0,0,1)),
           centre=(0.,0.), n=72, rings=6):
@@ -384,6 +478,9 @@ def material(kind):
     return m
 
 def assemble(m, anchor, ao_dist, ground=True):
+    # Finish before AO so the new layers cast contact shadows on the coat.
+    from monster_details import finish
+    finish(m)
     verts, faces, cols, mats, smooth, closed, aow = [], [], [], [], [], [], []
     for p in m.parts:
         o = len(verts); verts += p.v; cols += p.c; aow += [p.ao]*len(p.v)
@@ -391,6 +488,7 @@ def assemble(m, anchor, ao_dist, ground=True):
             faces.append(tuple(i+o for i in f)); mats.append(MATS.index(p.mat))
             smooth.append(p.smooth); closed.append(p.closed)
     anchor = V(anchor)
+    anchor.z = max(anchor.z, max(v.z for v in verts) + .15)
     if ground:   # rest the lowest point of the creature on z = 0
         dz = min(v.z for v in m.parts[0].v)
         verts = [v-V((0,0,dz)) for v in verts]; anchor.z -= dz
@@ -459,10 +557,16 @@ def plusling():
     body, bvh = blob('PluslingBlob', elems, .006, 14000, col)
     m.parts.append(body)
 
+    # Sweep each cheek into a curl with two short brow marks.
+    for s in (-1,1):
+        brow = [V((s*(.074+.059*t),-1,.46+.014*sin(pi*t)-.008*t)) for t in lin(12)]
+        tube(m.part(),stick(bvh,brow,lambda p:V((p.x,0,p.z)),.002),lambda t:.006,
+             H('306796'),8,(.4,.4))
     # Big glossy night-sky eyes with a cyan glow pooling at the bottom.
-    iris = iris_fn(navy, H('2b3870'), H('46d2ea'), navy, ring=H('7be6f4'))
+    iris = iris_fn(navy, H('2b3870'), H('46d2ea'), navy, size=.44, slit=.84, ring=H('7be6f4'))
     for s in (1,-1):
-        eye(m, bvh, (s*.105,-1,.365), (s*.105,0,.365), .064, .082, .032, iris)
+        eye(m, bvh, (s*.105,-1,.365), (s*.105,0,.365), .052, .072, .029, iris,
+            glints=((-.3,.38,.235),(.29,-.39,.102)))
         decal(m, bvh, (s*.62,-.9,.265), (0,0,.285), plus_sdf(.024,.0085,.003), .05, H('ff94b0'))
     # Open smile with a tongue.
     mouth = lambda x,y: max(sqrt((x/.032)**2+((y-.006)/.028)**2)-1, y-.006)
@@ -792,6 +896,7 @@ def preview(folder, made):
 
 
 if __name__ == '__main__':
+    sys.path.insert(0, str(Path(__file__).parent))
     bpy.ops.wm.read_factory_settings(use_empty=True)
     only = ARGV[ARGV.index('--only')+1].split(',') if '--only' in ARGV else ['plusling','fractox','infinitail']
     made = {}

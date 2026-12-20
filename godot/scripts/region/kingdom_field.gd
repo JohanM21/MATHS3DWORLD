@@ -4,42 +4,43 @@ extends "res://scripts/math/math_field.gd"
 
 # Scene, tier, scale, hover amplitude and home realm (sunvale.gd region_at: 0 arithmetic,
 # 1 number theory, 2 analysis, 3 algebra, 4 probability, 5 discrete maths, 6 geometry).
-# Every realm has weak, medium and legendary natives.
+# Scale follows each silhouette. Keep small ground dwellers above the grass
+# and leave space for the card above each guardian's tallest ornament.
 const SPECIES := [
-	[preload("res://assets/models/monsters/plusling.glb"), 1, 1.48, 0.0, 0],
-	[preload("res://assets/models/monsters/fractox.glb"), 2, 1.38, 0.0, 0],
-	[preload("res://assets/models/monsters/infinitail.glb"), 3, 1.35, 0.14, 0],
-	[preload("res://assets/models/monsters/budbun.glb"), 1, 1.15, 0.0, 5],
-	[preload("res://assets/models/monsters/emberlynx.glb"), 2, 1.32, 0.0, 3],
-	[preload("res://assets/models/monsters/iceray.glb"), 2, 1.45, 0.13, 2],
-	[preload("res://assets/models/monsters/peapod.glb"), 1, 1.35, 0.0, 0],
-	[preload("res://assets/models/monsters/solstag.glb"), 3, 1.42, 0.0, 2],
-	[preload("res://assets/models/monsters/vespera.glb"), 3, 1.38, 0.16, 5],
-	[preload("res://assets/models/monsters/morello.glb"), 1, 0.92, 0.0, 6],
-	[preload("res://assets/models/monsters/brineclaw.glb"), 2, 1.12, 0.0, 4],
-	[preload("res://assets/models/monsters/monolith.glb"), 3, 1.48, 0.12, 1],
-	[preload("res://assets/models/monsters/nectara.glb"), 1, 0.86, 0.095, 5],
-	[preload("res://assets/models/monsters/voltusk.glb"), 2, 1.28, 0.0, 1],
-	[preload("res://assets/models/monsters/medusol.glb"), 1, 0.88, 0.09, 4],
-	[preload("res://assets/models/monsters/citadillo.glb"), 2, 1.02, 0.0, 6],
-	[preload("res://assets/models/monsters/pyrewing.glb"), 3, 1.23, 0.0, 3],
+	[preload("res://assets/models/monsters/plusling.glb"), 1, 1.08, 0.0, 0],
+	[preload("res://assets/models/monsters/fractox.glb"), 2, 1.34, 0.0, 0],
+	[preload("res://assets/models/monsters/infinitail.glb"), 3, 3.58, 0.14, 0],
+	[preload("res://assets/models/monsters/budbun.glb"), 1, 0.93, 0.0, 5],
+	[preload("res://assets/models/monsters/emberlynx.glb"), 2, 1.84, 0.0, 3],
+	[preload("res://assets/models/monsters/iceray.glb"), 2, 1.65, 0.13, 2],
+	[preload("res://assets/models/monsters/peapod.glb"), 1, 0.91, 0.0, 0],
+	[preload("res://assets/models/monsters/solstag.glb"), 3, 2.86, 0.0, 2],
+	[preload("res://assets/models/monsters/vespera.glb"), 3, 2.08, 0.16, 5],
+	[preload("res://assets/models/monsters/morello.glb"), 1, 0.81, 0.0, 6],
+	[preload("res://assets/models/monsters/brineclaw.glb"), 2, 1.21, 0.0, 4],
+	[preload("res://assets/models/monsters/monolith.glb"), 3, 3.94, 0.12, 1],
+	[preload("res://assets/models/monsters/nectara.glb"), 1, 0.59, 0.095, 5],
+	[preload("res://assets/models/monsters/voltusk.glb"), 2, 2.02, 0.0, 1],
+	[preload("res://assets/models/monsters/medusol.glb"), 1, 0.56, 0.09, 4],
+	[preload("res://assets/models/monsters/citadillo.glb"), 2, 1.75, 0.0, 6],
+	[preload("res://assets/models/monsters/pyrewing.glb"), 3, 2.48, 0.0, 3],
 	# Pokemon / Pal style species from blender/scripts/generate_kingdom_species.py.
-	[preload("res://assets/models/monsters/minuck.glb"), 1, 1.35, 0.0, 0],
-	[preload("res://assets/models/monsters/cactorial.glb"), 1, 1.3, 0.0, 1],
-	[preload("res://assets/models/monsters/limguin.glb"), 1, 1.25, 0.0, 2],
-	[preload("res://assets/models/monsters/xalamander.glb"), 1, 1.45, 0.0, 3],
-	[preload("res://assets/models/monsters/toadds.glb"), 1, 1.35, 0.0, 4],
-	[preload("res://assets/models/monsters/ladybit.glb"), 1, 1.3, 0.0, 5],
-	[preload("res://assets/models/monsters/escargon.glb"), 1, 1.3, 0.0, 6],
-	[preload("res://assets/models/monsters/primamba.glb"), 2, 1.3, 0.0, 1],
-	[preload("res://assets/models/monsters/integribex.glb"), 2, 1.2, 0.0, 2],
-	[preload("res://assets/models/monsters/stochopus.glb"), 2, 1.2, 0.0, 4],
-	[preload("res://assets/models/monsters/pavonode.glb"), 2, 1.1, 0.0, 5],
-	[preload("res://assets/models/monsters/tessaleon.glb"), 2, 1.35, 0.0, 6],
-	[preload("res://assets/models/monsters/zetaphinx.glb"), 3, 1.25, 0.0, 1],
-	[preload("res://assets/models/monsters/matrigon.glb"), 3, 1.1, 0.0, 3],
-	[preload("res://assets/models/monsters/bellugauss.glb"), 3, 1.05, 0.14, 4],
-	[preload("res://assets/models/monsters/icosacorn.glb"), 3, 1.0, 0.0, 6],
+	[preload("res://assets/models/monsters/minuck.glb"), 1, 1.03, 0.0, 0],
+	[preload("res://assets/models/monsters/cactorial.glb"), 1, 1.12, 0.0, 1],
+	[preload("res://assets/models/monsters/limguin.glb"), 1, 1.04, 0.0, 2],
+	[preload("res://assets/models/monsters/xalamander.glb"), 1, 1.51, 0.0, 3],
+	[preload("res://assets/models/monsters/toadds.glb"), 1, 1.19, 0.0, 4],
+	[preload("res://assets/models/monsters/ladybit.glb"), 1, 0.97, 0.0, 5],
+	[preload("res://assets/models/monsters/escargon.glb"), 1, 1.07, 0.0, 6],
+	[preload("res://assets/models/monsters/primamba.glb"), 2, 1.91, 0.0, 1],
+	[preload("res://assets/models/monsters/integribex.glb"), 2, 1.79, 0.0, 2],
+	[preload("res://assets/models/monsters/stochopus.glb"), 2, 1.42, 0.0, 4],
+	[preload("res://assets/models/monsters/pavonode.glb"), 2, 1.24, 0.0, 5],
+	[preload("res://assets/models/monsters/tessaleon.glb"), 2, 1.43, 0.0, 6],
+	[preload("res://assets/models/monsters/zetaphinx.glb"), 3, 2.53, 0.0, 1],
+	[preload("res://assets/models/monsters/matrigon.glb"), 3, 3.58, 0.0, 3],
+	[preload("res://assets/models/monsters/bellugauss.glb"), 3, 3.22, 0.14, 4],
+	[preload("res://assets/models/monsters/icosacorn.glb"), 3, 2.13, 0.0, 6],
 ]
 ## Chance that a weak or medium creature is a visitor from another realm instead of
 ## one of this realm's natives (legendaries never leave home). tier_weights sets how
@@ -73,6 +74,36 @@ var _subjects := [null,preload("res://scripts/math/number_theory_problems.gd").n
 	preload("res://scripts/math/probability_problems.gd").new(),preload("res://scripts/math/discrete_problems.gd").new(),
 	preload("res://scripts/math/geometry_problems.gd").new()]
 var _region := 0
+var _bounds := {}
+
+
+func species_scale(scene: PackedScene) -> float:
+	for entry in SPECIES:
+		if entry[0] == scene:
+			return entry[2]
+	return 1.0
+
+
+# Read each imported mesh once. Its origin is between the feet, so a long
+# tail can sweep much farther than half the length of the bounding box.
+func _footprint(kind: int) -> float:
+	if not _bounds.has(kind):
+		var model: Node3D = SPECIES[kind][0].instantiate()
+		var mesh: MeshInstance3D = model.find_children("*","MeshInstance3D",true,false)[0]
+		var box := mesh.get_aabb()
+		_bounds[kind] = AABB(box.position * SPECIES[kind][2],box.size * SPECIES[kind][2])
+		model.free()
+	var bounds: AABB = _bounds[kind]
+	var size := bounds.position.abs().max(bounds.end.abs())
+	return maxf(size.x,size.z)
+
+
+# Use the front and back lengths independently. A tail behind the body
+# should never push the puzzle several metres out in front of the face.
+func _reach(bounds: AABB, direction: Vector3, yaw: float) -> float:
+	var axis := direction.rotated(Vector3.UP,-yaw)
+	var length := bounds.end.z if axis.z > 0 else bounds.position.z
+	return Vector2(axis.x*bounds.size.x*.5,axis.z*length).length()
 
 func _ready() -> void:
 	super._ready()
@@ -110,34 +141,53 @@ func _physics_process(delta: float) -> void:
 		if _pending.has(p):
 			if _time < _retry_after.get(p, 0.0):
 				continue
-			var spot := _find_ground(i, p, here, _pending[p])
+			# Choose first so the ground search accounts for wings and tails.
+			var kind := _pick_species(p)
+			var spot := _find_ground(i, p, here, _pending[p], _footprint(kind))
 			if not spot.is_finite():
 				# On open water avoid repeating failed terrain queries each tick.
 				_retry_after[p] = _time + _rng.randf_range(0.35,0.65)
 				continue
-			_place(i, p, spot, eye)
+			_place(kind, p, spot, eye)
 			_pending.erase(p)
 		if not p.visible:
 			continue
 		var body := p.get_node("Creature") as Node3D
 		var species: Array = SPECIES[_kind.get(p, 0)]
-		var phase := _time * 1.9 + i * 1.7
+		var large: bool = species[1] == 3 or _footprint(_kind[p]) > 2.4
+		var pace := 0.46 if large else 1.0
+		var phase := _time * 1.9 * pace + i * 1.7
 		# No more facing the player: an occasional idle turn to a heading of its own.
 		if idle_turns and _time > _next_turn.get(p, 0.0):
 			_heading[p] = _heading.get(p, body.rotation.y) + _rng.randf_range(-1.3, 1.3)
 			_next_turn[p] = _time + _rng.randf_range(turn_interval.x, turn_interval.y)
-		body.rotation.y = lerp_angle(body.rotation.y, _heading.get(p, body.rotation.y), delta * 1.2)
+		body.rotation.y = lerp_angle(body.rotation.y, _heading.get(p, body.rotation.y), delta * 1.2 * pace)
 		# Breathe from the feet, or glide vertically for the flying species.
 		body.position.y = species[3] * sin(phase * 0.72)
 		var breath := 0.018 * sin(phase)
 		var growth := smoothstep(0.0, 0.85, p._fade)
-		p.get_node("Pivot").visible = here.distance_to(p.global_position) < 7.5
+		var pivot := p.get_node("Pivot") as Node3D
+		if large:
+			# Project the horizontal bounds toward the camera. The player
+			# can read the card without looking above a nine-metre head.
+			var toward := (eye - p.global_position).slide(Vector3.UP)
+			var approach := (here - p.global_position).slide(Vector3.UP).normalized()
+			var bounds: AABB = _bounds[_kind[p]]
+			var reach := _reach(bounds,toward.normalized(),body.rotation.y)
+			p.encounter_radius = _reach(bounds,approach,body.rotation.y)
+			var offset := toward.normalized() * clampf(toward.length()-2.5,0.0,reach+0.35)
+			pivot.position.x = offset.x
+			pivot.position.z = offset.z
+			# On hills the player reaches the near edge several metres
+			# above or below the feet. Sample the ground at that edge.
+			var edge := p.global_position + approach * p.encounter_radius
+			p.encounter_floor_offset = get_parent().ground_height(edge) - p.global_position.y
+			p.float_height = 2.15 + get_parent().ground_height(p.global_position + offset) - p.global_position.y
+		pivot.visible = here.distance_to(p.global_position) < 7.5 + p.encounter_radius
 		body.scale = Vector3(1.0-breath*0.5, 1.0+breath, 1.0-breath*0.5) * species[2] * maxf(0.001,growth)
 
 
-func _place(_i: int, p: MathProblem, spot: Vector3, eye: Vector3) -> void:
-	# Draw this respawn's species; swap the creature only if it changed.
-	var kind := _pick_species(p)
+func _place(kind: int, p: MathProblem, spot: Vector3, eye: Vector3) -> void:
 	var species: Array = SPECIES[kind]
 	var body := p.get_node_or_null("Creature") as Node3D
 	if body and _kind.get(p, -1) != kind:
@@ -164,6 +214,12 @@ func _place(_i: int, p: MathProblem, spot: Vector3, eye: Vector3) -> void:
 		# much (scaled) so the jewel clears ears and horns. Tier is fixed per slot.
 		if title_crests:
 			p.float_height += MathProblem.crest_drop(species[1]) * p.card_scale
+		p.encounter_radius = 0.0
+		p.encounter_floor_offset = 0.0
+		p.get_node("Pivot").position = Vector3.ZERO
+		if _footprint(kind) > 2.4 or species[1] == 3:
+			p.float_height = 2.15
+			p.card_scale = 0.72
 		p.wander_speed = 0.0
 		p.probe_height = 0.3
 	var tier: int = species[1]
@@ -208,20 +264,23 @@ func _pick_species(p: MathProblem) -> int:
 	return _rng.randi() % SPECIES.size()
 
 
-func _find_ground(i: int, p: MathProblem, here: Vector3, minimum: float) -> Vector3:
+func _find_ground(i: int, p: MathProblem, here: Vector3, minimum: float, radius: float) -> Vector3:
 	var view := Basis(Vector3.UP,_player.spring_arm.global_rotation.y)
 	var space := get_world_3d().direct_space_state
 	for attempt in 12:
-		var offset := Vector2.from_angle(_rng.randf()*TAU) * _rng.randf_range(maxf(minimum,9.0),23.0)
-		if attempt == 0 and i < GREETING.size() and not p.has_node("Creature") and not _dungeons.test_at_spawn:
+		var offset := Vector2.from_angle(_rng.randf()*TAU) * _rng.randf_range(maxf(minimum,9.0+radius),23.0+radius*.55)
+		if attempt == 0 and radius < 2.0 and i < GREETING.size() and not p.has_node("Creature") and not _dungeons.test_at_spawn:
 			offset = GREETING[i]
 		var point := here + view.x*offset.x - view.z*offset.y
 		# Keep clear of the dungeon portals and of the spawn monster showcase (if any).
-		if _dungeons.blocks_encounter(point) or (_showcase and _showcase.blocks_encounter(point)):
+		if _dungeons.blocks_encounter(point) or (_showcase and _showcase.blocks_encounter(point,radius)):
 			continue
 		var clear := true
 		for other in _problems:
-			if other.visible and Vector2(other.global_position.x-point.x,other.global_position.z-point.z).length() < 3.65:
+			if not other.visible:
+				continue
+			var gap := maxf(3.65,radius + _footprint(_kind[other]) + 0.6)
+			if Vector2(other.global_position.x-point.x,other.global_position.z-point.z).length() < gap:
 				clear = false
 				break
 		if not clear:
@@ -242,25 +301,6 @@ func _find_ground(i: int, p: MathProblem, here: Vector3, minimum: float) -> Vect
 			return hit.position
 	return Vector3.INF
 
-# Godot materials for the Blender slots (vertex colour 'Col' = albedo with baked AO).
+# Field and showcase share the same palette and lighting.
 func _materials() -> Dictionary:
-	var fur := StandardMaterial3D.new()
-	fur.vertex_color_use_as_albedo = true
-	fur.roughness = .72
-	fur.rim_enabled = true      # soft fuzzy edge light, reads as fur
-	fur.rim = .15
-	fur.rim_tint = .6
-	var eye := StandardMaterial3D.new()
-	eye.vertex_color_use_as_albedo = true
-	eye.roughness = .06
-	eye.metallic_specular = .9
-	eye.clearcoat_enabled = true
-	eye.clearcoat_roughness = .02
-	var glow := StandardMaterial3D.new()
-	glow.vertex_color_use_as_albedo = true
-	glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	glow.albedo_color = Color(1.35,1.35,1.35)   # HDR so the marks stay bright under tonemapping
-	# Godot's glTF importer stores vertex colours in sRGB: decode them, or every colour washes out.
-	for m in [fur, eye, glow]:
-		m.vertex_color_is_srgb = true
-	return {"MonsterFur": fur, "MonsterEye": eye, "MonsterGlow": glow}
+	return preload("res://scripts/region/monster_materials.gd").create()

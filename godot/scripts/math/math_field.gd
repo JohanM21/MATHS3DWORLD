@@ -163,17 +163,18 @@ func _process(_delta: float) -> void:
 			continue
 		var to := p.global_position - ppos
 		# card node = its floor point, player origin = its feet: same level only
-		var same_level := absf(to.y) < interact_height
+		var same_level := absf(to.y + p.encounter_floor_offset) < interact_height
 		to.y = 0.0
 		var dist := to.length()
-		if p == _dismissed and dist > interact_distance + 2.0:
+		var approach := maxf(0.0, dist - p.encounter_radius)
+		if p == _dismissed and approach > interact_distance + 2.0:
 			_dismissed = null
 		# Right next to it counts as facing (the camera is behind the avatar).
 		var faced := same_level and (dist < 1.0 or (look != Vector3.ZERO and look.dot(to / dist) >= cos_limit))
-		p.set_highlight(faced and dist < notice_distance)
-		if faced and dist < interact_distance and dist < best_dist and p != _dismissed and p.is_available():
+		p.set_highlight(faced and approach < notice_distance)
+		if faced and approach < interact_distance and approach < best_dist and p != _dismissed and p.is_available():
 			best = p
-			best_dist = dist
+			best_dist = approach
 	if best:
 		_open(best)
 

@@ -65,6 +65,10 @@ enum State { SPAWNING, WANDER, FOCUSED, VANISHING }
 @export var card_height := 1.3
 # Creature encounters use smaller holograms so the body remains visible.
 var card_scale := 1.0
+# Giant encounters move their card out to the visible side of the creature.
+# Other regions keep the normal centre-based interaction distance.
+var encounter_radius := 0.0
+var encounter_floor_offset := 0.0
 @export var spawn_time := 1.0
 @export var vanish_time := 0.9
 
