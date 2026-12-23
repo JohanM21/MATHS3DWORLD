@@ -5,6 +5,8 @@ render_mode diffuse_lambert, specular_disabled;
 uniform sampler2D masonry : filter_linear_mipmap,repeat_enable;
 uniform sampler2D granite : filter_linear_mipmap,repeat_enable;
 uniform sampler2D gravel : filter_linear_mipmap_anisotropic,repeat_enable;
+global uniform float vale_night; // vale_enchantment.gd
+global uniform float vale_dusk;
 varying vec3 pos;
 
 
@@ -42,30 +44,53 @@ void fragment() {
     vec3 c=texture(pigment,p*.147).rgb;
     vec4 stones=texture(granite,p*.24);
     float rock=smoothstep(.096,.272,1.-n.y+.16*(b.r-.5)+.1*(a.g-.5)+.21*smoothstep(95.,175.,pos.y));
+    vec4 zone=regions(p);
     float pasture=clamp(a.b*.64+a.r*.52+b.b*.38-.29,0.,1.);
-    vec3 meadow=mix(vec3(.035,.099,.037),vec3(.267,.344,.087),pasture);
-    meadow=mix(meadow,vec3(.43,.328,.087),smoothstep(.59,.93,a.r+b.r*.19)*.69);
-    meadow*=.58+.29*b.r+.34*c.r+.18*stones.r;
+    // Grass and flower fields come from vale_map, shared with the real blades.
+    vec3 meadow=pasture_tint(p,zone)*(.62+.29*b.r+.34*c.r+.18*stones.r);
+    // Sunlit crowns and cool hollows model the rolling ground from afar.
+    meadow*=mix(vec3(.72,.86,1.02),vec3(1.16,1.08,.88),clamp(.5+convex*.42,0.,1.));
+    vec4 bloom=bloom_field(p,zone);
+    // Ragged edges and thin spots, as real flowers would grow.
+    bloom.a*=smoothstep(.16,.46,bloom.a*.55+.62*(b.b-.42)+.40*(c.g-.42));
+    float living=bloom.a*(1.-smoothstep(118.,160.,altitude))*smoothstep(1.9,4.6,altitude);
+    if(living>.01) {
+        // Speckled heads nearby, a solid wash of colour further out.
+        float heads=smoothstep(.40,.60,c.b*.6+c.r*.5);
+        float wash=mix(heads*.55,.26+.52*smoothstep(.36,.62,b.r*.55+c.g*.50),smoothstep(24.,120.,d));
+        meadow=mix(meadow,bloom.rgb*(.42+.42*b.g+.30*c.r),living*wash);
+    }
     // Blend strata across the cliff faces. Long fissures interrupt the snow
     // line, with dark stone showing through on steep, exposed ribs.
     float alpine=smoothstep(58.,164.,altitude);
     vec2 strata=vec2(dot(p,vec2(.79,.61)),pos.y+.32*p.x-.11*p.y);
-    vec4 ledge=texture(granite,strata*.005,-.55);
-    vec4 bedding=texture(granite,vec2(.37*p.x-.93*p.y,pos.y-.21*p.y)*.019,-.45);
+    // Two side projections, chosen by the way the cliff faces: one alone smeared
+    // into long streaks wherever the rock ran parallel to it.
+    float facing=smoothstep(.36,.64,abs(n.z)/(abs(n.x)+abs(n.z)+.001));
+    vec4 ledge=mix(texture(granite,vec2(p.y,strata.y)*.005,-.55),texture(granite,vec2(p.x,strata.y)*.005,-.55),facing);
+    float rise=pos.y-.21*p.y;
+    vec4 bedding=mix(texture(granite,vec2(p.y,rise)*.019,-.45),texture(granite,vec2(p.x,rise)*.019,-.45),facing);
     float seams=ledge.r*.63+bedding.r*.37;
     float relief=clamp(.97+.33*convex+1.53*(seams-.55),.45,1.31);
-    vec3 cliff=mix(vec3(.042,.057,.086),vec3(.317,.285,.253),.44*a.g+.56*ledge.a);
+    vec3 cliff=mix(vec3(.070,.082,.110),vec3(.335,.302,.270),.44*a.g+.56*ledge.a);
     cliff*=relief*(.77+.39*c.r);
+    // Clear beds of light and dark stone, bent by the same folds as the relief.
+    float bed=pos.y*.105+3.1*a.g+1.7*b.r;
+    float band=smoothstep(.12,.42,abs(fract(bed*.5)-.5)*2.)*.6+.4*smoothstep(.2,.7,abs(fract(bed*1.73)-.5)*2.);
+    cliff*=mix(1.,.62+.62*band,smoothstep(.10,.34,1.-n.y));
+    cliff=mix(cliff,cliff*vec3(1.22,1.03,.82),smoothstep(.45,.75,a.r));
+    // Moss spills over the ledges below the snow line.
+    float ledges=smoothstep(.50,.72,ledge.r*.5+b.b*.42+.55*(n.y-.55))*(1.-smoothstep(120.,190.,altitude));
+    cliff=mix(cliff,meadow*vec3(.78,.92,.70),ledges*.72*(1.-zone.x)*(1.-zone.y));
     vec3 col=mix(meadow,cliff,rock);
     vec2 facets=(ledge.gb-.5)*.81+(bedding.gb-.5)*.61;
     n=normalize(n+vec3(facets.x,facets.y,-facets.x*.52)*rock);
     float frost=altitude+186.*(n.y-.79)+62.*(a.r-.5)+111.*(seams-.55);
-    float snow=smoothstep(179.,202.,frost)*smoothstep(.33,.74,n.y+.18*(a.g-.5));
+    float snow=smoothstep(168.,214.,frost)*smoothstep(.33,.74,n.y+.18*(a.g-.5));
     col=mix(col,vec3(.714,.79,.87)*(.78+.36*seams),snow);
     col*=mix(1.,clamp(.96+convex*.21,.65,1.1),alpine);
     float strand=1.-smoothstep(.31,3.8,pos.y+2.6*(b.r-.5));
     float path=smoothstep(.18,.84,data.b+.58*(b.r-.5)+.41*(c.g-.5));
-    vec4 zone=regions(p);
     // Fine rippled sand, orange beds of sandstone and wind-polished caps.
     float grain=.53+.42*seams+.22*c.g+.19*a.r;
     float phase=p.x*11.+p.y*5.2+7.*b.b+1.4*c.r;
@@ -84,13 +109,22 @@ void fragment() {
         float heat=max(channel,1.-smoothstep(86.,113.,radius+13.*b.g));
         float fire=texture(pigment,vec2(.033*p.x,.051*pos.y+.028*p.y+.043*TIME)).r;
         heat*=zone.y*(1.-path);
-        col=mix(col,mix(vec3(.026,.019,.033),vec3(.237,.084,.047),a.g*b.b*1.52)*relief*grain*(.45+.95*stones.r),zone.y);
+        col=mix(col,mix(vec3(.026,.019,.033),vec3(.165,.078,.060),a.g*b.b*1.52)*relief*grain*(.45+.95*stones.r),zone.y);
         EMISSION=heat*mix(vec3(1.05,.043,.005),vec3(5.,1.24,.037),smoothstep(.28,.78,fire+.24*c.r));
     }
-    vec3 heath=mix(vec3(.051,.114,.144),vec3(.302,.18,.424),pasture)*grain;
-    col=mix(col,mix(heath,cliff*vec3(.84,.78,1.3),rock*.77),zone.z);
+    if(zone.z>0.) {
+        // Prism Hollow: heath in the shared tint, cliffs of banded amethyst
+        // with teal light trapped in their seams.
+        vec3 gem=mix(vec3(.085,.058,.215),vec3(.37,.25,.56),.35*a.g+.65*band)*relief*(.7+.5*c.r);
+        gem=mix(gem,vec3(.08,.36,.50)*relief,smoothstep(.55,.85,ledge.r*.6+a.r*.5)*.55);
+        col=mix(col,mix(meadow,gem,rock),zone.z);
+        float vein=1.-smoothstep(.0,.020,abs(textureLod(pigment,strata*.0024,1.).b-.5));
+        EMISSION+=mix(vec3(.05,.62,.85),vec3(.62,.16,.95),a.b)*vein*rock*zone.z*smoothstep(.45,.75,a.g+.3*(b.r-.5))*.9;
+    }
     float roses=zone.w*step(0.,p.y);
-    col=mix(col,mix(meadow*vec3(1.24,1.06,1.),vec3(.41,.19,.18)*grain,smoothstep(.56,.91,a.b+.28*b.g)),roses*(1.-rock*.58));
+    // Fallen petals gather in the hollows of Roseweald, over its own grass.
+    vec3 fallen=mix(meadow,vec3(.86,.47,.52)*(.5+.6*c.r),smoothstep(.56,.80,a.b+.28*b.g)*(.35+.45*smoothstep(.4,.62,c.g)));
+    col=mix(col,mix(fallen,cliff*vec3(1.35,1.02,1.),rock),roses);
     col=mix(col,vec3(.68,.81,.93)*grain,zone.w*step(p.y,0.)*smoothstep(110.,223.,altitude)*smoothstep(.45,.87,n.y));
     vec3 sand=mix(vec3(.166,.107,.068),vec3(.48,.361,.21),b.b*.54+c.r*.46);
     sand*=vec3(1.)+zone.x*vec3(.17,-.05,-.21)+zone.y*vec3(-.57,-.61,-.54)+zone.z*vec3(-.48,-.32,.19);
@@ -141,8 +175,18 @@ void fragment() {
     bump*=mix(.12,.43,max(paved,max(strand,path)))*(1.-smoothstep(27.,89.,d));
     bump+=grit*(1.-paved);
     NORMAL=normalize(mat3(VIEW_MATRIX)*(n+vec3(bump.x,0.,bump.y)));
+    // Cloudcrown ice: cold light glows out of steep, exposed faces.
+    float glacier=ice*rock*smoothstep(.40,.72,ledge.a*.6+a.g*.5);
+    col=mix(col,vec3(.16,.44,.66)*relief,glacier*.62);
+    EMISSION+=vec3(.02,.12,.19)*glacier*seams;
+    // Morning mist lies in the low valleys. Far away only: nothing pops nearby.
+    float mist=(1.-smoothstep(6.,74.,altitude+36.*(a.b-.5)))*smoothstep(420.,1500.,d)*(1.-zone.x)*(1.-zone.y);
     // High, slow cloud shadows break up the full-sun plains.
     float cloud=texture(pigment,p*.00094-vec2(.00062,.00027)*TIME).b;
-    ALBEDO=col*data.a*(1.-.31*smoothstep(.47,.78,cloud));
+    ALBEDO=col*data.a*(1.-.40*smoothstep(.47,.74,cloud));
+    vec3 veil=mix(vec3(.66,.76,.86),vec3(.80,.42,.38),vale_dusk);
+    veil=mix(veil,vec3(.045,.062,.16),vale_night);
+    ALBEDO*=1.-.26*mist;
+    EMISSION+=veil*mist*.15+col*.09*snow;
     ROUGHNESS=.89;
 }

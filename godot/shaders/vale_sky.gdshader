@@ -9,6 +9,14 @@ global uniform float vale_dusk;   // 1 at sunset / sunrise
 global uniform vec3 vale_sun;     // unit vector toward the sun
 global uniform float vale_stars;  // bit mask of the riddle circles awakened (0-127)
 
+// REALM SKIES: palette of the realm the player stands in, blended by
+// vale_realms.gd. Global uniforms again, so walking never re-renders radiance.
+global uniform vec4 vale_zenith;  // rgb daytime top of the sky
+global uniform vec4 vale_horizon; // rgb daytime horizon
+global uniform vec4 vale_shade;   // rgb undersides of the clouds
+global uniform vec4 vale_crest;   // rgb lit cloud tops
+global uniform vec4 vale_omen;    // x aurora, y nebulae + day stars, z ash ceiling, w rainbow
+
 const vec3 MOON = vec3(.4976,.4067,-.7661); // same as MOON in vale_enchantment.gd
 // The lost constellation, on a plane tangent to the northern sky.
 const vec3 NORTH = vec3(-.0372,.7071,-.7061);
@@ -108,6 +116,34 @@ vec3 lost_stars(vec3 dir) {
     }
     return light*mix(.35,1.,vale_night);
 }
+// Prism Hollow: folded veils of gas, warped twice so they never look tiled.
+vec4 nebula(vec3 dir, float h) {
+    vec2 p=dir.xz/(h+.55);
+    vec3 fold=textureLod(pigment,p*.075+vec2(sky_time*.0005,.3),3.).rgb;
+    vec3 gas=textureLod(pigment,p*.12+(fold.rb-.5)*.16,2.).rgb;
+    vec3 wisp=textureLod(pigment,p*.37+(gas.gb-.5)*.10-vec2(0.,sky_time*.0008),0.).rgb;
+    float body=smoothstep(.36,.80,gas.b*.50+fold.g*.36+wisp.r*.30);
+    float edge=smoothstep(.10,.0,abs(body-.42))*smoothstep(.3,.7,wisp.g);
+    vec3 tint=mix(vec3(.16,.32,1.05),vec3(1.05,.20,.78),smoothstep(.3,.72,fold.r+.25*(gas.r-.5)));
+    tint=mix(tint,vec3(.16,.95,.92),smoothstep(.55,.8,gas.g)*.7);
+    float up=smoothstep(.02,.26,h);
+    return vec4((tint*body*(.35+.85*wisp.b)+vec3(1.1,.75,1.3)*edge*.12)*up,body*up);
+}
+// Curtains of light, shared by the night and by Cloudcrown's whole day.
+vec3 aurora(vec3 dir, float h) {
+    float sky_band=smoothstep(.03,.2,h)*(1.-smoothstep(.62,.95,h))*smoothstep(.45,-.55,dir.z);
+    if(sky_band<=.001) return vec3(0.);
+    vec3 veil=vec3(0.);
+    for(int i=0;i<5;i++) {
+        float k=float(i)/5.;
+        vec2 p=dir.xz/(h+.24)*(1.+k*.26);
+        float bend=textureLod(pigment,p*.045+vec2(sky_time*.0011,0.),2.).b;
+        float line=abs(sin(p.y*1.35+p.x*.33+bend*8.+sky_time*.021));
+        float streak=.55+.45*textureLod(pigment,vec2(p.x*.31+bend*.6,.2+sky_time*.0006),0.).r;
+        veil+=mix(vec3(.05,.92,.62),vec3(.72,.22,1.),k)*pow(1.-line,7.)*streak*(1.-k*.7);
+    }
+    return veil*sky_band;
+}
 // Milky river, aurora and falling stars. Night only.
 vec3 night_lights(vec3 dir, float h) {
     float river=dot(dir,normalize(vec3(.61,.38,.69)));
@@ -119,19 +155,8 @@ vec3 night_lights(vec3 dir, float h) {
     float awake=0.;
     int bits=int(vale_stars+.5);
     for(int i=0;i<7;i++) awake+=float((bits>>i)&1)/7.;
-    float sky_band=smoothstep(.03,.2,h)*(1.-smoothstep(.62,.95,h))*smoothstep(.45,-.55,dir.z);
-    if(sky_band>.001) {
-        vec3 veil=vec3(0.);
-        for(int i=0;i<5;i++) {
-            float k=float(i)/5.;
-            vec2 p=dir.xz/(h+.24)*(1.+k*.26);
-            float bend=textureLod(pigment,p*.045+vec2(sky_time*.0011,0.),2.).b;
-            float line=abs(sin(p.y*1.35+p.x*.33+bend*8.+sky_time*.021));
-            float streak=.55+.45*textureLod(pigment,vec2(p.x*.31+bend*.6,.2+sky_time*.0006),0.).r;
-            veil+=mix(vec3(.05,.92,.62),vec3(.72,.22,1.),k)*pow(1.-line,7.)*streak*(1.-k*.7);
-        }
-        glow+=veil*sky_band*(.17+.34*awake);
-    }
+    // Cloudcrown draws its own, stronger curtain in sky(): never add both.
+    if(vale_omen.x<.99) glow+=aurora(dir,h)*(.17+.34*awake)*(1.-vale_omen.x);
     // One falling star every eleven seconds, on a new path each time.
     float beat=floor(sky_time/11.);
     float t=(sky_time/11.-beat)*11.;
@@ -151,14 +176,34 @@ void sky() {
     float day=1.-vale_night;
     float side=dot(normalize(EYEDIR.xz+vec2(.0001)),normalize(vale_sun.xz))*.5+.5;
     // Day, dusk and night gradients.
-    vec3 air = mix(vec3(.626,.809,1.031),vec3(.037,.193,.446),1.0-exp(-h*4.6));
+    vec3 air = mix(vale_horizon.rgb,vale_zenith.rgb,1.0-exp(-h*4.6));
     vec3 ember=mix(vec3(.86,.43,.52),vec3(1.62,.66,.24),side*side);
     vec3 dusk=mix(ember,vec3(.52,.24,.55),smoothstep(0.,.26,h));
     dusk=mix(dusk,vec3(.085,.10,.33),smoothstep(.13,.74,h));
     vec3 dark=mix(vec3(.088,.105,.27),vec3(.0085,.011,.05),1.-exp(-h*3.7));
     dark+=vec3(.10,.035,.12)*exp(-h*9.);
+    dark+=vale_horizon.rgb*exp(-h*7.)*.10*max(vale_omen.y,vale_omen.z);
     air=mix(air,dusk,vale_dusk);
     air=mix(air,dark,vale_night);
+
+    // Omens colour the open sky, behind the moon and the clouds.
+    float low=1.-.6*vale_dusk;
+    if(vale_omen.x>.01) air+=aurora(EYEDIR,h)*vale_omen.x*mix(1.25,.95,vale_night)*low;
+    if(vale_omen.y>.01) {
+        vec4 gas=nebula(EYEDIR,h);
+        air=air*(1.-.35*gas.a*vale_omen.y)+gas.rgb*vale_omen.y*mix(.62,.42,vale_night);
+        if(day>.02) air+=star_layer(EYEDIR,60.,.80)*vale_omen.y*day*smoothstep(.03,.3,h)*.75;
+    }
+    if(vale_omen.w>.01 && day>.02) {
+        // A rainbow opposite the sun, lifted so its feet stand on the valley.
+        vec3 axis=normalize(vec3(-vale_sun.x,-.16,-vale_sun.z));
+        float arc=acos(clamp(dot(EYEDIR,axis),-1.,1.));
+        float t=(arc-.60)/.052;
+        if(t>-1. && t<2.) {
+            vec3 hue=clamp(vec3(1.3-2.6*abs(t-.95),1.25-2.6*abs(t-.55),1.25-2.6*abs(t-.12)),0.,1.);
+            air+=hue*.21*vale_omen.w*day*(1.-.7*vale_dusk)*(1.-smoothstep(.12,.62,h))*smoothstep(0.,.05,h);
+        }
+    }
 
     vec4 disc=moon(EYEDIR);
     if(vale_night>.01) {
@@ -184,16 +229,30 @@ void sky() {
     mask*=mix(1.,.62,vale_night);
     float sun = max(dot(EYEDIR,vale_sun),0.);
     air += mix(vec3(.41,.34,.23),vec3(.88,.32,.10),vale_dusk)*pow(sun,8.)*day;
-    vec3 wisps=mix(vec3(1.),vec3(1.25,.47,.42),vale_dusk);
+    vec3 wisps=mix(vale_crest.rgb*vec3(.70,.84,1.10),vec3(1.25,.47,.42),vale_dusk);
     air = mix(air,mix(wisps,vec3(.10,.12,.27),vale_night),cirrus*mix(.52,.34,vale_night));
-    vec3 shade=mix(vec3(.297,.406,.567),vec3(.27,.12,.31),vale_dusk);
-    vec3 crest=mix(vec3(1.43,1.19,.902),mix(vec3(.80,.29,.40),vec3(1.62,.52,.15),side),vale_dusk);
+    vec3 shade=mix(vale_shade.rgb,vec3(.27,.12,.31),vale_dusk);
+    vec3 crest=mix(vale_crest.rgb,mix(vec3(.80,.29,.40),vec3(1.62,.52,.15),side),vale_dusk);
     // Moonlit rims on the side of the clouds that faces the broken moon.
     float near_moon=pow(max(dot(EYEDIR,MOON),0.),5.);
     shade=mix(shade,vec3(.026,.032,.084),vale_night);
     crest=mix(crest,vec3(.10,.125,.27)+vec3(.30,.31,.42)*near_moon,vale_night);
     vec3 billows = shade*mask.r+crest*mask.g;
+    // Silver lining: thin cloud edges burn where they cross the sun's glow.
+    float thin=mask.r*(1.-mask.r)*4.;
+    billows+=mix(vec3(1.25,.98,.60),vec3(1.7,.55,.2),vale_dusk)*thin*(pow(sun,14.)*.95+pow(sun,3.)*.13)*day;
     COLOR = air*(1.-mask.r)+billows;
+    if(vale_omen.z>.01) {
+        // Emberfall: a rolling ceiling of ash, lit red from the crater below.
+        vec2 q=EYEDIR.xz/(h+.16);
+        vec3 roll=textureLod(pigment,q*.040+vec2(.0016,.0009)*sky_time,3.).rgb;
+        vec3 curl=textureLod(pigment,q*.13+(roll.rg-.5)*.16-vec2(.0021,0.)*sky_time,1.).rgb;
+        float ash=smoothstep(.34,.74,roll.b*.66+curl.r*.44)*smoothstep(.015,.17,h);
+        float seam=smoothstep(.30,.0,abs(ash-.55))*smoothstep(.45,.80,curl.g);
+        vec3 soot=mix(vec3(.052,.030,.040),vec3(.30,.105,.075),curl.b)*mix(1.,.33,vale_night);
+        soot+=vec3(1.5,.27,.045)*seam*(.30+.7*exp(-h*3.));
+        COLOR=mix(COLOR,soot,ash*.86*vale_omen.z);
+    }
     COLOR += mix(vec3(1.,.91,.54),vec3(1.5,.62,.22),vale_dusk)*(pow(sun,280.)*.79+smoothstep(.99946,.99954,sun)*6.)*day;
     COLOR += lost_stars(EYEDIR)*(1.-mask.r*.8);
 }

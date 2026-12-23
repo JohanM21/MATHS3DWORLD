@@ -144,10 +144,25 @@ func _apply(force: bool):
 	_pollen.visible = true
 	_wings.visible = night<.6
 	_lanterns.visible = night>.02
-	air.glow_enabled = night_glow and maxf(night,dusk*.8)>.05
-	air.glow_intensity = .62*maxf(night,dusk*.6)
+	_bloom()
 	if vale.realms:
 		vale.realms.tint_air()
+
+# Bloom belongs to the dark hours and to the two realms that live in twilight.
+func _bloom():
+	var strange := 0.
+	if vale.realms:
+		var omen: Vector4 = vale.realms.sky_now.omen
+		strange = maxf(omen.y,omen.z)*.75
+	var most := maxf(maxf(night,dusk*.6),strange)
+	air.glow_enabled = night_glow and most>.05
+	air.glow_intensity = .62*most
+
+## Called by vale_realms.gd while the player crosses into another realm's light.
+func relight():
+	if not _in_hall:
+		_set_sky(_elevation(hour),night,dusk)
+		_bloom()
 
 func _set_sky(e: float, dark: float, low: float):
 	var turn := deg_to_rad(SUN_YAW)
@@ -159,8 +174,14 @@ func _set_sky(e: float, dark: float, low: float):
 	# One light plays both parts. It changes sides while its energy is zero.
 	if e > -2.5:
 		sun.rotation_degrees = Vector3(-maxf(e,2.),SUN_YAW,0)
-		sun.light_color = Color(1,.921,.794).lerp(Color(1.,.49,.22),low)
-		sun.light_energy = 2.56*smoothstep(-2.5,13.,e)
+		# Each realm filters the daylight in its own way (vale_realms.SKIES).
+		var tint := Color(1,.921,.794)
+		var power := 1.
+		if vale.realms and not port.hall:
+			tint = vale.realms.sky_now.sun
+			power = vale.realms.sky_now.power
+		sun.light_color = tint.lerp(Color(1.,.49,.22),low)
+		sun.light_energy = 2.56*power*smoothstep(-2.5,13.,e)
 		# PERF: 2 splits over 300 m (was 4 over 620 m), the largest GPU cost here.
 		sun.directional_shadow_max_distance = 300.
 	else:

@@ -114,6 +114,14 @@ static func region_at(p: Vector3) -> int:
 		return 1 if p.z<0 else 6
 	return 3 if p.z<0 else 4
 
+# Off roads and paved ground (the map's blue channel), for hand-placed sights.
+func realms_clear(p: Vector3) -> bool:
+	for d in [Vector2.ZERO,Vector2(6,0),Vector2(-6,0),Vector2(0,6),Vector2(0,-6)]:
+		var uv := Vector2i(roundi((p.x+d.x+EXTENT)*.5),roundi((p.z+d.y+EXTENT)*.5))
+		if data.get_pixelv(uv.clamp(Vector2i.ZERO,Vector2i.ONE*EXTENT)).b>.08:
+			return false
+	return true
+
 func arrive(index: int):
 	var row: Array = WORLD.data.realms[index]
 	var p := Vector3(row[5],row[7]+.16,row[6])
@@ -123,7 +131,8 @@ func arrive(index: int):
 	player.velocity = Vector3.ZERO
 	# Look across the harbour to include the lighthouse on the western island.
 	var yaw := SPAWN_YAW if index==0 else (.47 if index==4 else 0.)
-	var pitch: float = [-.24,-.095,-.095,.045,.065,.01,-.095][index]
+	# Tilted so the great sight of each realm (vale_marvels.gd) is in the frame.
+	var pitch: float = [-.24,-.03,.10,.10,.065,.085,.10][index]
 	player.spring_arm.rotation = Vector3(pitch,yaw,0)
 	player.avatar.rotation.y = PI+yaw
 	player.reset_physics_interpolation()
@@ -166,9 +175,9 @@ func _meadow(flowers: bool, outer := false):
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_custom_data = true
 	mm.mesh = tool.commit()
-	mm.instance_count = 3200 if flowers else 12700
+	mm.instance_count = 8200 if flowers else 12700
 	if outer:
-		mm.instance_count = 1900 if flowers else 9000
+		mm.instance_count = 4200 if flowers else 9000
 	for i in mm.instance_count:
 		mm.set_instance_transform(i,Transform3D.IDENTITY)
 		mm.set_instance_custom_data(i,Color(rng.randf(),rng.randf(),rng.randf(),rng.randf()))

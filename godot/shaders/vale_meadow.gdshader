@@ -50,23 +50,25 @@ void vertex() {
     float contact=1.-smoothstep(.06,.68,length(vec3(away,walker.y-h)));
     local.xz+=away*contact*t*.89;
     local.y-=contact*t*.25;
-    vec3 root=mix(vec3(.044,.094,.021),vec3(.148,.182,.049),patch.r);
+    // Roots take the exact colour of the hill below (vale_map.gdshaderinc).
+    vec3 turf=pasture_tint(p,zone);
+    vec3 root=turf*.72;
+    vec4 bloom=bloom_field(p,zone);
     if (flowers) {
-        size*=smoothstep(.52,.72,patch.r+.17*scale);
-        vec3 petals=mix(vec3(.265,.221,.50),vec3(.84,.49,.09),step(.49,patch.b));
-        petals=mix(petals,vec3(.86,.817,.69),step(.63,patch.g+seed*.25));
-        paint=mix(root,petals,UV.x);
+        // Dense inside the painted fields, a few strays everywhere else.
+        size*=max(smoothstep(.10,.55,bloom.a),step(.86,scale)*.8)*(1.05+.75*fract(seed*7.3)*bloom.a);
+        paint=mix(root,bloom.rgb*(.80+.4*fract(seed*13.)),UV.x);
     } else {
         UV.x=(UV.x+floor(seed*3.999))*.25;
-        vec3 straw=mix(vec3(.084,.216,.041),vec3(.365,.367,.096),smoothstep(.47,1.,patch.b*.61+seed*.29+patch.g*.27));
+        vec3 straw=mix(turf*1.18,turf*1.25+vec3(.10,.085,.012),smoothstep(.40,.95,patch.b*.55+seed*.33+patch.g*.27));
+        // Tips blush with the colour of the field they stand in.
+        straw=mix(straw,bloom.rgb*.8,bloom.a*.26*step(.45,seed));
         paint=mix(root,straw,smoothstep(-.09,.38,VERTEX.y));
     }
     glint=t*gust;
     // Night: waves of cold light ride the gusts, and wake under the walker.
     float near=1.-smoothstep(.3,3.4,distance(vec3(p.x,h,p.y),walker));
     ember=vale_night*t*t*(1.5*pow(max(0.,gust-.12),4.)*smoothstep(.42,.72,patch.b+.2*seed)+near*(.35+.65*seed));
-    paint=mix(paint,paint*vec3(1.48,.76,1.85),zone.z);
-    if (flowers && p.y>0.) paint=mix(paint,mix(root,vec3(.98,.31,.52),UV.x),zone.w);
     paint*=data.a*(.78+.22*patch.b);
     VERTEX=vec3(p.x,h-.025,p.y)+size*local;
     NORMAL=normalize(vec3(-.32*gust,1.,.18*sin(a)));

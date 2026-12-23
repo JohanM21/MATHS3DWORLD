@@ -32,6 +32,13 @@ const SIGHTS := [
 	["The Wandering Knight",-1900,-300,330,"Two steps forward, one aside. Nobody ever saw him land."],
 	["The Patient Bishop",1700,250,330,"All his life he has walked on one colour, and dreamt of the other."],
 	["The Leaning Rook",500,1650,300,"The last wall of a kingdom that castled too late."],
+	# The great sights of the outer realms (vale_marvels.gd).
+	["The Drowned Astrolabe",-2075,-2270,300,"It once told the hour of every star at once. Then someone divided by the sand."],
+	["The Limit Gate",0,-3075,330,"Walk toward it all your life and you will always be nearly there. Or simply step through."],
+	["Vorrath, Last of the Unknowns",2600,-2110,430,"They solved for him, in the end. The mountain has kept his fire ever since."],
+	["The Lotus Court",2520,2230,260,"Each flower opens by chance. Together, they open exactly on time."],
+	["The Petal River",0,2800,170,"Follow one petal and it wanders. Follow them all and it is a river."],
+	["The Honest Triangle",-2420,1800,330,"Every corner is true. It is only the whole that cannot be."],
 ]
 
 # Radius of the flight, height, scale, start angle.

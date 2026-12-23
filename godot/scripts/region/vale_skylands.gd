@@ -14,6 +14,8 @@ func _ready() -> void:
 	var library := LIBRARY.instantiate()
 	var material := ShaderMaterial.new()
 	material.shader = preload("res://shaders/vale_skylands.gdshader")
+	material.set_shader_parameter("granite",preload("res://assets/models/vale/gneiss.png"))
+	material.set_shader_parameter("pigment",get_parent().GRAIN)
 	_place(library.get_node("Palace").mesh, material, Vector3(80, 219, -789), 1.0, -.2)
 	for i in ISLES.size():
 		var p: Vector3 = ISLES[i]

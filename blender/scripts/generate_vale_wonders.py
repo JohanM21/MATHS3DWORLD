@@ -410,22 +410,23 @@ def knight():
     save('Knight')
 
 
-world_tree()
-whale()
-stag()
-menhir()
-altar()
-knight()
-for o in bpy.data.objects:
-    print(o.name, len(o.data.polygons), [round(v, 1) for v in o.dimensions])
-# Point every closed shell outwards before the export.
-for o in bpy.data.objects:
-    if o.name == 'TreeLeaves':
-        continue
-    bpy.context.view_layer.objects.active = o
-    bpy.ops.object.mode_set(mode='EDIT')
-    bpy.ops.mesh.select_all(action='SELECT')
-    bpy.ops.mesh.normals_make_consistent(inside=False)
-    bpy.ops.object.mode_set(mode='OBJECT')
-out = Path(__file__).resolve().parents[2]/'godot/assets/models/vale/wonders.glb'
-bpy.ops.export_scene.gltf(filepath=str(out), export_vertex_color='ACTIVE', export_materials='NONE')
+if __name__ == '__main__':      # imported by generate_vale_marvels.py for its helpers
+    world_tree()
+    whale()
+    stag()
+    menhir()
+    altar()
+    knight()
+    for o in bpy.data.objects:
+        print(o.name, len(o.data.polygons), [round(v, 1) for v in o.dimensions])
+    # Point every closed shell outwards before the export.
+    for o in bpy.data.objects:
+        if o.name == 'TreeLeaves':
+            continue
+        bpy.context.view_layer.objects.active = o
+        bpy.ops.object.mode_set(mode='EDIT')
+        bpy.ops.mesh.select_all(action='SELECT')
+        bpy.ops.mesh.normals_make_consistent(inside=False)
+        bpy.ops.object.mode_set(mode='OBJECT')
+    out = Path(__file__).resolve().parents[2]/'godot/assets/models/vale/wonders.glb'
+    bpy.ops.export_scene.gltf(filepath=str(out), export_vertex_color='ACTIVE', export_materials='NONE')

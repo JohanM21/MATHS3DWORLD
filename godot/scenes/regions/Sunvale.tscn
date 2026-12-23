@@ -13,6 +13,7 @@
 [ext_resource type="Script" path="res://scripts/region/vale_enchantment.gd" id="11"]
 [ext_resource type="Script" path="res://scripts/region/vale_wonders.gd" id="12"]
 [ext_resource type="Script" path="res://scripts/region/vale_circles.gd" id="13"]
+[ext_resource type="Script" path="res://scripts/region/vale_marvels.gd" id="14"]
 
 [sub_resource type="ShaderMaterial" id="Day"]
 shader = ExtResource("4")
@@ -35,9 +36,11 @@ reflected_light_source = 1
 fog_enabled = true
 fog_light_color = Color(0.524,0.656,0.768,1)
 fog_density = 0.00041
+fog_sun_scatter = 0.22
 fog_sky_affect = 0.0
 adjustment_enabled = true
-adjustment_saturation = 1.06
+adjustment_contrast = 1.04
+adjustment_saturation = 1.12
 
 [node name="Sunvale" type="Node3D"]
 script = ExtResource("1")
@@ -70,6 +73,9 @@ script = ExtResource("11")
 
 [node name="Wonders" type="Node3D" parent="."]
 script = ExtResource("12")
+
+[node name="Marvels" type="Node3D" parent="."]
+script = ExtResource("14")
 
 [node name="Circles" type="Node3D" parent="."]
 script = ExtResource("13")

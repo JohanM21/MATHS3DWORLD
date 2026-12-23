@@ -5,7 +5,7 @@ const CELL := 168
 const WILDS := [
 	["Pine","Boulder"],["Butte","Boulder","Boulder"],["Pine","Ice"],
 	["Basalt","Basalt","Boulder"],["Elm","Palm","Thicket"],["Bloom","Amber","Thicket"],
-	["Quartz","Pine","Boulder"]]
+	["Quartz","Pine","Shroom","Shroom2"]]
 @onready var vale = get_parent()
 var forms := preload("res://scripts/region/vale_formations.gd").new()
 var rocks := {}
@@ -22,7 +22,19 @@ var last_position := Vector3.INF
 var mist_now := Color("86a7c4")
 var ambient_now := Color("b2ccf5")
 var density_now := .00041
-const MIST := ["86a7c4","e2b280","accce7","ae8079","86bec4","d1a2b3","9e91cd"]
+const MIST := ["8facc8","e8b27c","9fc3ea","6d4a50","86cbc8","e0a0a4","7d6cc0"]
+# REALM SKIES: one row per realm (order of region_at). Colours are linear and may
+# exceed 1. omen = aurora, nebulae, ash ceiling, rainbow. sun/power tint the light.
+const SKIES := [
+	{zenith=Vector3(.030,.175,.47),horizon=Vector3(.80,.82,.86),shade=Vector3(.34,.40,.58),crest=Vector3(1.55,1.22,.84),omen=Vector4(0,0,0,1),sun=Color(1.,.89,.70),power=1.06},
+	{zenith=Vector3(.055,.21,.40),horizon=Vector3(1.10,.72,.40),shade=Vector3(.56,.36,.28),crest=Vector3(1.60,1.08,.60),omen=Vector4(0,0,0,0),sun=Color(1.,.84,.58),power=1.06},
+	{zenith=Vector3(.012,.050,.24),horizon=Vector3(.44,.66,.98),shade=Vector3(.20,.29,.55),crest=Vector3(1.10,1.16,1.34),omen=Vector4(1,0,0,0),sun=Color(.93,.95,1.),power=.92},
+	{zenith=Vector3(.050,.020,.050),horizon=Vector3(.86,.31,.16),shade=Vector3(.130,.050,.062),crest=Vector3(1.05,.34,.14),omen=Vector4(0,0,1,0),sun=Color(1.,.78,.60),power=.95},
+	{zenith=Vector3(.010,.225,.42),horizon=Vector3(.55,.98,.94),shade=Vector3(.26,.47,.55),crest=Vector3(1.46,1.30,1.02),omen=Vector4(0,0,0,.8),sun=Color(1.,.94,.78),power=1.03},
+	{zenith=Vector3(.150,.130,.42),horizon=Vector3(1.28,.60,.52),shade=Vector3(.52,.25,.45),crest=Vector3(1.62,.88,.70),omen=Vector4(0,0,0,0),sun=Color(1.,.78,.62),power=1.0},
+	{zenith=Vector3(.026,.016,.115),horizon=Vector3(.46,.26,.80),shade=Vector3(.150,.088,.32),crest=Vector3(.78,.46,1.05),omen=Vector4(0,1,0,0),sun=Color(.88,.80,1.),power=1.0},
+]
+var sky_now: Dictionary = SKIES[0].duplicate()
 const DENSITY := [.00041,.00058,.00061,.00067,.00049,.00055,.00062]
 
 func _ready():
@@ -33,6 +45,7 @@ func _ready():
 		"Basalt":forms.cluster(Color(.074,.057,.086),true),
 		"Pillar":forms.pillar(), "Palm":forms.palm(),"Butte":forms.butte(),
 		"Wagon":forms.wagon(),"Lily":forms.lilies(),"Flowers":forms.wildflowers()}
+	rocks.merge(vale.get_node("Marvels").groves())
 	_flags(vale.CAPITALS[0],0,0)
 	for i in range(1,7):
 		var row: Array = vale.WORLD.data.realms[i]
@@ -155,10 +168,21 @@ func _light(pos: Vector3,region: int,delta: float):
 	mist_now = mist_now.lerp(mist,t)
 	density_now = lerpf(density_now,DENSITY[region],t)
 	ambient_now = ambient_now.lerp(ambient,t)
+	for key in sky_now:
+		sky_now[key] = lerp(sky_now[key],SKIES[region][key],t)
 	tint_air()
+	clock.relight()
+
+# The sky shader reads the present palette from global uniforms.
+func _paint_sky():
+	for key in ["zenith","horizon","shade","crest"]:
+		var c: Vector3 = sky_now[key]
+		RenderingServer.global_shader_parameter_set("vale_"+key,Vector4(c.x,c.y,c.z,0.))
+	RenderingServer.global_shader_parameter_set(&"vale_omen",sky_now.omen)
 
 # Also called by vale_enchantment.gd whenever the sun moves.
 func tint_air():
+	_paint_sky()
 	var air: Environment = clock.air
 	air.fog_light_color = clock.haze(mist_now)
 	air.fog_density = density_now
@@ -234,6 +258,8 @@ func _flush(parent: Node):
 		var end := 155. if kind in ["Wagon","Lily","Fungi","Flowers","Planter"] else 1450.
 		for node in vale.spread(rocks[kind],crystals[kind],0.,end,parent):
 			node.layers = 2
+			if kind.begins_with("Shroom"):
+				node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	crystals.clear()
 
 func _solid(mesh: ArrayMesh,c: Vector3,s: float):
@@ -491,7 +517,9 @@ func _add_body(key: Vector2i):
 	add_child(body)
 
 func _reserved(p: Vector3) -> bool:
-	# Riddle circles and fallen chess pieces.
+	# Riddle circles, fallen chess pieces and the great sights.
+	if preload("res://scripts/region/vale_marvels.gd").occupied(p):
+		return true
 	if preload("res://scripts/region/vale_circles.gd").occupied(p) or preload("res://scripts/region/vale_wonders.gd").occupied(p):
 		return true
 	# Keep the approach to the watchtower free of random buttes and boulders.
@@ -541,7 +569,7 @@ func _plan(key: Vector2i) -> Dictionary:
 		var z := (key.y+seeded.randf())*CELL
 		var region: int = vale.region_at(Vector3(x,0,z))
 		var pool: Array = WILDS[region]
-		var count: int = [4,1,4,2,9,12,4][region]
+		var count: int = [4,1,5,3,9,12,3][region]
 		var kind: String = pool[seeded.randi()%pool.size()]
 		if kind=="Butte" and seeded.randf()<.68:
 			kind = "Boulder"
@@ -549,7 +577,10 @@ func _plan(key: Vector2i) -> Dictionary:
 			kind = "Palm"
 			count = 7
 		for k in count:
-			var p := _floor_at(x+seeded.randfn(0,17),z+seeded.randfn(0,17))
+			# Crystals grow as families: one giant with its young close around it.
+			var family := kind in ["Ice","Quartz","Basalt"]
+			var near := 6.5 if family else 17.
+			var p := _floor_at(x+seeded.randfn(0,near),z+seeded.randfn(0,near))
 			if maxf(absf(p.x),absf(p.z))>=4080 or p.x*p.x+p.z*p.z<1150000 or p.y<.39:
 				continue
 			if not _clear(p,6) or _reserved(p):
@@ -557,6 +588,8 @@ func _plan(key: Vector2i) -> Dictionary:
 			if p.y>315. and kind=="Pine" or p.y>470. and region==3:
 				continue
 			var s := seeded.randf_range(.72,1.86)
+			if family:
+				s *= 1.95 if k==0 else .52
 			var yaw := seeded.randf()*TAU
 			var radius := .39
 			if rocks.has(kind):

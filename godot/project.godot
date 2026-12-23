@@ -85,3 +85,23 @@ vale_stars={
 "type": "float",
 "value": 0.0
 }
+vale_zenith={
+"type": "vec4",
+"value": Vector4(0.037, 0.193, 0.446, 0)
+}
+vale_horizon={
+"type": "vec4",
+"value": Vector4(0.626, 0.809, 1.031, 0)
+}
+vale_shade={
+"type": "vec4",
+"value": Vector4(0.297, 0.406, 0.567, 0)
+}
+vale_crest={
+"type": "vec4",
+"value": Vector4(1.43, 1.19, 0.902, 0)
+}
+vale_omen={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 1)
+}
