@@ -45,7 +45,7 @@ vec4 bloom_field(vec2 p, vec4 zone) {
     vec3 wide=textureLod(pigment,p*.00043+.09,4.).rgb;
     // Long flowing edges, like paint pulled along the contour of the land.
     float drift=far.r*.62+mid.b*.46;
-    float a=smoothstep(.54,.60,drift);
+    float a=smoothstep(.562,.657,drift);
     float pick=clamp((wide.r+.06*(mid.r-.5)-.5)*2.6+.5,0.,1.);
     vec3 col=mix(vec3(.36,.20,.86),vec3(.98,.60,.05),smoothstep(.36,.39,pick));  // lupin, buttercup
     col=mix(col,vec3(.93,.10,.09),smoothstep(.55,.58,pick));                      // poppy
@@ -63,12 +63,10 @@ vec4 bloom_field(vec2 p, vec4 zone) {
 }
 // Colour of living grass. The same value tints the soil under each blade, so
 // thin grass never uncovers a differently coloured ground.
-vec3 pasture_tint(vec2 p, vec4 zone) {
-    vec3 a=textureLod(pigment,p*.0016,1.).rgb;
-    vec3 b=textureLod(pigment,p*.017,1.).rgb;
+vec3 pasture_tint(vec2 p, vec4 zone, vec3 a, vec3 b) {
     float dry=clamp(a.b*.64+a.r*.52+b.b*.38-.29,0.,1.);
-    vec3 col=mix(vec3(.024,.128,.040),vec3(.185,.365,.050),dry);
-    col=mix(col,vec3(.46,.40,.075),smoothstep(.62,.97,a.r+b.r*.19)*.55);
+    vec3 col=mix(vec3(.014,.081,.052),vec3(.135,.312,.061),dry);
+    col=mix(col,vec3(.39,.34,.087),smoothstep(.64,.98,a.r+b.r*.19)*.59);
     col=mix(col,mix(vec3(.030,.125,.170),vec3(.185,.170,.420),dry),zone.z);
     col=mix(col,mix(vec3(.070,.200,.055),vec3(.30,.36,.110),dry),zone.w*step(0.,p.y)*.8);
     return col;

@@ -9,6 +9,25 @@ global uniform float vale_night; // vale_enchantment.gd
 global uniform float vale_dusk;
 varying vec3 pos;
 
+// Paired lamp rows in vale_settlements and the lake capital. Evaluate just
+// the closest pool, even on the long procession road through Jade Delta.
+float lamplight(vec2 p) {
+    vec2 gap;
+    if(abs(p.x-2440.)<18. && abs(p.y-2090.)<105.) {
+        float j=clamp(round((p.y-1999.)/26.),0.,7.);
+        gap=vec2(abs(p.x-2440.)-7.7,p.y-1999.-26.*j)/7.6;
+    } else if(abs(p.x-2410.)<21. && abs(p.y+1645.)<54.) {
+        float j=clamp(round((p.y+1687.)/14.),0.,6.);
+        gap=vec2(abs(p.x-2410.)-11.,p.y+1687.-14.*j)/6.7;
+    } else if(abs(p.x-64.)<15. && abs(p.y+24.)<39.) {
+        vec4 dz=abs(vec4(p.y)-vec4(-54.,-33.,-13.,6.));
+        gap=vec2(abs(p.x-64.)-6.8,min(min(dz.x,dz.y),min(dz.z,dz.w)))/6.;
+    } else {
+        return 0.;
+    }
+    float falloff=max(0.,1.-dot(gap,gap));
+    return falloff*falloff;
+}
 
 // One rectangular grid with exponentially wider cells away from the player.
 // Each band stays on the same world samples as the camera moves.
@@ -45,9 +64,8 @@ void fragment() {
     vec4 stones=texture(granite,p*.24);
     float rock=smoothstep(.096,.272,1.-n.y+.16*(b.r-.5)+.1*(a.g-.5)+.21*smoothstep(95.,175.,pos.y));
     vec4 zone=regions(p);
-    float pasture=clamp(a.b*.64+a.r*.52+b.b*.38-.29,0.,1.);
     // Grass and flower fields come from vale_map, shared with the real blades.
-    vec3 meadow=pasture_tint(p,zone)*(.62+.29*b.r+.34*c.r+.18*stones.r);
+    vec3 meadow=pasture_tint(p,zone,a,b)*(.46+.33*b.r+.46*c.r+.21*stones.r);
     // Sunlit crowns and cool hollows model the rolling ground from afar.
     meadow*=mix(vec3(.72,.86,1.02),vec3(1.16,1.08,.88),clamp(.5+convex*.42,0.,1.));
     vec4 bloom=bloom_field(p,zone);
@@ -57,7 +75,8 @@ void fragment() {
     if(living>.01) {
         // Speckled heads nearby, a solid wash of colour further out.
         float heads=smoothstep(.40,.60,c.b*.6+c.r*.5);
-        float wash=mix(heads*.55,.26+.52*smoothstep(.36,.62,b.r*.55+c.g*.50),smoothstep(24.,120.,d));
+        float wash=mix(heads*.16,.10+.29*smoothstep(.36,.62,b.r*.55+c.g*.50),smoothstep(24.,120.,d));
+        wash*=1.+zone.w*step(0.,p.y)*.64;
         meadow=mix(meadow,bloom.rgb*(.42+.42*b.g+.30*c.r),living*wash);
     }
     // Blend strata across the cliff faces. Long fissures interrupt the snow
@@ -155,15 +174,18 @@ void fragment() {
     col=mix(col,sand,max(path,strand));
     col*=.55+.45*smoothstep(.05,.87,pos.y);
     float paved=city(p);
-    float axis=min(abs(p.x-64.),min(abs(p.x+556.),abs(p.x-612.)));
-    if(length(p)>1300.) axis=abs(p.x-(p.x>1000.?2440.:0.));
-    float kerb=1.-smoothstep(.11,.15,abs(axis-5.8));
-    float verge=smoothstep(5.72,5.75,axis);
-    vec4 stone=texture(masonry,mix(p,p.yx,verge)/4.3,-.48);
-    vec3 paving=mix(vec3(.124,.116,.108),vec3(.374,.326,.263),stone.a);
-    paving*=(.15+stone.r*1.27)*(.62+.52*b.b)*(.86+.24*c.r);
-    paving*=1.-.24*verge-.48*kerb;
-    col=mix(col,paving,paved);
+    vec4 stone=vec4(.5);
+    if(paved>.001) {
+        float axis=min(abs(p.x-64.),min(abs(p.x+556.),abs(p.x-612.)));
+        if(length(p)>1300.) axis=abs(p.x-(p.x>1000.?2440.:0.));
+        float kerb=1.-smoothstep(.11,.15,abs(axis-5.8));
+        float verge=smoothstep(5.72,5.75,axis);
+        stone=texture(masonry,mix(p,p.yx,verge)/4.3,-.48);
+        vec3 paving=mix(vec3(.124,.116,.108),vec3(.374,.326,.263),stone.a);
+        paving*=(.15+stone.r*1.27)*(.62+.52*b.b)*(.86+.24*c.r);
+        paving*=1.-.24*verge-.48*kerb;
+        col=mix(col,paving,paved);
+    }
     // Soft reflected crystal light along both underground paths.
     if(zone.z>0.){
         vec2 cave=p.x < -2900. ? abs(p-vec2(-3330.,2500.))/.74 : abs(p-vec2(-2420.,2370.));
@@ -180,13 +202,18 @@ void fragment() {
     col=mix(col,vec3(.16,.44,.66)*relief,glacier*.62);
     EMISSION+=vec3(.02,.12,.19)*glacier*seams;
     // Morning mist lies in the low valleys. Far away only: nothing pops nearby.
-    float mist=(1.-smoothstep(6.,74.,altitude+36.*(a.b-.5)))*smoothstep(420.,1500.,d)*(1.-zone.x)*(1.-zone.y);
+    float mist=(1.-smoothstep(13.,123.,altitude+64.*(a.b-.5)))*smoothstep(320.,1200.,d)*(1.-zone.x)*(1.-zone.y);
     // High, slow cloud shadows break up the full-sun plains.
     float cloud=texture(pigment,p*.00094-vec2(.00062,.00027)*TIME).b;
-    ALBEDO=col*data.a*(1.-.40*smoothstep(.47,.74,cloud));
+    float shade=smoothstep(.46,.71,cloud)*smoothstep(23.,108.,d);
+    ALBEDO=col*data.a*mix(vec3(1.),vec3(.44,.55,.72),shade);
     vec3 veil=mix(vec3(.66,.76,.86),vec3(.80,.42,.38),vale_dusk);
     veil=mix(veil,vec3(.045,.062,.16),vale_night);
     ALBEDO*=1.-.26*mist;
-    EMISSION+=veil*mist*.15+col*.09*snow;
+    EMISSION+=veil*mist*.24+col*.09*snow;
+    float lamps=vale_night+.28*vale_dusk;
+    if(lamps>.001 && d<380.) {
+        EMISSION+=vec3(1.,.51,.155)*(.036+col*.68)*lamplight(p)*lamps*(1.-smoothstep(290.,380.,d));
+    }
     ROUGHNESS=.89;
 }

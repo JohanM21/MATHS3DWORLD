@@ -39,8 +39,8 @@ fog_density = 0.00041
 fog_sun_scatter = 0.22
 fog_sky_affect = 0.0
 adjustment_enabled = true
-adjustment_contrast = 1.04
-adjustment_saturation = 1.12
+adjustment_contrast = 1.025
+adjustment_saturation = 1.02
 
 [node name="Sunvale" type="Node3D"]
 script = ExtResource("1")
@@ -92,6 +92,6 @@ script = ExtResource("7")
 [node name="MonsterShowcase" type="Node3D" parent="."]
 script = ExtResource("8")
 monsters = Array[String](["res://assets/models/monsters/minuck.glb", "res://assets/models/monsters/flurrit.glb", "res://assets/models/monsters/pipplet.glb", "res://assets/models/monsters/quillip.glb", "res://assets/models/monsters/ladybit.glb", "res://assets/models/monsters/toadds.glb", "res://assets/models/monsters/rillisk.glb", "res://assets/models/monsters/primamba.glb", "res://assets/models/monsters/sabloom.glb", "res://assets/models/monsters/kilnuckle.glb", "res://assets/models/monsters/pavonode.glb", "res://assets/models/monsters/tessaleon.glb", "res://assets/models/monsters/zetaphinx.glb", "res://assets/models/monsters/orreryx.glb", "res://assets/models/monsters/torravane.glb", "res://assets/models/monsters/vitrayl.glb"])
-spots = Array[Vector2]([Vector2(-4.8, -2.4), Vector2(-3.2, -2.4), Vector2(-1.6, -2.4), Vector2(1.6, -2.4), Vector2(3.2, -2.4), Vector2(4.8, -2.4), Vector2(-7.3, 0), Vector2(-4.6, 0.6), Vector2(-1.75, 0.9), Vector2(2, 0.9), Vector2(7.7, 0), Vector2(5.1, 0.6), Vector2(-15, -4), Vector2(-11.3, 4), Vector2(13, 5), Vector2(17, -5)])
+spots = Array[Vector2]([Vector2(-5.5, -1.6), Vector2(-6.2, -3.4), Vector2(-3.7, -0.5), Vector2(4.1, 0.4), Vector2(5.8, -1.6), Vector2(5.5, -4.4), Vector2(-8.6, -4.5), Vector2(-5.7, -8.1), Vector2(-6.1, -5.3), Vector2(4.3, -6.3), Vector2(8.4, -4.4), Vector2(6.6, -7.7), Vector2(-15, -4), Vector2(-11, -9), Vector2(12, -9), Vector2(17, -5)])
 use_field_sizes = true
 hover = Array[float]([0.0, 0.0, 0.0, 0.075, 0.0, 0.0, 0.105, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.15, 0.12])

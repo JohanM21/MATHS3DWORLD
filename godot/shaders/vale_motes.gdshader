@@ -32,7 +32,8 @@ void vertex() {
             float blink=pow(.5+.5*sin(t*(1.1+s.z)+s.w*90.),3.);
             vec3 fly=mix(vec3(1.7,2.1,.42),vec3(.42,1.9,2.2),step(.68,s.w));
             tint=mix(vec4(1.25,1.08,.72,.42),vec4(fly*1.5,blink),vale_night);
-            size=mix(.022,.105,vale_night)*(.6+.8*s.w);
+            size=mix(.022,.071,vale_night)*(.6+.8*s.w);
+            size*=smoothstep(1.7,4.6,distance(at,CAMERA_POSITION_WORLD));
         } else {
             at=vec3(p.x,h+.7+1.5*s.z+.35*sin(t*1.9+s.w*50.),p.y);
             tint.rgb=mix(mix(vec3(.22,.55,1.2),vec3(1.25,.52,.16),step(.4,s.w)),vec3(1.1,.93,1.2),step(.75,s.w));

@@ -11,7 +11,7 @@ const TREE := Vector3(-372,-1,24)
 # Piece, x, z, scale, lean (degrees), yaw (degrees), sink (m), ivory (else basalt).
 const GAME := [
 	["king",-620,-1900,232.,0.,0.,40.,true],
-	["queen",790,-1890,172.,0.,0.,60.,false],
+	["queen",1030,-1890,172.,0.,0.,60.,false],
 	["Knight",-1900,-300,120.,5.,115.,16.,true],
 	["bishop",1700,250,128.,-6.,0.,50.,false],
 	["rook",500,1650,105.,11.,20.,14.,false],
@@ -25,10 +25,11 @@ const BASALT := Color("4a4566")
 
 # Name, x, z, distance that triggers it, caption.
 const SIGHTS := [
+	["The Seven Arches",-182,6,136,"The lake remembers a river that once ran through the sky."],
 	["Aeterna",-372,24,230,"The world tree drinks starlight from the lake. It has not flowered since the seven stars fell."],
 	["The Unfinished Game",-226,424,34,"A pawn, taken long ago. Somewhere beyond the mountains, two giants are still thinking."],
 	["The White King",-620,-1900,420,"He has not moved in nine thousand years. It is, after all, his turn."],
-	["The Black Queen",790,-1890,420,"She sees every line on the board, and she is in no hurry."],
+	["The Black Queen",1030,-1890,420,"She sees every line on the board, and she is in no hurry."],
 	["The Wandering Knight",-1900,-300,330,"Two steps forward, one aside. Nobody ever saw him land."],
 	["The Patient Bishop",1700,250,330,"All his life he has walked on one colour, and dreamt of the other."],
 	["The Leaning Rook",500,1650,300,"The last wall of a kingdom that castled too late."],
@@ -59,9 +60,53 @@ func _ready():
 	var library := LIBRARY.instantiate()
 	_tree(library)
 	_game(library)
+	_flocks()
 	if whales:
 		_leviathans(library)
 	library.free()
+
+# Each flock is one small, unshadowed draw. Wing joints and banking are
+# animated in the vertex shader so the birds never need individual nodes.
+func _flocks():
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	tool.set_normal(Vector3.UP)
+	for s in [-1,1]:
+		var shoulder := Vector3(.11*s,0.,0.)
+		var wrist := Vector3(.74*s,.14,-.12)
+		var elbow := Vector3(.63*s,.12,.19)
+		var tip := Vector3(1.46*s,.02,.28)
+		var tail := Vector3(.21*s,0,.62)
+		var nose := Vector3(0,0,-.52)
+		for v in [nose,shoulder,Vector3(0,-.16,.22),shoulder,tail,Vector3(0,-.16,.22),
+				shoulder,wrist,elbow,shoulder,elbow,Vector3(0,0,.33),wrist,tip,elbow]:
+			tool.add_vertex(v)
+	tool.index()
+	var bird := tool.commit()
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://shaders/vale_flock.gdshader")
+	for centre in [Vector3(-105,88,157),Vector3(164,132,68),Vector3(2413,82,2162),
+			Vector3(60,138,2848),Vector3(-2820,112,-1640),Vector3(-2440,155,1990)]:
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_custom_data = true
+		mm.mesh = bird
+		mm.instance_count = 13
+		for i in mm.instance_count:
+			# Stagger the two sides of the V and vary each bird's wingbeat.
+			var wing := (i+1)>>1
+			var gap := wing*(1 if i%2 else -1)
+			mm.set_instance_transform(i,Transform3D.IDENTITY)
+			mm.set_instance_custom_data(i,Color(gap*4.1+sin(i),wing*5.4+i%2,cos(i*4.7)*3.,i*1.72))
+		var node := MultiMeshInstance3D.new()
+		node.multimesh = mm
+		node.material_override = mat
+		node.position = centre
+		node.custom_aabb = AABB(Vector3(-154,-19,-154),Vector3(308,38,308))
+		node.visibility_range_end = 960.
+		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		node.layers = 2
+		add_child(node)
 
 func _finish(kind: int) -> ShaderMaterial:
 	var mat := ShaderMaterial.new()

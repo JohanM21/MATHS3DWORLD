@@ -5,10 +5,12 @@ const WORLD := preload("res://assets/models/vale/realms.json")
 const GRAIN := preload("res://assets/models/vale/pigment.png")
 const MODELS := preload("res://assets/models/vale/sunvale.glb")
 const PLANTING := preload("res://assets/models/vale/layout.json")
+const Aqueduct := preload("res://scripts/region/vale_aqueduct.gd")
 const CAPITALS := [Vector3(64,8,-62), Vector3(-556,58,-344), Vector3(612,40,-472)]
 const EXTENT := 4094
 const SPAWN := Vector3(-128,88.1,368)
 const SPAWN_YAW := -.238
+const SPAWN_PITCH := -.125
 const ROOFS := ["304e70","7c4130","246965"]
 const FLAGS := ["833435","b68953","54446f"]
 const TREES := ["Pine","Elm","Amber","Bloom"]
@@ -51,8 +53,8 @@ func _enter_tree():
 	_patch(field,Vector3(32,0,304),33)
 
 func _ready():
-	player.spring_arm.rotation = Vector3(-.24,SPAWN_YAW,0)
-	player.spring_arm.position.y = 1.94
+	player.spring_arm.rotation = Vector3(SPAWN_PITCH,SPAWN_YAW,0)
+	player.spring_arm.position.y = 2.28
 	player.spring_arm.spring_length = 8.25
 	player.spring_arm.margin = .34
 	player.avatar.rotation.y = PI+SPAWN_YAW
@@ -86,12 +88,14 @@ func _ready():
 	hills.material_override.set_shader_parameter("granite",preload("res://assets/models/vale/gneiss.png"))
 	hills.material_override.set_shader_parameter("gravel",preload("res://assets/models/vale/trail_gravel.png"))
 	_lake()
+	Aqueduct.new().build(self)
 	_bridge()
 	# The capital shares carved woodwork with the outlying settlements.
 	buildings = preload("res://scripts/region/vale_buildings.gd").new().library()
 	meshes.merge(buildings)
 	_capital()
 	_countryside()
+	_lakeside()
 	_groves()
 	_draw_batches()
 	_meadow(false)
@@ -132,7 +136,7 @@ func arrive(index: int):
 	# Look across the harbour to include the lighthouse on the western island.
 	var yaw := SPAWN_YAW if index==0 else (.47 if index==4 else 0.)
 	# Tilted so the great sight of each realm (vale_marvels.gd) is in the frame.
-	var pitch: float = [-.24,-.03,.10,.10,.065,.085,.10][index]
+	var pitch: float = [SPAWN_PITCH,-.03,.10,.10,.065,.085,.10][index]
 	player.spring_arm.rotation = Vector3(pitch,yaw,0)
 	player.avatar.rotation.y = PI+yaw
 	player.reset_physics_interpolation()
@@ -144,7 +148,7 @@ func _material(shader: Shader) -> ShaderMaterial:
 	mat.set_shader_parameter("pigment",GRAIN)
 	return mat
 
-# Crossed grass fans with three bending sections. Each plant stays rooted
+# Crossed grass fans with two or three bending sections. Each plant stays rooted
 # while the gust travels through its upper leaves and flower heads.
 ## outer: the far ring (96 m tile, fewer but 1.6x larger clumps). It grows in
 ## while the dense inner ring fades out, then fades out itself by 46 m.
@@ -158,24 +162,36 @@ func _meadow(flowers: bool, outer := false):
 		tool.add_vertex(Vector3(-.011,-.1,0))
 		tool.add_vertex(Vector3(.011,-.1,0))
 		tool.add_vertex(bud)
-		tool.set_uv(Vector2.RIGHT)
 		for i in 5:
 			var b := Basis(Vector3.UP,TAU*i/5.)
+			# Golden throats open into cupped petals near the camera.
+			# Distant heads keep their single-triangle silhouette.
+			var left := bud+b*Vector3(.021,.017,.041)
+			var right := bud+b*Vector3(-.021,.017,.041)
+			tool.set_uv(Vector2(1,0 if outer else 1))
 			tool.add_vertex(bud)
-			tool.add_vertex(bud+b*Vector3(.024,.019,.045))
-			tool.add_vertex(bud+b*Vector3(-.024,.019,.045))
+			tool.set_uv(Vector2.RIGHT)
+			tool.add_vertex(left)
+			tool.add_vertex(right)
+			if not outer:
+				tool.add_vertex(right)
+				tool.add_vertex(left)
+				tool.add_vertex(bud+b*Vector3(0,.026,.057))
 	else:
 		for axis in [Vector3.RIGHT,Vector3.BACK]:
-			for j in 3:
+			# One bend is enough for the distant tufts. Share vertices across each fan.
+			var sections := 2 if outer else 3
+			for j in sections:
 				for uv in [Vector2.ZERO,Vector2.RIGHT,Vector2.ONE,Vector2.ZERO,Vector2.ONE,Vector2.DOWN]:
-					var v: float = (j+uv.y)/3.
+					var v: float = (j+uv.y)/sections
 					tool.set_uv(Vector2(uv.x,v))
 					tool.add_vertex(axis*(uv.x-.5)*.85+Vector3.UP*(v*.62-.15))
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_custom_data = true
+	tool.index()
 	mm.mesh = tool.commit()
-	mm.instance_count = 8200 if flowers else 12700
+	mm.instance_count = 6100 if flowers else 12700
 	if outer:
 		mm.instance_count = 4200 if flowers else 9000
 	for i in mm.instance_count:
@@ -309,6 +325,11 @@ var _was_interpolating := false
 # PERF: Sunvale draws at most this many 3D pixels (1480x832). Small windows stay
 # at full resolution, 1080p renders at 77%. The UI always stays sharp.
 @export var max_3d_pixels := 1231360.
+## Drop to a 720p budget only under sustained GPU pressure. UI is unaffected.
+@export var adaptive_resolution := true
+var _reduced := false
+var _pressure := 0.
+var _timing := false
 ## Pixel error allowed before a mesh uses a simpler LOD (Godot's default is 1).
 @export var lod_threshold := 2.
 var _old_view := []
@@ -323,19 +344,44 @@ func _tune_view(on: bool):
 		_fit_resolution()
 	else:
 		view.size_changed.disconnect(_fit_resolution)
+		if _timing:
+			RenderingServer.viewport_set_measure_render_time(view.get_viewport_rid(),false)
+			_timing = false
 		view.scaling_3d_scale = _old_view[0]
 		view.mesh_lod_threshold = _old_view[1]
+
+const LOW_PIXELS := 1280.*720.
 
 func _fit_resolution():
 	var view := get_tree().root
 	var pixels := maxf(1.,float(view.size.x)*view.size.y)
-	view.scaling_3d_scale = clampf(sqrt(max_3d_pixels/pixels),.5,1.)
+	var track := adaptive_resolution and minf(pixels,max_3d_pixels)>LOW_PIXELS
+	if track!=_timing:
+		RenderingServer.viewport_set_measure_render_time(view.get_viewport_rid(),track)
+		_timing = track
+	_reduced = _reduced and track
+	_pressure = 0.
+	var budget := LOW_PIXELS if _reduced else max_3d_pixels
+	view.scaling_3d_scale = clampf(sqrt(budget/pixels),.5,1.)
 
-# PERF: the live lake mirror fades to a plain sky colour between these camera
+# The 30 FPS cap makes wall-clock deltas useless for judging GPU headroom.
+# Ignore brief loading spikes and wait for a longer recovery before resizing.
+func _budget_frame(ms: float, delta: float):
+	if ms<=0.:
+		return
+	var change := ms<20. if _reduced else ms>34.
+	_pressure = maxf(0.,_pressure+minf(delta,.05)*(1. if change else -2.))
+	if _pressure >= (5. if _reduced else 1.5):
+		_reduced = not _reduced
+		_fit_resolution()
+
+# PERF: the live lake mirror fades to a sky and arcade approximation between these camera
 # heights and stops above. Drawing it every second frame made the pace uneven.
 const MIRROR_FADE := Vector2(14.,24.)
 
-func _process(_delta):
+func _process(delta):
+	if _timing:
+		_budget_frame(RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid()),delta)
 	# Shared eye for the per-object fades (vale_reveal.gdshaderinc).
 	RenderingServer.global_shader_parameter_set(&"vale_eye",player.camera.global_position)
 
@@ -534,20 +580,50 @@ func _groves():
 		# Leave the riddle circles and fallen chess pieces clear.
 		if preload("res://scripts/region/vale_circles.gd").occupied(p) or preload("res://scripts/region/vale_wonders.gd").occupied(p):
 			continue
-		var cell := Vector2i(floori(p.x/120),floori(p.z/120))
-		_put(kind,p,s,item[5],0,cell)
+		# spread() already tiles near trees and distant cards at their own scales.
+		# A second 120 m partition split distant stands into hundreds of draws.
+		_put(kind,p,s,item[5])
 		if kind=="Bloom":
-			_put("Well",p,1.,0.,0,cell)
+			_put("Well",p)
 			_post(p,1.66,.86)
 			for j in 7:
 				var a := TAU*j/7.
-				_put("Thicket",p+Vector3(.92*cos(a),.28,.92*sin(a)),.52,a,0,cell)
+				_put("Thicket",p+Vector3(.92*cos(a),.28,.92*sin(a)),.52,a)
 		if kind=="Thicket":
 			continue
 		if kind in ["Boulder","Reef"]:
 			_post(p,1.34*s,1.54*s+.23)
 		else:
 			_post(p,.4*s,5.*s)
+
+func _lakeside():
+	# Mixed stands anchor the rocky island and break up the bare embankment.
+	# Stay outside the bridge, the mooring paths and the two jetties.
+	for row in [["Elm",-151,84,1.43],["Amber",-160,87,.82],["Elm",-137,85,.74],
+			["Pine",-170,94,.85],["Pine",-166,98,1.29],["Amber",-8,33,1.18],
+			["Elm",6,36,.88],["Elm",13,31,1.18],["Pine",38,29,1.32],
+			["Amber",87,32,.81],["Elm",94,30,1.16],["Elm",131,36,1.06],
+			["Pine",140,34,1.33],["Pine",146,39,.79]]:
+		var p := Vector3(row[1],0,row[2])
+		p.y = ground_height(p)
+		_put(row[0],p,row[3],p.x*.73)
+		_post(p,.4*row[3],5.*row[3])
+		for i in 5:
+			var q := p+Basis(Vector3.UP,i*2.4+p.x).x*(1.3+.67*i)
+			q.y = ground_height(q)
+			_put("Thicket",q,.86+.18*i,i)
+	# Find shallow water at each clump, leaving gaps of exposed sand.
+	var bank := RandomNumberGenerator.new()
+	bank.seed = 882
+	for seed_point in [Vector2(-150,90),Vector2(-12,44),Vector2(7,51),Vector2(132,53),Vector2(164,57)]:
+		for i in 65:
+			var q: Vector2 = seed_point+Vector2.from_angle(bank.randf()*TAU)*bank.randf_range(7.,32.)
+			if minf(absf(q.x-24.),absf(q.x-112.))<5. or absf(q.x-64.)<9.:
+				continue
+			var p := Vector3(q.x,0,q.y)
+			p.y = ground_height(p)
+			if p.y>-.36 and p.y<.59:
+				_put("Reeds",p,bank.randf_range(.66,1.31),i*2.4)
 
 func _bridge():
 	# Sink the first planks into the sloping bank for a flush walk onto each pier.

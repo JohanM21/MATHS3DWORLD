@@ -39,8 +39,9 @@ func _place_gates():
 	for i in gates.size():
 		var gate := gates[i]
 		if test_at_spawn:
-			gate.rotation.y = vale.SPAWN_YAW
-			var p: Vector3 = vale.SPAWN+gate.basis*Vector3((i-2)*5.35,0,-11.5)
+			# Face the overlook from the uphill side. The slope toward the lake stays open.
+			gate.rotation.y = vale.SPAWN_YAW+PI
+			var p: Vector3 = vale.SPAWN+gate.basis*Vector3((2-i)*5.35,0,-16.)
 			p.y = vale.ground_height(p)
 			gate.position = p
 		else:
@@ -52,7 +53,9 @@ func blocks_encounter(point: Vector3) -> bool:
 	# auto-open radius of the monsters' answer panels.
 	if test_at_spawn:
 		var p: Vector3 = Basis(Vector3.UP,-vale.SPAWN_YAW)*(point-vale.SPAWN)
-		return p.z > -16. and p.z < 2. and absf(p.x) < 5.-.94*p.z
+		var approach := p.z > 10. and p.z < 21. and absf(p.x) < 14.
+		var overlook := p.z > -27. and p.z < 3. and absf(p.x) < minf(14.,5.-.65*p.z)
+		return approach or overlook
 	# Reserve the empty site too, so no encounter can block the next shift.
 	for site in sites:
 		if point.distance_squared_to(site) < 81.:

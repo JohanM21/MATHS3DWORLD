@@ -176,7 +176,7 @@ void sky() {
     float day=1.-vale_night;
     float side=dot(normalize(EYEDIR.xz+vec2(.0001)),normalize(vale_sun.xz))*.5+.5;
     // Day, dusk and night gradients.
-    vec3 air = mix(vale_horizon.rgb,vale_zenith.rgb,1.0-exp(-h*4.6));
+    vec3 air = mix(vale_horizon.rgb,vale_zenith.rgb,1.0-exp(-h*6.9));
     vec3 ember=mix(vec3(.86,.43,.52),vec3(1.62,.66,.24),side*side);
     vec3 dusk=mix(ember,vec3(.52,.24,.55),smoothstep(0.,.26,h));
     dusk=mix(dusk,vec3(.085,.10,.33),smoothstep(.13,.74,h));
@@ -237,7 +237,10 @@ void sky() {
     float near_moon=pow(max(dot(EYEDIR,MOON),0.),5.);
     shade=mix(shade,vec3(.026,.032,.084),vale_night);
     crest=mix(crest,vec3(.10,.125,.27)+vec3(.30,.31,.42)*near_moon,vale_night);
-    vec3 billows = shade*mask.r+crest*mask.g;
+    // Keep detail in sunlit cloud tops, with cooler, denser lower edges.
+    float fill=clamp(mask.g/max(.001,mask.r),0.,1.);
+    float relief=mix(mask.g,mask.r*fill*fill,day*.56);
+    vec3 billows = shade*mask.r+crest*relief;
     // Silver lining: thin cloud edges burn where they cross the sun's glow.
     float thin=mask.r*(1.-mask.r)*4.;
     billows+=mix(vec3(1.25,.98,.60),vec3(1.7,.55,.2),vale_dusk)*thin*(pow(sun,14.)*.95+pow(sun,3.)*.13)*day;

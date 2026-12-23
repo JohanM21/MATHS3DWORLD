@@ -3,6 +3,7 @@ render_mode diffuse_burley;
 #include "res://shaders/vale_wind.gdshaderinc"
 #include "res://shaders/vale_reveal.gdshaderinc"
 global uniform float vale_night; // 0 day, 1 night (vale_enchantment.gd)
+global uniform float vale_dusk;
 uniform sampler2D pigment : filter_linear_mipmap,repeat_enable;
 uniform sampler2D masonry : filter_linear_mipmap_anisotropic,repeat_enable;
 uniform sampler2D oak : filter_linear_mipmap,repeat_enable;
@@ -59,9 +60,17 @@ void fragment() {
         strength=.51;
     } else if (kind==2.) {
         col*=mix(vec3(.79,.82,.82),vec3(1.09,.99,.88),stone.a);
-        col*=mix(.60,1.,base)*(.81+.31*grain.b);
+        col*=mix(.50,1.,base)*(.76+.37*grain.b);
+        // Water stains creep up the bridge piers in the gaps between blocks.
+        float damp=1.-smoothstep(.12,1.95,wp.y+.66*(grain.g-.5)+.4*stone.r);
+        col*=mix(vec3(1.),vec3(.25,.36,.33),damp);
+        gloss-=.42*damp;
         if (top && abs(wp.x-64.)<5.32 && wp.z>40. && wp.z<184.1) {
             col*=mix(vec3(1.,1.02,1.08),vec3(1.43,1.45,1.5),smoothstep(3.7,4.21,abs(wp.x-64.)));
+            // Each 18 m span carries a lamp at either side of its last pier.
+            vec2 gap=vec2(abs(wp.x-64.)-5.43,mod(wp.z-49.,18.)-9.);
+            float pool=max(0.,1.-dot(gap,gap)/39.);
+            EMISSION=col*vec3(.69,.33,.11)*pool*pool*(vale_night+.28*vale_dusk);
         }
         strength=.54;
     } else if (kind==3.) {

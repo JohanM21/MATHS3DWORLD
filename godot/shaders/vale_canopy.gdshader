@@ -92,13 +92,18 @@ void fragment() {
             col*=mix(.65,.94,exposure)*(.55+leaf.g*.78+leaf.b*.32);
             col*=mix(vec3(.76,.92,1.),vec3(1.11,1.03,.82),tint);
             if(kind==8.) col*=1.24;
-            EMISSION=.16*col;
+            // Thin tips transmit warm light. Interior sprays stay cool and dark.
+            float through=pow(max(0.,dot(-VIEW,mat3(VIEW_MATRIX)*vec3(-.75,.56,.35))),3.);
+            EMISSION=col*(.073+(.12+.46*through)*leaf.b*openness);
+            col*=mix(vec3(.52,.66,.82),vec3(1.07,1.,.88),smoothstep(.52,1.08,openness));
         }
     } else {
         vec2 grain=vec2(wp.x+wp.z,wp.y*.18);
         vec3 bark=texture(pigment,grain*.42).rgb;
-        bark.r=mix(bark.r,texture(pigment,grain*1.52).g,.39);
-        col=mix(col,vec3(.095,.077,.054),.57)*(.43+smoothstep(.19,.73,bark.r+.19*bark.g));
+        // Long, twisting fissures with a softer lichen glaze at the roots.
+        float furrow=texture(pigment,grain*vec2(1.37,.56)+bark.rg*.18).g;
+        col=mix(col,vec3(.078,.050,.034),.64)*(.32+smoothstep(.31,.77,.53*bark.r+.47*furrow+.19*bark.g));
+        col=mix(col,vec3(.061,.083,.037),smoothstep(.57,.74,.57*bark.b+.55*furrow)*(.6-.6*exposure));
         col*=.84+.4*smoothstep(.03,.24,exposure);
     }
     // Let snow settle on the outer, upward-facing boughs of mountain pines.

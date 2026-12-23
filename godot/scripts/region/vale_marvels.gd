@@ -154,6 +154,8 @@ func _dragon():
 	_show(meshes.Wing,bone,Transform3D((side*Basis(Vector3.BACK,.10)).scaled_local(Vector3(-1.35,1.35,1.35)),hip))
 
 func _afloat(p: Vector2, r: float) -> bool:
+	if vale.Aqueduct.reserved(p,r):
+		return false
 	for i in 8:
 		var q := p+Vector2.from_angle(TAU*i/8.)*r
 		if vale.ground_height(Vector3(q.x,0,q.y)) > -.9:

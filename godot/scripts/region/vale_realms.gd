@@ -22,11 +22,11 @@ var last_position := Vector3.INF
 var mist_now := Color("86a7c4")
 var ambient_now := Color("b2ccf5")
 var density_now := .00041
-const MIST := ["8facc8","e8b27c","9fc3ea","6d4a50","86cbc8","e0a0a4","7d6cc0"]
+const MIST := ["83abd0","e8b27c","9fc3ea","6d4a50","86cbc8","e0a0a4","7d6cc0"]
 # REALM SKIES: one row per realm (order of region_at). Colours are linear and may
 # exceed 1. omen = aurora, nebulae, ash ceiling, rainbow. sun/power tint the light.
 const SKIES := [
-	{zenith=Vector3(.030,.175,.47),horizon=Vector3(.80,.82,.86),shade=Vector3(.34,.40,.58),crest=Vector3(1.55,1.22,.84),omen=Vector4(0,0,0,1),sun=Color(1.,.89,.70),power=1.06},
+	{zenith=Vector3(.012,.137,.41),horizon=Vector3(.97,.87,.72),shade=Vector3(.22,.31,.52),crest=Vector3(1.29,1.12,.93),omen=Vector4(0,0,0,.68),sun=Color(1.,.913,.79),power=1.02},
 	{zenith=Vector3(.055,.21,.40),horizon=Vector3(1.10,.72,.40),shade=Vector3(.56,.36,.28),crest=Vector3(1.60,1.08,.60),omen=Vector4(0,0,0,0),sun=Color(1.,.84,.58),power=1.06},
 	{zenith=Vector3(.012,.050,.24),horizon=Vector3(.44,.66,.98),shade=Vector3(.20,.29,.55),crest=Vector3(1.10,1.16,1.34),omen=Vector4(1,0,0,0),sun=Color(.93,.95,1.),power=.92},
 	{zenith=Vector3(.050,.020,.050),horizon=Vector3(.86,.31,.16),shade=Vector3(.130,.050,.062),crest=Vector3(1.05,.34,.14),omen=Vector4(0,0,1,0),sun=Color(1.,.78,.60),power=.95},
@@ -35,7 +35,7 @@ const SKIES := [
 	{zenith=Vector3(.026,.016,.115),horizon=Vector3(.46,.26,.80),shade=Vector3(.150,.088,.32),crest=Vector3(.78,.46,1.05),omen=Vector4(0,1,0,0),sun=Color(.88,.80,1.),power=1.0},
 ]
 var sky_now: Dictionary = SKIES[0].duplicate()
-const DENSITY := [.00041,.00058,.00061,.00067,.00049,.00055,.00062]
+const DENSITY := [.00063,.00058,.00061,.00067,.00049,.00055,.00062]
 
 func _ready():
 	random.seed = 8026
@@ -104,7 +104,7 @@ func _details():
 		for i in 1100:
 			var p := Vector3(shore.x+random.randf_range(-447.,447.),.036,shore.y+random.randf_range(-215.,215.))
 			var h: float = vale.ground_height(p)
-			if h>-.19 or h< -2.6:
+			if h>-.19 or h< -2.6 or vale.Aqueduct.reserved(Vector2(p.x,p.z),1.):
 				continue
 			_formation("Lily",p,random.randf_range(.48,1.36),random.randf()*TAU)
 		_flush(self)
