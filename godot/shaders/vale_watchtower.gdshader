@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_never;
+global uniform float vale_night; // 0 day, 1 night (vale_enchantment.gd)
 uniform sampler2D noise_map : repeat_enable, filter_linear_mipmap;
 uniform bool glint = false;
 
@@ -28,6 +29,7 @@ void fragment() {
         float billows = smoothstep(.18,.85,n+.24*spiral);
         vec3 dusk = mix(vec3(.18,.055,.48),vec3(2.5,.41,.69),billows);
         ALBEDO = mix(dusk,vec3(3.2,2.4,1.8),1.0-smoothstep(.19,.41,d)+.23*billows);
+        ALBEDO *= mix(1.0,.34,vale_night);
         ALPHA = (1.0-smoothstep(.55,.98,d)) * (.46+.54*billows) * smoothstep(.12,.23,r);
     }
 }

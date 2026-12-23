@@ -17,6 +17,11 @@ var orbits: Array[MeshInstance3D] = []
 var crystals := {}
 var drift := MultiMeshInstance3D.new()
 var last_position := Vector3.INF
+@onready var clock = vale.get_node("Enchantment")
+# Daylight haze of the current realm. tint_air() shows it under the present sky.
+var mist_now := Color("86a7c4")
+var ambient_now := Color("b2ccf5")
+var density_now := .00041
 const MIST := ["86a7c4","e2b280","accce7","ae8079","86bec4","d1a2b3","9e91cd"]
 const DENSITY := [.00041,.00058,.00061,.00067,.00049,.00055,.00062]
 
@@ -141,21 +146,30 @@ func _light(pos: Vector3,region: int,delta: float):
 	# PERF: stop rewriting the Environment every frame once the blend is done.
 	if region==_haze_settled and not jump:
 		return
-	var air: Environment = vale.get_node("WorldEnvironment").environment
 	var mist := Color(MIST[region])
 	var ambient := Color("bdcff1").lerp(mist,.34)
 	# Snap the last tiny step so the blend really ends.
-	if absf(air.fog_density-DENSITY[region])<2e-7 and _near(air.fog_light_color,mist) and _near(air.ambient_light_color,ambient):
+	if absf(density_now-DENSITY[region])<2e-7 and _near(mist_now,mist) and _near(ambient_now,ambient):
 		t = 1.
 		_haze_settled = region
-	air.fog_light_color = air.fog_light_color.lerp(mist,t)
-	air.fog_density = lerpf(air.fog_density,DENSITY[region],t)
-	air.ambient_light_color = air.ambient_light_color.lerp(ambient,t)
-	air.ambient_light_energy = lerpf(air.ambient_light_energy,.62,t)
+	mist_now = mist_now.lerp(mist,t)
+	density_now = lerpf(density_now,DENSITY[region],t)
+	ambient_now = ambient_now.lerp(ambient,t)
+	tint_air()
+
+# Also called by vale_enchantment.gd whenever the sun moves.
+func tint_air():
+	var air: Environment = clock.air
+	air.fog_light_color = clock.haze(mist_now)
+	air.fog_density = density_now
+	air.ambient_light_color = clock.ambient(ambient_now)
+	air.ambient_light_energy = clock.ambient_energy(.62)
 	var reflection: Environment = vale.mirror._mirror_cam.environment
 	reflection.fog_light_color = air.fog_light_color
 	reflection.fog_density = air.fog_density
-	reflection.background_color = mist.lightened(.36)
+	reflection.ambient_light_color = air.ambient_light_color
+	reflection.ambient_light_energy = air.ambient_light_energy
+	reflection.background_color = clock.haze(mist_now.lightened(.36))
 
 func _near(a: Color, b: Color) -> bool:
 	return absf(a.r-b.r)+absf(a.g-b.g)+absf(a.b-b.b) < .002
@@ -477,6 +491,9 @@ func _add_body(key: Vector2i):
 	add_child(body)
 
 func _reserved(p: Vector3) -> bool:
+	# Riddle circles and fallen chess pieces.
+	if preload("res://scripts/region/vale_circles.gd").occupied(p) or preload("res://scripts/region/vale_wonders.gd").occupied(p):
+		return true
 	# Keep the approach to the watchtower free of random buttes and boulders.
 	var site := preload("res://scripts/region/vale_watchtower.gd").SITE
 	if Vector2(p.x-site.x,p.z-site.z).length_squared() < 470.0 * 470.0:

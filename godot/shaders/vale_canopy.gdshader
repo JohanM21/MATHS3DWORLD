@@ -2,6 +2,7 @@ shader_type spatial;
 render_mode diffuse_lambert, specular_disabled, cull_disabled;
 #include "res://shaders/vale_wind.gdshaderinc"
 #include "res://shaders/vale_reveal.gdshaderinc"
+global uniform float vale_night; // 0 day, 1 night (vale_enchantment.gd)
 uniform sampler2D pigment : filter_linear_mipmap,repeat_enable;
 uniform sampler2D leaves : filter_linear_mipmap,repeat_disable;
 uniform sampler2D woodland : filter_linear_mipmap,repeat_disable;
@@ -109,6 +110,7 @@ void fragment() {
         float cover=smoothstep(.47,.86,powder+.42*up);
         col=mix(col,vec3(.61,.74,.85)*(.67+.42*powder),cover*snowline);
     }
+    EMISSION*=1.-.78*vale_night;
     ALBEDO=col;
     ROUGHNESS=1.;
 }

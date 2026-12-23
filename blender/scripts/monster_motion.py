@@ -9,6 +9,8 @@ from generate_monsters import sstep
 
 # Hip height, half track, number of leg pairs, frames per complete stride.
 LEGS = {
+    'Flurrit': (.14,.105,1,16), 'Kilnuckle': (.73,.31,2,34),
+    'Sabloom': (.47,.16,2,23), 'Orreryx': (.87,.245,2,46),
     'Plusling': (.14,.13,1,14), 'Peapod': (.18,.13,1,15),
     'Morello': (.18,.115,1,18), 'Minuck': (.105,.11,1,13),
     'Cactorial': (.12,.1,1,14), 'Limguin': (.10,.09,1,12),
@@ -23,15 +25,18 @@ LEGS = {
 }
 # Flap about the shoulder, measured outward from the centreline.
 WINGS = {'Iceray':(.36,.74,.34), 'Vespera':(.37,1.12,.32),
+         'Vitrayl':(.34,1.65,.32), 'Rillisk':(.37,.84,.24),
+         'Torravane':(.65,1.63,.18), 'Flurrit':(.32,.33,.23),
          'Nectara':(.23,1,.76), 'Infinitail':(.64,1.37,.14),
          'Monolith':(.62,1.6,.12), 'Bellugauss':(.5,1.13,.21),
          'Matrigon':(.74,1.79,.095), 'Pyrewing':(.34,1.12,.12),
          'Minuck':(.23,.36,.25), 'Limguin':(.22,.37,.24)}
 # Rearward distance where the tail starts, and angular excursion.
 TAIL = {'Matrigon':(1.25,.25), 'Fractox':(.34,.32), 'Emberlynx':(.63,.35),
+        'Rillisk':(.49,.39), 'Orreryx':(.82,.27), 'Torravane':(1.18,.24),
         'Xalamander':(.51,.32), 'Icosacorn':(1.02,.18), 'Bellugauss':(.71,.32)}
-HOP = {'Toadds':(.18,30), 'Budbun':(.14,26)}
-FLOW = {'Medusol':38, 'Primamba':36, 'Escargon':28}
+HOP = {'Toadds':(.18,30), 'Budbun':(.14,26), 'Pipplet':(.13,24)}
+FLOW = {'Medusol':38, 'Primamba':36, 'Escargon':28, 'Quillip':32}
 
 
 def rig_motion(ob):
@@ -91,6 +96,9 @@ def rig_motion(ob):
             j = 0
             if pairs == 2:
                 j = int(y > (.14 if name=='Citadillo' else .025))
+                # The ape's knuckles land outside its hips.
+                if name == 'Kilnuckle':
+                    j = int(x < .495)
             elif pairs == 3:
                 j = int(y > -.09)+int(y > .14)
             foot = sstep(.61,.26,z/hip)
@@ -102,6 +110,14 @@ def rig_motion(ob):
             if name == 'Matrigon':
                 # The outer plates stay rigid, even along the low trailing edge.
                 w = sstep(.51,.91,x)*sstep(.58,.88,z)*sstep(-.78,-.31,y)
+            elif name == 'Flurrit':
+                w *= sstep(.54,.36,z)
+            elif name == 'Vitrayl':
+                # Keep the antennae and front claws separate from the wings.
+                w *= sstep(.0,.11,y)
+            elif name == 'Torravane':
+                # Only the fins behind the shoulder flap.
+                w *= sstep(-.77,-.44,y)*sstep(1.02,1.38,z)
             elif name in ('Pyrewing','Minuck','Limguin'):
                 w *= sstep(.57*wings[1],.86*wings[1],z)
             if tail:
@@ -110,7 +126,7 @@ def rig_motion(ob):
         if tail:
             weights['Tail'] = sstep(tail[0],tail[0]+.3,y)*(1-sum(weights.values()))
         if name in HOP or name in FLOW:
-            top = {'Medusol':.88,'Primamba':.65,'Escargon':.2}.get(name,.21)
+            top = {'Medusol':.88,'Primamba':.65,'Escargon':.2,'Quillip':.64}.get(name,.21)
             weights['Base'] = sstep(top,top*.31,z)
         weights['Body'] = 1-sum(weights.values())
         for key, w in weights.items():
@@ -164,6 +180,6 @@ def rig_motion(ob):
                 pose(f'Wing{s}',angles=(0,0,flap) if name=='Nectara' else (0,flap,0))
         if tail:
             wave = tail[1]*sin(a-.9)
-            pose('Tail',angles=(wave,0,0) if name=='Bellugauss' else (0,0,wave))
+            pose('Tail',angles=(wave,0,0) if name in ('Bellugauss','Rillisk') else (0,0,wave))
     scene.frame_set(0)
     return rig, clip

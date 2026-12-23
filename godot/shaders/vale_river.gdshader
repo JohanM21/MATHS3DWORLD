@@ -1,8 +1,13 @@
 shader_type spatial;
 render_mode unshaded;
 #include "res://shaders/vale_map.gdshaderinc"
+global uniform float vale_night; // vale_enchantment.gd
+global uniform float vale_dusk;
+global uniform vec3 vale_sun;
 uniform sampler2D reflection_tex : filter_linear,repeat_disable;
 uniform mat4 reflection_vp;
+uniform float mirror_live=1.; // 0 = high above the lake, mirror paused (sunvale.gd)
+uniform vec3 calm_sky : source_color;
 uniform vec4 footfalls[5];
 uniform vec4 moorings[4];
 varying vec3 wp;
@@ -38,6 +43,9 @@ void fragment() {
     vec2 uv=clip.xy/max(.001,clip.w)*vec2(.5,-.5)+.5;
     vec2 offset=ripple*vec2(.11,.35)/(1.+d*.003);
     vec3 image=texture(reflection_tex,clamp(uv+offset,.002,.998)).rgb;
+    // PERF: plain sky, bluer overhead, while the live reflection is paused.
+    vec3 calm=calm_sky*mix(vec3(1.),vec3(.52,.70,.90),smoothstep(0.,.6,ray.y));
+    image=mix(calm,image,mirror_live);
     vec3 water=mix(vec3(.009,.051,.081),vec3(.002,.113,.154),.29+.65*wave.b);
     water=mix(vec3(.056,.353,.296),water,smoothstep(.3,5.9,depth));
     water=mix(vec3(.28,.337,.236),water,smoothstep(.0,.83,depth));
@@ -55,12 +63,17 @@ void fragment() {
         float bed=(1.-smoothstep(1.2,4.2,depth))*(1.-smoothstep(45.,95.,d));
         water+=vec3(.17,.24,.14)*line*bed*(1.-fresnel)*smoothstep(.08,.4,depth);
     }
+    // The lake darkens with the sky and keeps a faint light of its own.
+    water*=mix(vec3(1.),vec3(.085,.13,.29),vale_night)*mix(vec3(1.),vec3(1.05,.72,.74),vale_dusk);
+    water+=vec3(.004,.05,.07)*vale_night*pow(wave.b*chop.r*2.6,3.);
     // Let deep blue and green absorption show through the reflected sky.
     water=mix(water,image*vec3(.49,.82,.96),.043+.79*pow(fresnel,1.52));
     // Sun path and the broken edge of a travelling wash.
-    vec3 sun=normalize(vec3(-.86,.67,.4));
-    float spec=pow(max(0.,dot(ray,sun)),350.);
-    water+=vec3(1.,.88,.62)*spec*2.4;
+    float spec=pow(max(0.,dot(ray,vale_sun)),350.);
+    water+=mix(vec3(1.,.88,.62),vec3(1.5,.55,.2),vale_dusk)*spec*2.4*(1.-vale_night);
+    // Broad, broken path under the moon (MOON in vale_sky).
+    float moonlit=max(0.,dot(ray,vec3(.4976,.4067,-.7661)));
+    water+=vec3(.55,.62,.95)*(pow(moonlit,240.)*1.5+pow(moonlit,26.)*.11)*vale_night;
     float wash=depth+.23*(wave.b-.5)+.11*sin(t*1.91+wave.r*7.+depth*6.);
     float foam=(1.-smoothstep(.015,.092,abs(wash-.16)))*smoothstep(.25,.68,small.r+chop.r*.31);
     // Narrow, irregular lace where the hulls displace water.
@@ -73,7 +86,7 @@ void fragment() {
         water*=1.-.39*(1.-smoothstep(.78,1.56,hull));
         foam+=.64*(1.-smoothstep(.02,.17,abs(hull-1.+.19*(wave.r-.5))))*smoothstep(.43,.64,small.g);
     }
-    water=mix(water,vec3(.83,.88,.79),foam*.72);
+    water=mix(water,vec3(.83,.88,.79)*mix(1.,.2,vale_night),foam*.72);
     float shadow=(1.-smoothstep(3.,10.,abs(p.x-70.+ripple.x*7.)))*(1.-smoothstep(66.,76.,abs(p.y-112.)));
     ALBEDO=water*(1.-.47*shadow);
 }

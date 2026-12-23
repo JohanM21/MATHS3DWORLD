@@ -2,6 +2,7 @@ shader_type spatial;
 render_mode diffuse_burley;
 #include "res://shaders/vale_wind.gdshaderinc"
 #include "res://shaders/vale_reveal.gdshaderinc"
+global uniform float vale_night; // 0 day, 1 night (vale_enchantment.gd)
 uniform sampler2D pigment : filter_linear_mipmap,repeat_enable;
 uniform sampler2D masonry : filter_linear_mipmap_anisotropic,repeat_enable;
 uniform sampler2D oak : filter_linear_mipmap,repeat_enable;
@@ -88,8 +89,11 @@ void fragment() {
         col=mix(col,vec3(.109,.192,.233),.29+.24*grain.b);
         col*=1.-.52*smoothstep(.455,.49,max(lead.x,lead.y))*(1.-smoothstep(10.,48.,d));
         strength=.03;
+        // Candlelight behind most of the glass once the sun is down.
+        float home=fract(sin(dot(floor(wp/vec3(4.,5.,4.)),vec3(12.9,78.2,37.7)))*4375.5);
+        EMISSION=vec3(1.45,.68,.21)*vale_night*step(.24,home)*(.6+.75*home)*(1.-.6*smoothstep(.455,.49,max(lead.x,lead.y)));
     } else if (kind==5.) {
-        EMISSION=col*.41;
+        EMISSION=col*(.41+2.6*vale_night);
         gloss=.38;
     } else if (kind==16. || kind==17. || kind==18.) {
         col*=.78+.28*grain.r;

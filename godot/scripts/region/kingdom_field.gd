@@ -41,6 +41,17 @@ const SPECIES := [
 	[preload("res://assets/models/monsters/matrigon.glb"), 3, 3.58, 0.0, 3],
 	[preload("res://assets/models/monsters/bellugauss.glb"), 3, 3.22, 0.14, 4],
 	[preload("res://assets/models/monsters/icosacorn.glb"), 3, 2.13, 0.0, 6],
+	# Sunvale guardians. Only the first two tiers can visit other realms.
+	[preload("res://assets/models/monsters/pipplet.glb"), 1, 1.08, 0.0, 0],
+	[preload("res://assets/models/monsters/quillip.glb"), 1, 0.94, 0.075, 3],
+	[preload("res://assets/models/monsters/flurrit.glb"), 1, 1.05, 0.0, 2],
+	# Allow for the wider knuckle stance and the new wing and tail spans.
+	[preload("res://assets/models/monsters/kilnuckle.glb"), 2, 1.4, 0.0, 1],
+	[preload("res://assets/models/monsters/sabloom.glb"), 2, 1.34, 0.0, 5],
+	[preload("res://assets/models/monsters/rillisk.glb"), 2, 1.39, 0.105, 4],
+	[preload("res://assets/models/monsters/orreryx.glb"), 3, 2.38, 0.0, 0],
+	[preload("res://assets/models/monsters/vitrayl.glb"), 3, 1.95, 0.12, 6],
+	[preload("res://assets/models/monsters/torravane.glb"), 3, 2.34, 0.15, 2],
 ]
 ## Chance that a weak or medium creature is a visitor from another realm instead of
 ## one of this realm's natives (legendaries never leave home). tier_weights sets how
@@ -114,6 +125,7 @@ var _pending := {}
 var _time := 0.0
 var _retry_after := {}
 @onready var _dungeons = $"../Dungeons"
+@onready var _circles = get_node_or_null("../Circles") # riddle stones (vale_circles.gd)
 var _subjects := [null,preload("res://scripts/math/number_theory_problems.gd").new(),
 	preload("res://scripts/math/analysis_problems.gd").new(),preload("res://scripts/math/algebra_problems.gd").new(),
 	preload("res://scripts/math/probability_problems.gd").new(),preload("res://scripts/math/discrete_problems.gd").new(),
@@ -254,7 +266,7 @@ func _place(kind: int, p: MathProblem, spot: Vector3, eye: Vector3) -> void:
 		# A crested card hangs its pendant below the border: lift it by that
 		# much (scaled) so the jewel clears ears and horns. Tier is fixed per slot.
 		if title_crests:
-			p.float_height += MathProblem.crest_drop(species[1]) * p.card_scale
+			p.float_height += MathProblem.crest_drop(_crest_rank(kind)) * p.card_scale
 		p.encounter_radius = 0.0
 		p.encounter_floor_offset = 0.0
 		p.get_node("Pivot").position = Vector3.ZERO
@@ -265,13 +277,25 @@ func _place(kind: int, p: MathProblem, spot: Vector3, eye: Vector3) -> void:
 		p.probe_height = 0.3
 	var tier: int = species[1]
 	p.setup(_generator.generate(_rng,tier),spot,_tier_color(tier),_tier_glyph(tier),tier == 3,
-		tier if title_crests else 0)
+		_crest_rank(kind) if title_crests else 0)
 	# Random heading for the creature; the card alone starts turned to the camera.
 	body.rotation.y = _rng.randf() * TAU
 	_roam[p] = Roam.new(body,p.global_position,_time+_rng.randf_range(.6,2.4),
 			_rng.randf_range(turn_interval.x, turn_interval.y))
 	p.get_node("Pivot").rotation.y = atan2(eye.x-spot.x,eye.z-spot.z)
 	p.reset_physics_interpolation()
+
+
+# Title crest rank: the problem tier (2 Knight, 3 Royal), raised for special
+# legendaries: giants (scale >= 3.2) wear Celestial (4), the Sunvale guardians Eclipse (5).
+const ECLIPSE_SPECIES := ["orreryx", "vitrayl", "torravane"]
+func _crest_rank(kind: int) -> int:
+	var species: Array = SPECIES[kind]
+	if species[1] < 3:
+		return species[1]
+	if species[0].resource_path.get_file().get_basename() in ECLIPSE_SPECIES:
+		return 5
+	return 4 if species[2] >= 3.2 else 3
 
 
 func _wander(p: MathProblem, body: Node3D, here: Vector3, delta: float, pace: float) -> void:
@@ -368,6 +392,8 @@ func _find_ground(i: int, p: MathProblem, here: Vector3, minimum: float, radius:
 
 # Spawn and walking use the same exclusions, even on the elevated marsh pool.
 func _ground_point(p: MathProblem, point: Vector3, radius: float) -> Vector3:
+	if _circles and _circles.blocks_encounter(point):
+		return Vector3.INF
 	if _dungeons.blocks_encounter(point) or (_showcase and _showcase.blocks_encounter(point,radius)):
 		return Vector3.INF
 	for other in _problems:

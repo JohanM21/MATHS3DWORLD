@@ -21,7 +21,9 @@ extends Node3D
 ## Title crest (opt-in via setup's `crest_tier`, e.g. Sunvale monsters): MMO-style
 ## ornaments mounted round the card — two wings, a crown, a pendant (all behind the
 ## card) and two jewelled clasps in front of its side borders. Richer for harder
-## tiers; a tier missing from the layout JSON (tier 1) gets none. The art is one
+## tiers; a tier missing from the layout JSON (tier 1) gets none. Ranks 4 (Celestial)
+## and 5 (Eclipse) are for special cards and add lower wings, a spinning halo and
+## three ornaments orbiting the card; a part missing from a rank stays hidden. The art is one
 ## atlas baked by blender/scripts/generate_title_crests.py, which also writes
 ## each part's atlas rect, quad size and anchor; shaders/title_crest.gdshader
 ## animates it (light sweep, pulsing gems, aura, wing beat).
@@ -34,11 +36,16 @@ const CREST_SHADER := preload("res://shaders/title_crest.gdshader")
 const CREST_ATLAS := preload("res://assets/ui/title_crests.png")
 const CREST_GLOW := preload("res://assets/ui/title_crests_glow.png")
 # One entry per crest node: [layout part, mirrored (right side), in front of the
-# card, beat / swing amplitude in radians].
+# card, beat / swing amplitude in radians, sorting offset (higher = drawn later),
+# phase offset]. Lower wings beat out of step; the orbit stops are a third apart.
 const CREST_PARTS := [
-	["wing", false, false, 0.05], ["wing", true, false, 0.05],
-	["crown", false, false, 0.0], ["pendant", false, false, 0.08],
-	["clasp", false, true, 0.0], ["clasp", true, true, 0.0],
+	["halo", false, false, 0.0, -0.3, 0.0],
+	["wing2", false, false, 0.04, -0.1, 2.2], ["wing2", true, false, 0.04, -0.1, 2.2],
+	["wing", false, false, 0.05, 0.0, 0.0], ["wing", true, false, 0.05, 0.0, 0.0],
+	["crown", false, false, 0.0, 0.3, 0.0], ["pendant", false, false, 0.08, 0.0, 1.3],
+	["clasp", false, true, 0.0, 0.0, 0.0], ["clasp", true, true, 0.0, 0.0, 0.0],
+	["orbit", false, true, 0.0, 0.2, 0.0], ["orbit", false, true, 0.0, 0.2, TAU / 3.0],
+	["orbit", false, true, 0.0, 0.2, TAU * 2.0 / 3.0],
 ]
 # Shared by every card: [behind the card (priority 0), in front (priority 2)],
 # and one QuadMesh per tier/part size.
@@ -191,21 +198,30 @@ static func crest_drop(tier: int) -> float:
 func _setup_crest(tier: int, card_w: float) -> void:
 	var layout: Dictionary = (CREST_LAYOUT.data as Dictionary).get(str(tier), {})
 	for node in _crest_nodes:
-		node.visible = not layout.is_empty()
+		node.visible = false
 	if layout.is_empty():
 		return
 	if _crest_nodes.is_empty():
 		_build_crest_nodes()
+	# Rank extras (generate_title_crests.py RANK_FX): aura colour, iridescent enamel,
+	# orbit ellipse beyond the border + speed, halo spin.
+	var aura: Color = Color(layout["aura"][0], layout["aura"][1], layout["aura"][2]) if layout.has("aura") else _tint
+	var orbit: Array = layout.get("orbit_path", [0.0, 0.0, 0.0])
 	# The card's visible border (math_card.gdshader keeps 0.12 m for its glow).
 	var hx := card_w * 0.5 - 0.12
 	var hy := card_height * 0.5 - 0.12
 	var mid := _card.position.y
-	var attach := {"wing": Vector2(-hx, mid), "crown": Vector2(0.0, mid + hy),
-		"pendant": Vector2(0.0, mid - hy), "clasp": Vector2(-hx, mid)}
+	var attach := {"wing": Vector2(-hx, mid), "wing2": Vector2(-hx, mid), "crown": Vector2(0.0, mid + hy),
+		"halo": Vector2(0.0, mid + hy), "pendant": Vector2(0.0, mid - hy), "clasp": Vector2(-hx, mid),
+		"orbit": Vector2(0.0, mid)}
 	for i in CREST_PARTS.size():
 		var spec: Array = CREST_PARTS[i]
+		# Skip parts this rank lacks (and any non-part rank extra sharing the name).
+		if not (layout.get(spec[0]) is Dictionary):
+			continue
 		var part: Dictionary = layout[spec[0]]
 		var node := _crest_nodes[i]
+		node.visible = true
 		var size := Vector2(part.size[0], part.size[1])
 		var anchor := Vector2(part.anchor[0], part.anchor[1])
 		var key := "%d/%s" % [tier, spec[0]]
@@ -220,12 +236,20 @@ func _setup_crest(tier: int, card_w: float) -> void:
 		var at: Vector2 = attach[spec[0]] * Vector2(side, 1.0) - anchor * Vector2(side, 1.0)
 		node.scale = Vector3(side, 1.0, 1.0)
 		node.position = Vector3(at.x, at.y, 0.02 if spec[2] else -0.03)
+		if spec[0] == "orbit":
+			node.position.z = 0.05  # over the clasps where they cross
 		var uv: Array = part.uv
 		node.set_instance_shader_parameter(&"region", Vector4(uv[0], uv[1], uv[2], uv[3]))
-		node.set_instance_shader_parameter(&"tint", _tint)
-		node.set_instance_shader_parameter(&"hinge", anchor)
+		node.set_instance_shader_parameter(&"tint", aura)
+		var hinge: Array = part.get("hinge", part.anchor)
+		node.set_instance_shader_parameter(&"hinge", Vector2(hinge[0], hinge[1]))
 		node.set_instance_shader_parameter(&"flap", spec[3])
-		node.set_instance_shader_parameter(&"phase", _phase + (1.3 if spec[0] == "pendant" else 0.0))
+		node.set_instance_shader_parameter(&"phase", _phase + spec[5])
+		node.set_instance_shader_parameter(&"spin", float(layout.get("spin", 0.0)) if spec[0] == "halo" else 0.0)
+		node.set_instance_shader_parameter(&"iridescence", float(layout.get("iridescence", 0.0)))
+		# Orbiting ornaments circle just outside the card's border (ellipse round its centre).
+		node.set_instance_shader_parameter(&"orbit", Vector3(hx + orbit[0], hy + orbit[1], orbit[2])
+				if spec[0] == "orbit" else Vector3.ZERO)
 
 
 func _build_crest_nodes() -> void:
@@ -239,13 +263,14 @@ func _build_crest_nodes() -> void:
 			_crest_materials.append(mat)
 	for spec in CREST_PARTS:
 		var mi := MeshInstance3D.new()
-		mi.name = "Crest_%s%s" % [spec[0], "_R" if spec[1] else ""]
+		mi.name = "Crest_%d_%s%s" % [_crest_nodes.size(), spec[0], "_R" if spec[1] else ""]
+		mi.visible = false
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mi.visibility_range_end = _card.visibility_range_end
 		mi.layers = _card.layers
 		mi.material_override = _crest_materials[1 if spec[2] else 0]
-		# The crown always sorts over the wings where their glows meet.
-		mi.sorting_offset = 0.3 if spec[0] == "crown" else 0.0
+		# Crown over the wings, upper wings over the lower ones, halo behind all.
+		mi.sorting_offset = spec[4]
 		_pivot.add_child(mi)
 		_crest_nodes.append(mi)
 

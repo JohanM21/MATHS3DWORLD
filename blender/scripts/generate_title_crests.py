@@ -7,12 +7,19 @@ richer for harder problems (tier 1 gets none):
   tier 2  Knight  polished silver, violet enamel, amethysts: swept blade wings, diamond crest.
   tier 3  Queen   gold, crimson enamel, rubies and pearls: layered feather wings, crowned
                   sun medallion with rays, scrolls, jewelled pendant.
+Higher ranks for special cards (kingdom_field.gd picks them per species):
+  rank 4  Celestial  platinum + sapphire + aquamarine: six seraph wings, star crown, rotating
+                     halo of compass stars, sparkle stars orbiting the card.
+  rank 5  Eclipse    obsidian + gold + iridescent violet + amber: dragon wings and tail spines,
+                     horned eclipse crown with a dragon eye, rotating flame corona, orbiting shards.
 
 Parts are built Z-up facing +Z (Y = image up) in card units (= metres of the unscaled 1.3 m card):
   wing     root at (0,0) = the card's left border at mid height (Godot mirrors it for the right)
   crown    base at (0,0) = middle of the card's top border
   pendant  top  at (0,0) = middle of the card's bottom border
   clasp    centre at (0,0), drawn IN FRONT of the card over each side border
+  wing2    lower wing, root as wing;  halo  origin as crown, spins round its centre (behind all)
+  orbit    centre at (0,0); the shader circles it round the card, in front
 One Cycles render packs every part into godot/assets/ui/title_crests.png (RGBA + a dark outline
 added here), a second pass writes title_crests_glow.png (gems 1, enamel ~0.3: what the shader
 pulses) and title_crests.json gives each part's atlas uv rect, quad size and anchor, read by
@@ -80,7 +87,21 @@ def palettes():
         enamel=material('Violet', (.09, .015, .3), 0., .15, coat=1., emit=(.2, .05, .6), strength=.15, glow=.3),
         gem=material('Amethyst', (.32, .07, .8), 0., .03, coat=1., emit=(.5, .2, 1.), strength=.9, glow=1.),
         pearl=material('Moonstone', (.86, .9, 1.), 0., .18, coat=1., glow=.15))
-    return {2: silver, 3: royal}
+    # Rank 4 Celestial: white platinum, gold trim, sapphire enamel, aquamarine diamonds.
+    celestial = dict(
+        metal=material('Platinum', (.93, .93, .9), 1., .13, chased=True),
+        trim=material('PaleGold', (1., .78, .42), 1., .18, chased=True),
+        enamel=material('Sapphire', (.015, .07, .42), 0., .12, coat=1., emit=(.1, .3, 1.), strength=.18, glow=.3),
+        gem=material('Aquamarine', (.35, .78, 1.), 0., .02, coat=1., emit=(.45, .85, 1.), strength=1., glow=1.),
+        pearl=material('Diamond', (.95, .97, 1.), 0., .05, coat=1., glow=.6))
+    # Rank 5 Eclipse: glossy obsidian, bright gold, violet enamel (iridescent in Godot), amber eyes.
+    eclipse = dict(
+        metal=material('Obsidian', (.03, .026, .04), .7, .1, coat=1.),
+        trim=material('EclipseGold', (1., .66, .3), 1., .17, chased=True),
+        enamel=material('Void', (.3, .06, .52), 0., .12, coat=1., emit=(.5, .12, .95), strength=.22, glow=.3),
+        gem=material('Amber', (1., .32, .04), 0., .02, coat=1., emit=(1., .4, .06), strength=1.1, glow=1.),
+        pearl=material('Opal', (.86, .82, .96), 0., .1, coat=1., glow=.3))
+    return {2: silver, 3: royal, 4: celestial, 5: eclipse}
 
 
 # ---------------------------------------------------------------- 2D outlines
@@ -149,8 +170,9 @@ def rhombus(cx, cy, w, h, pinch=0., n=10):
 
 # ---------------------------------------------------------------- 3D pieces
 class Part:
-    def __init__(self, tier, kind):
-        self.tier, self.kind, self.objs = tier, kind, []
+    def __init__(self, tier, kind, pivot=(0., 0.)):
+        # pivot: local point the shader spins / swings the part around (default = its origin).
+        self.tier, self.kind, self.objs, self.pivot = tier, kind, [], pivot
 
 
 def slab(part, pts, mat, z=0., depth=.03, bevel=.012, segs=3):
@@ -240,10 +262,10 @@ def scroll(part, mat, lead_from, centre, r0, w0, sense, z, turns=.85, depth=.025
 
 # ---------------------------------------------------------------- designs
 # Blades, rays and spikes are ridged (two facets); plaques and medallions are domed slabs.
-def wing(tier, P, primaries, secondaries, tail, bend, shape):
+def wing(tier, P, primaries, secondaries, tail, bend, shape, kind='wing', root_scroll=True):
     """Fan of feathers / blades rising up and out from the root at (0,0) (left wing):
     gold rims round raised enamel panels, short bright coverts, a scroll over the roots."""
-    part = Part(tier, 'wing')
+    part = Part(tier, kind)
     for i, (a, length, w) in enumerate(primaries):   # each lower feather overlaps the one above
         sp, prof, z = ray(radians(a), .1, length, bend), leaf(w, *shape), i*.03
         ridge(part, sp, prof, P['metal'], z, .02, .55)
@@ -255,7 +277,7 @@ def wing(tier, P, primaries, secondaries, tail, bend, shape):
     if tail:   # flourish sweeping down and curling back up
         a, length, w = tail
         ridge(part, ray(radians(a), .06, length, -.25), leaf(w, .5, 1.6), P['metal'], -.03, .015, .6)
-    scroll(part, P['metal'], (.02, .1), (-.2, .07), .1, .045, -1, zc+.08)
+    if root_scroll: scroll(part, P['metal'], (.02, .1), (-.2, .07), .1, .045, -1, zc+.08)
     return part
 
 
@@ -354,9 +376,290 @@ def knight_clasp(P):
     return part
 
 
+# ---------------------------------------------------------------- higher ranks (special cards)
+def star(cx, cy, r_out, r_in, points, rot=pi/2):
+    """Regular star polygon (alternating tip / notch radii)."""
+    return [(cx+(r_out if i % 2 == 0 else r_in)*cos(rot+i*pi/points),
+             cy+(r_out if i % 2 == 0 else r_in)*sin(rot+i*pi/points)) for i in range(2*points)]
+
+
+def sparkle(cx, cy, r):
+    """Four-point sparkle star (a strongly pinched diamond)."""
+    return rhombus(cx, cy, 2*r, 2*r, .42)
+
+
+def almond(cx, cy, rx, ry, n=14):
+    """Pointed eye outline (two arcs meeting at the top and bottom)."""
+    right = [(cx+rx*sin(pi*k/n), cy-ry+2*ry*k/n) for k in range(n+1)]
+    return right+[(2*cx-x, y) for x, y in right[-2:0:-1]]
+
+
+def ring(part, c, r, w, mat, z, depth=.012, pieces=4, gap=0.):
+    """Annulus built from arc blades (a slab can't hold a hole); `gap` radians between pieces."""
+    for k in range(pieces):
+        a0, a1 = tau*k/pieces+gap/2, tau*(k+1)/pieces-gap/2
+        sp = lambda t, a0=a0, a1=a1: (c[0]+r*cos(a0+(a1-a0)*t), c[1]+r*sin(a0+(a1-a0)*t))
+        slab(part, blade(sp, lambda t: w, n=24), mat, z, depth, min(.006, w*.4), 2)
+
+
+def line(a, b):
+    return lambda t: (a[0]+(b[0]-a[0])*t, a[1]+(b[1]-a[1])*t)
+
+
+# Rank 4 Celestial: six-winged seraph (upper + lower wings), star medallion under a
+# star-tipped crown, a rotating halo of compass stars, sparkle stars orbiting the card.
+def celestial_wing(P):
+    part = wing(4, P, primaries=[(100, .95, .085), (116, 1.15, .1), (133, 1.28, .11), (150, 1.3, .115),
+                                 (167, 1.2, .11), (184, .98, .1), (200, .7, .085)],
+                secondaries=[(110, .6, .075), (127, .68, .08), (144, .7, .085), (161, .64, .08), (178, .52, .075)],
+                tail=None, bend=.16, shape=(.5, 2.4))
+    zc = 7*.03+.02
+    for k, a in enumerate((118, 136, 154, 172)):   # gilded third row of short coverts
+        ridge(part, ray(radians(a), .06, .3, .1), leaf(.06, .6, 1.6), P['trim'], zc+.05, .012, .6)
+    for a in (112, 130, 148, 166, 184):   # aquamarines set along the covert line
+        r = .36
+        gem(part, r*cos(radians(a))-.02, r*sin(radians(a)), zc+.13, .028, P['gem'], sides=8)
+    return part
+
+
+def celestial_wing2(P):
+    # The lower pair, curling outward under the card's side.
+    return wing(4, P, primaries=[(200, .7, .08), (215, .78, .085), (230, .7, .08), (245, .54, .07)],
+                secondaries=[(208, .38, .065), (223, .4, .065), (238, .34, .06)],
+                tail=None, bend=-.12, shape=(.5, 2.4), kind='wing2', root_scroll=False)
+
+
+def celestial_crown(P):
+    part = Part(4, 'crown')
+    c = (0., .36)
+    rail = [(-.7, .05), (-.58, .11), (.58, .11), (.7, .05), (.58, 0.), (-.58, 0.)]
+    slab(part, rail, P['metal'], .04, .03, .014)
+    slab(part, [(-.53, .035), (.53, .035), (.53, .065), (-.53, .065)], P['enamel'], .07, .006, .003)
+    for x in np.linspace(-.46, .46, 9):
+        bead(part, x, .05, .078, .014, P['trim'])
+    for s in (1, -1):   # small winged mounts flanking the star
+        for k, (a, ln) in enumerate(((38, .44), (58, .38), (78, .3))):
+            sp = ray(radians(90-s*a), 0., ln, s*.1, (s*.2, .15))
+            ridge(part, sp, leaf(.045, .6, 2.), P['metal'], .07+k*.02, .012, .6)
+            ridge(part, sp, lambda t: leaf(.045, .6, 2.)(t)-.02, P['enamel'], .084+k*.02, .01, .6, t0=.15, t1=.7, bevel=.002)
+        bead(part, s*.63, .07, .085, .025, P['pearl'])
+    # Eight-point star medallion: platinum star, sapphire star, gold bezel, aquamarine.
+    slab(part, star(*c, .34, .17, 8), P['metal'], .15, .045, .02, 3)
+    slab(part, star(*c, .26, .13, 8, pi/2+pi/8), P['trim'], .2, .01, .004, 2)
+    slab(part, star(*c, .22, .1, 8), P['enamel'], .212, .006, .003)
+    slab(part, circle(*c, .12, 48), P['trim'], .22, .018, .008)
+    gem(part, *c, .24, .1, P['gem'], sides=12)
+    # Crown band above the star: seven slender spikes tipped with sparkle stars.
+    band = [(x, .6+.025*(x/.3)**2) for x in np.linspace(-.3, .3, 16)]
+    band += [(x, .68+.025*(x/.3)**2) for x in np.linspace(.3, -.3, 16)]
+    for x, h in ((-.27, .14), (-.18, .2), (-.09, .27), (0., .36), (.09, .27), (.18, .2), (.27, .14)):
+        base = .66+.025*(x/.3)**2
+        sp = ray(radians(90-x*70), 0., h, 0., (x, base))
+        ridge(part, sp, lambda t: .03*(1-t)**.8, P['metal'], .2, .01, .6)
+        tx, ty = sp(1.)
+        r = .055 if x == 0 else .036
+        slab(part, sparkle(tx, ty+r*.5, r), P['trim'], .23, .012, .004, 2)
+        bead(part, tx, ty+r*.5, .245, r*.3, P['pearl'])
+    slab(part, band, P['metal'], .24, .03, .014)
+    for x in (-.2, -.1, 0., .1, .2):
+        gem(part, x, .64+.025*(x/.3)**2, .27, .026 if x else .034, P['gem'], sides=8)
+    return part
+
+
+def celestial_halo(P):
+    c = (0., .36)
+    part = Part(4, 'halo', pivot=c)
+    ring(part, c, .52, .02, P['metal'], 0., .014, 4, .16)
+    ring(part, c, .45, .007, P['trim'], 0., .008, 8, .05)
+    for k in range(4):   # compass stars at the ring's joints
+        a = tau*k/4
+        x, y = c[0]+.52*cos(a), c[1]+.52*sin(a)
+        slab(part, sparkle(x, y, .09), P['trim'], .02, .014, .005, 2)
+        gem(part, x, y, .036, .024, P['gem'], sides=8)
+    for k in range(8):   # diamonds between them, and fine outward ticks
+        a = tau*k/8+tau/16
+        gem(part, c[0]+.52*cos(a), c[1]+.52*sin(a), .016, .018, P['pearl'], sides=8)
+    for k in range(24):
+        a = tau*k/24+tau/48
+        ridge(part, ray(a, .565, .07 if k % 2 else .045, 0., c), lambda t: .01*(1-t), P['trim'], 0., .006, .5, n=8, bevel=0)
+    return part
+
+
+def celestial_pendant(P):
+    part = Part(4, 'pendant')
+    for y in (-.03, -.065):
+        bead(part, 0., y, .02, .018, P['trim'])
+    for s in (1, -1):   # little feathers flaring under the star
+        ridge(part, ray(radians(270+s*48), .06, .22, s*.15, (0., -.17)), leaf(.04, .6, 2.), P['metal'], 0., .01, .6)
+    slab(part, sparkle(0., -.18, .14), P['metal'], .02, .04, .02, 3)
+    slab(part, sparkle(0., -.18, .085), P['enamel'], .06, .006, .003)
+    gem(part, 0., -.18, .07, .04, P['gem'], sides=10)
+    bead(part, 0., -.33, .03, .02, P['trim'])
+    gem(part, 0., -.41, .03, .042, P['pearl'], ry=.065, sides=8)   # hanging teardrop diamond
+    return part
+
+
+def celestial_clasp(P):
+    part = Part(4, 'clasp')
+    slab(part, star(0., 0., .2, .1, 8), P['metal'], 0., .045, .02, 3)
+    slab(part, star(0., 0., .14, .07, 8, pi/2+pi/8), P['enamel'], .045, .006, .003)
+    slab(part, circle(0., 0., .075, 32), P['trim'], .051, .014, .006)
+    gem(part, 0., 0., .065, .058, P['gem'], sides=10)
+    for y in (.26, -.26):
+        slab(part, sparkle(0., y, .05), P['trim'], .02, .012, .004, 2)
+    return part
+
+
+def celestial_orbit(P):
+    part = Part(4, 'orbit')
+    slab(part, sparkle(0., 0., .1), P['trim'], 0., .016, .006, 2)
+    slab(part, sparkle(0., 0., .055), P['metal'], .016, .01, .004, 2)
+    gem(part, 0., 0., .026, .02, P['gem'], sides=8)
+    return part
+
+
+# Rank 5 Eclipse: obsidian dragon wings with iridescent membranes and gold talons, horned
+# crown round an eclipsed sun with a dragon eye and a "diamond ring" flare, a corona of
+# swirling flames rotating behind it, amber shards orbiting the card.
+def eclipse_wing(P):
+    part = Part(5, 'wing')
+    wrist = (-.32, .4)
+    fingers = [(85, .86), (114, 1.02), (143, .98), (172, .82), (200, .6)]
+    tips = [(wrist[0]+l*cos(radians(a)), wrist[1]+l*sin(radians(a))) for a, l in fingers]
+    def scallop(a, b, pull, n=8):
+        pts = []
+        for k in range(1, n):
+            u = k/n; x, y = a[0]+(b[0]-a[0])*u, a[1]+(b[1]-a[1])*u
+            s = pull*sin(pi*u)
+            pts.append((x+(wrist[0]-x)*s, y+(wrist[1]-y)*s))
+        return pts
+    mem = [(0., 0.), wrist]
+    for i, t in enumerate(tips):
+        mem.append(t)
+        mem += scallop(t, tips[i+1], .2) if i+1 < len(tips) else scallop(t, (0., 0.), .14)
+    slab(part, mem, P['enamel'], 0., .014, .006, 2)
+    for i in range(len(fingers)-1):   # dark veins through each membrane panel
+        a = radians((fingers[i][0]+fingers[i+1][0])/2)
+        ridge(part, ray(a, .12, .5*min(fingers[i][1], fingers[i+1][1]), .08, wrist),
+              lambda t: .012*(1-t), P['metal'], .014, .006, .5, n=16, bevel=0)
+    ridge(part, line((0., 0.), wrist), lambda t: .055-.02*t, P['metal'], .02, .02, .55)   # arm
+    for (a, l), t in zip(fingers, tips):
+        sp = ray(radians(a), .03, l-.03, .05, wrist)
+        ridge(part, sp, lambda t: .036*(1-.7*t), P['metal'], .03, .016, .55)
+        ridge(part, sp, lambda t: .009*(1-.6*t), P['trim'], .055, .006, .5, t0=.08, t1=.9, bevel=0)
+        ridge(part, ray(radians(a), l, .12, .4, wrist), lambda t: .016*(1-t), P['trim'], .03, .012, .6, n=12)
+    ridge(part, ray(radians(65), .03, .22, .55, wrist), lambda t: .036*(1-t)**.8, P['trim'], .06, .015, .6)   # wrist claw
+    bead(part, *wrist, .08, .05, P['trim'])
+    gem(part, *wrist, .1, .032, P['gem'], sides=8)
+    slab(part, circle(-.04, .04, .1, 32), P['metal'], .06, .04, .025, 3)   # shoulder boss
+    gem(part, -.04, .04, .1, .045, P['gem'], ry=.06, sides=8)
+    return part
+
+
+def eclipse_wing2(P):
+    # Curved obsidian spines under the card's side, curling outward like a tail.
+    part = Part(5, 'wing2')
+    for k, (a, l) in enumerate(((210, .66), (230, .54), (250, .4))):
+        sp = ray(radians(a), .04, l, -.32)
+        ridge(part, sp, leaf(.06, .7, 1.4), P['metal'], k*.025, .018, .55)
+        ridge(part, sp, lambda t: leaf(.06, .7, 1.4)(t)*.25, P['trim'], k*.025+.03, .006, .5, t0=.1, t1=.85, bevel=0)
+    bead(part, -.03, -.03, .1, .04, P['trim'])
+    return part
+
+
+def eclipse_crown(P):
+    part = Part(5, 'crown')
+    c = (0., .38)
+    rail = [(-.66, .05), (-.55, .11), (.55, .11), (.66, .05), (.55, 0.), (-.55, 0.)]
+    slab(part, rail, P['metal'], .04, .03, .014)
+    slab(part, [(-.5, .038), (.5, .038), (.5, .062), (-.5, .062)], P['trim'], .07, .005, .002)
+    for s in (1, -1):
+        # Great horns curling inward over the sun, ringed with gold; short horns below them.
+        for ang, ln, w, bend, z in ((35, .74, .085, .55, .1), (62, .42, .06, .4, .07)):
+            sp = ray(radians(90-s*ang), 0., ln, s*bend, (s*.2, .1))
+            ridge(part, sp, leaf(w, .95, 1.3), P['metal'], z, .02, .55)
+            ridge(part, sp, lambda t, w=w: leaf(w, .95, 1.3)(t)*.22, P['trim'], z+.04, .006, .5, t0=.05, t1=.8, bevel=0)
+            for t in (.22, .42, .62):
+                x, y = sp(t); bead(part, x, y, z+.05, w*.42*(1-t*.6), P['trim'])
+        scroll(part, P['trim'], (s*.24, .12), (s*.48, .2), .09, .036, s, .08)
+        bead(part, s*.6, .07, .08, .024, P['pearl'])
+    # Eclipsed sun: domed obsidian disc inside a glowing amber ring, dragon eye, ring flare.
+    slab(part, circle(*c, .26, 64), P['metal'], .14, .05, .035, 4)
+    ring(part, c, .278, .018, P['gem'], .15, .02, 2)
+    slab(part, almond(c[0], c[1], .1, .17), P['enamel'], .19, .008, .003)
+    gem(part, c[0], c[1], .2, .03, P['gem'], ry=.13, sides=10)   # slit pupil
+    for x, y, r in ((.2, .58, .045), (-.07, .2, .016), (.09, .17, .012)):
+        bead(part, x, y, .2, r, P['pearl'])   # "diamond ring" flare + glints
+    for x, h in ((-.1, .14), (0., .2), (.1, .14)):   # fangs topping the disc
+        sp = ray(pi/2, 0., h, 0., (x, c[1]+.25))
+        ridge(part, sp, lambda t: .035*(1-t)**.8, P['metal'], .12, .014, .6)
+        tx, ty = sp(1.); bead(part, tx, ty+.01, .14, .02, P['gem'])
+    return part
+
+
+def eclipse_halo(P):
+    c = (0., .38)
+    part = Part(5, 'halo', pivot=c)
+    ring(part, c, .31, .016, P['trim'], 0., .012, 4)
+    for k in range(20):   # swirling corona flames, gold and iridescent in turn
+        a = tau*k/20
+        long_ray = k % 2 == 0
+        ridge(part, ray(a, .3, .27 if long_ray else .17, .35, c), leaf(.045 if long_ray else .035, .9, 1.2),
+              P['trim'] if long_ray else P['enamel'], .0 if long_ray else .015, .01, .6, n=20)
+    for k in range(10):
+        a = tau*k/10+tau/40
+        bead(part, c[0]+.36*cos(a), c[1]+.36*sin(a), .03, .016, P['gem'])
+    return part
+
+
+def eclipse_pendant(P):
+    part = Part(5, 'pendant')
+    for y in (-.03, -.07, -.11):
+        bead(part, 0., y, .02, .02, P['trim'])
+    for s in (1, -1):   # fangs flaring from the shard's shoulders
+        ridge(part, ray(radians(270+s*35), .0, .2, -s*.3, (s*.1, -.2)), leaf(.035, .8, 1.3), P['trim'], .0, .012, .6)
+    slab(part, rhombus(0., -.3, .32, .44, .1), P['trim'], .0, .03, .015, 3)
+    slab(part, rhombus(0., -.3, .26, .38, .1), P['metal'], .03, .04, .025, 3)
+    slab(part, almond(0., -.3, .065, .11), P['enamel'], .07, .006, .003)
+    gem(part, 0., -.3, .077, .02, P['gem'], ry=.085, sides=8)
+    ridge(part, ray(-pi/2, .52, .13, 0.), lambda t: .03*(1-t), P['trim'], .0, .012, .6)
+    return part
+
+
+def eclipse_clasp(P):
+    part = Part(5, 'clasp')
+    slab(part, rhombus(0., 0., .3, .56, .16), P['trim'], 0., .03, .015, 3)
+    slab(part, rhombus(0., 0., .24, .48, .16), P['metal'], .03, .04, .025, 3)
+    ring(part, (0., 0.), .085, .012, P['trim'], .07, .012, 2)
+    gem(part, 0., 0., .08, .072, P['gem'], sides=12)
+    for y in (.3, -.3):   # gold talon tips
+        ridge(part, ray(pi/2 if y > 0 else -pi/2, .0, .1, .5, (0., y)), lambda t: .03*(1-t), P['trim'], .02, .01, .6, n=12)
+    return part
+
+
+def eclipse_orbit(P):
+    part = Part(5, 'orbit')
+    slab(part, rhombus(0., 0., .13, .22, .22), P['trim'], 0., .016, .006, 2)
+    slab(part, rhombus(0., 0., .09, .16, .22), P['enamel'], .016, .008, .003, 2)
+    gem(part, 0., 0., .026, .022, P['gem'], ry=.04, sides=6)
+    return part
+
+
+# Per-rank extras for math_problem.gd: aura tint, iridescent enamel, orbit (extra x / y radius
+# beyond the card border, radians per second), halo spin (radians per second).
+RANK_FX = {
+    4: {'aura': [.55, .85, 1.], 'orbit_path': [.32, .42, .55], 'spin': .12},
+    5: {'aura': [.8, .35, 1.], 'iridescence': 1., 'orbit_path': [.36, .46, -.42], 'spin': -.2},
+}
+
+
 def build():
     P = palettes()
     return [
+        celestial_wing(P[4]), celestial_wing2(P[4]), celestial_crown(P[4]), celestial_halo(P[4]),
+        celestial_pendant(P[4]), celestial_clasp(P[4]), celestial_orbit(P[4]),
+        eclipse_wing(P[5]), eclipse_wing2(P[5]), eclipse_crown(P[5]), eclipse_halo(P[5]),
+        eclipse_pendant(P[5]), eclipse_clasp(P[5]), eclipse_orbit(P[5]),
         wing(3, P[3], primaries=[(108, 1.0, .1), (127, 1.2, .118), (147, 1.24, .125), (167, 1.08, .118), (188, .8, .1)],
              secondaries=[(118, .52, .085), (138, .56, .09), (158, .5, .085), (178, .4, .08)],
              tail=(214, .5, .05), bend=.13, shape=(.55, 2.2)),
@@ -398,9 +701,12 @@ def pack(parts):
         bx, by = (x0+x1)/2, (y0+y1)/2
         for o in part.objs: o.location += V((cx-bx, cy-by, 0))
         entry = {'uv': [rx/ATLAS_W, ry/H, w/ATLAS_W, h/H], 'size': [w/PX, h/PX],
-                 'anchor': [round(-bx, 5), round(-by, 5)]}   # local origin seen from the quad centre
+                 'anchor': [round(-bx, 5), round(-by, 5)],   # local origin seen from the quad centre
+                 'hinge': [round(part.pivot[0]-bx, 5), round(part.pivot[1]-by, 5)]}   # spin / swing centre
         if part.kind == 'pendant': entry['drop'] = round(-y0, 5)   # reach below the card border
         layout.setdefault(str(part.tier), {})[part.kind] = entry
+    for rank, fx in RANK_FX.items():
+        layout[str(rank)].update(fx)
     return layout
 
 
@@ -516,10 +822,10 @@ def preview(path, atlas, layout):
     """Mock card (3.2 units wide) with each tier's crest, on a daylight sky gradient."""
     H = atlas.shape[0]
     cw, ch = 3.2, 1.3
-    cols, rows = int(7.4*PX), int(3.0*PX)
-    y = np.linspace(0, 1, rows*2)[:, None, None]
+    cols, rows = int(8.6*PX), int(3.5*PX)
+    y = np.linspace(0, 1, rows*4)[:, None, None]
     canvas = np.broadcast_to(np.array([.75, .86, .97])*(1-y*.35)+np.array([.25, .45, .75])*y*.35,
-                             (rows*2, cols, 3)).copy()
+                             (rows*4, cols, 3)).copy()
 
     def paste(img, cx, cy, flip):
         if flip: img = img[:, ::-1]
@@ -554,17 +860,26 @@ def preview(path, atlas, layout):
             rgba[m, :3] = .95; rgba[m, 3] = 1.
         paste(rgba, ox, oy, False)
 
-    for row, (tier, tint) in enumerate(((3, np.array([1., .78, .32])), (2, np.array([.95, .45, 1.])))):
+    for row, (tier, tint) in enumerate(((2, np.array([.95, .45, 1.])), (3, np.array([1., .78, .32])),
+                                        (4, np.array([1., .78, .32])), (5, np.array([1., .78, .32])))):
         L = layout[str(tier)]
-        ox, oy = 3.7, (row*2+1)*rows/PX/2-.35
+        ox, oy = cols/PX/2, (row+.5)*rows/PX-.25   # canvas rows are bottom-up: rank 5 on top
         hx, hy, mid = cw/2-.12, ch/2-.12, oy
         def at(kind, px_, py_, flip):
+            if kind not in L: return
             a = L[kind]['anchor']
             paste(cell(L[kind]), px_-(-a[0] if flip else a[0]), py_-a[1], flip)
+        at('halo', ox, mid+hy, False)
+        at('wing2', ox-hx, mid, False); at('wing2', ox+hx, mid, True)
         at('wing', ox-hx, mid, False); at('wing', ox+hx, mid, True)
         at('crown', ox, mid+hy, False); at('pendant', ox, mid-hy, False)
         card(ox, oy, tint)
         at('clasp', ox-hx, mid, False); at('clasp', ox+hx, mid, True)
+        if 'orbit' in L:   # three orbit stops, as the shader would place them
+            ex, ey = L['orbit_path'][0]+hx, L['orbit_path'][1]+hy
+            for k in range(3):
+                a = .5+tau*k/3
+                paste(cell(L['orbit']), ox+ex*cos(a), mid+ey*sin(a), False)
     save(np.dstack([canvas, np.ones(canvas.shape[:2])]), path)
     print("PREVIEW", path)
 
@@ -581,7 +896,7 @@ if __name__ == '__main__':
     parts = build()
     layout = pack(parts)
     W, H = layout['atlas']
-    cd = bpy.data.cameras.new('Cam'); cd.type = 'ORTHO'; cd.ortho_scale = W/PX
+    cd = bpy.data.cameras.new('Cam'); cd.type = 'ORTHO'; cd.ortho_scale = max(W, H)/PX   # Blender fits the larger side
     cam = bpy.data.objects.new('Cam', cd); cam.location = (0, 0, 5)
     scene.collection.objects.link(cam); scene.camera = cam
     studio(scene)

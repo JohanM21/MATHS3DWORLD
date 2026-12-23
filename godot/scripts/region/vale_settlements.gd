@@ -11,9 +11,8 @@ func build(realms):
 	land = realms
 	vale = land.vale
 	rng.seed = 49442
-	vale.buildings = preload("res://scripts/region/vale_buildings.gd").new().library()
 	vale.buildings["Wagon"] = land.rocks.Wagon
-	vale.meshes.merge(vale.buildings)
+	vale.meshes["Wagon"] = land.rocks.Wagon
 	_valley()
 	for i in range(1,7):
 		var row: Array = vale.WORLD.data.realms[i]
@@ -79,6 +78,9 @@ func _valley():
 	# dungeon landing sites on each satellite town's central road unobstructed.
 	c = vale.CAPITALS[1]
 	style = 1
+	# A clock court opposite the wagon yard.
+	_solid("Clock",_at(24,-28),Vector3(6.5,22,6.5),-.38,1.24)
+	_gallery(_at(-26,-29),PI*.5)
 	for s in [-1,1]:
 		for z in [-51,-22,35]:
 			vale._house("Hall",_at(s*56,z),.98,-s*PI*.5,style)
@@ -97,6 +99,7 @@ func _valley():
 	_flush()
 	c = vale.CAPITALS[2]
 	style = 2
+	_observatory(_at(-23,9),.84)
 	_solid("Library",_at(0,-38),Vector3(58,22,40),0.,.77)
 	_columns(_at(0,-38),.77)
 	for s in [-1,1]:
@@ -106,7 +109,23 @@ func _valley():
 			_gallery(_at(s*24,z),PI*.5)
 	_flush()
 
+func _observatory(p: Vector3,s: float):
+	_place("Orrery",p,s)
+	vale._post(p,3.8*s,1.38*s)
+	vale._post(p,1.6*s,5*s)
+
 func _caravan():
+	# An open-sided textile exchange at the back of the market.
+	for x in [-21,0,21]:
+		var centre := _at(x,-41)
+		_place("Shade",centre)
+		for s in [-1,1]:
+			for t in [-1,1]:
+				vale._post(centre+Vector3(s*8,0,t*6),.2,11+3*s*t)
+		_stall(centre+Vector3(-4,0,-3),.4)
+		_stores(centre+Vector3(5,0,-3))
+	for side in [-1,1]:
+		_solid("Block1",_at(side*44,-48),Vector3(17.5,12,17.5),-side*1.12)
 	# Two competing groups of merchants, with a well and an open packing yard.
 	for i in 4:
 		_tent(_at(-16-i*1.7,51-13*i),1.29+.12*i,i)
@@ -139,9 +158,17 @@ func _mountain():
 			Vector3(58,52,-.62),Vector3(19,15,-.24),Vector3(-24,14,.32),
 			Vector3(-66,11,1.3),Vector3(-71,-20,1.4),Vector3(43,-23,-1.22),
 			Vector3(17,-55,-.15),Vector3(-28,-61,.71),Vector3(61,-58,-.8)]:
-		_solid("Chalet",_at(v.x,v.y),Vector3(8.15,7.,8.15),v.z,rng.randf_range(.87,1.33))
-	_solid("Chalet",_at(-24,-26),Vector3(8,7,8),.16,1.72)
-	vale._turret("Spear",_at(-14,-29),.71,style)
+		_solid("Inn" if v.x in [-34.,43.,17.] else "Chalet",_at(v.x,v.y),Vector3(8.15,7.,8.15),v.z,rng.randf_range(.87,1.33))
+	_solid("Inn",_at(-24,-26),Vector3(8,7,8),.16,1.72)
+	_solid("Clock",_at(-13,-29),Vector3(6.5,22,6.5),.16)
+	# A second cluster around the spring, facing the inn across the road.
+	_solid("Chalet",_at(40,47),Vector3(8.15,7,8.15),-1.94)
+	_stall(_at(25,42),-.37)
+	_cart(_at(33,53),1.2)
+	# Windbreaks separate the lanes and frame the view of the belfry.
+	for site in [Vector2(-35,-17),Vector2(-39,-21),Vector2(-35,9),Vector2(-17,5),
+			Vector2(33,11),Vector2(36,8),Vector2(46,27),Vector2(-10,-36)]:
+		_tree("Pine",_at(site.x,site.y),1.32+.51*sin(site.x))
 	_cart(_at(-13,48),.49)
 	for f in [Vector3(-19,89,.06),Vector3(-28,89,-.06),Vector3(-33,84,1.53),
 			Vector3(13,79,.09),Vector3(22,78,.13),Vector3(39,70,1.57),
@@ -159,6 +186,14 @@ func _mountain():
 		_tree("Pine",_at(p.x,p.y),1.37)
 
 func _foundry():
+	# Long overhead steam mains cross the haul road above head height.
+	for z in [25,-26]:
+		_place("Conduit",_at(0,z))
+		for x in [-18,18]:
+			vale._box(_at(x*7./6.,z)+Vector3.UP*6,Vector3(2,12,3.8))
+			for dz in [-2,2]:
+				vale._box(_at(x,z+dz)+Vector3.UP*.8,Vector3(1.42,1.6,1.42))
+				vale._box(_at(x,z+dz)+Vector3.UP*6,Vector3(.51,12,.51))
 	# Ore comes down off the rim to the eastern hoists. The opposite bank
 	# of the haul road holds smelters with plumes drifting off the stacks.
 	for site in [Vector3(-36,1.34,25),Vector3(-63,.88,33),Vector3(-85,1.08,-26),Vector3(35,.72,-51)]:
@@ -239,6 +274,16 @@ func _port():
 					continue
 				if ix==1 and iz in [1,2]:
 					continue
+				# Replace whole blocks with shaded public water courts.
+				if (ix==2 and iz==(1 if side>0 else 2)) or (ix==5 and iz==3):
+					_place("Basin",_at(x,z))
+					vale._post(_at(x,z),6.2,1.)
+					vale._post(_at(x,z),.79,7.8)
+					_gallery(_at(x,z-16))
+					for s in [-1,1]:
+						_tree("Palm",_at(x+15*s,z+11),1.35)
+						_solid("Bench",_at(x+10*s,z+4),Vector3(2.7,.96,.89),PI*.5)
+					continue
 				if (ix==3 and iz==0) or (ix==4 and iz==3):
 					for j in 4:
 						_stall(_at(x-15+10*j,z-9))
@@ -294,6 +339,7 @@ func _port():
 		_tree("Palm",island+Vector3(16,0,-12+8*i),1.23)
 
 func _court():
+	_observatory(_at(-42,39),1.7)
 	# A royal residence with two wings looking into walled parterres.
 	# The gate-to-gate cross street runs between palace and gardens.
 	vale._ramparts(style,c)
@@ -357,7 +403,10 @@ func _marsh():
 		for j in 3:
 			_hut(_at(s*(21+23*j),-12.4),0.)
 		_flush()
-	vale._turret("Luna",_at(-32,-53),1.18,style)
+	# Two lantern piers, one on the old island and one beyond the fish market.
+	for p in [_at(-32,-53),_at(88,43)]:
+		_place("TideLight",p)
+		vale._post(p,3.54,5.3)
 	_pier(_at(-32,-5)+Vector3.UP*.045,4,PI)
 	for i in 470:
 		var p := _at(rng.randf_range(-139,139),rng.randf_range(-117,117))

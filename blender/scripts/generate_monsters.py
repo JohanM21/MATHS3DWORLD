@@ -308,7 +308,8 @@ def portrait_eye(m,bvh,origin,target,rx,ry,outer,up=V((0,0,1))):
         arch = sqrt(max(0,1-x*x))
         if m.name in EYE_FLICK:
             arch = (1-x*x)**.81
-        if name in ('Emberlynx','Primamba','Matrigon','Limguin','Xalamander'):
+        if name in ('Emberlynx','Primamba','Matrigon','Limguin','Xalamander',
+                    'Kilnuckle','Torravane','Orreryx','Sabloom','Rillisk','Flurrit'):
             # A cut inner corner and a rounded sweep to the temple.
             arch = min((1+x)*1.22,(1-x)*2.55,1.05-.23*x*x)
             return tilt*x-low*arch, tilt*x+high*arch*(1+.25*x)

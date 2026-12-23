@@ -69,3 +69,19 @@ vale_eye={
 "type": "vec3",
 "value": Vector3(0, 0, 0)
 }
+vale_night={
+"type": "float",
+"value": 0.0
+}
+vale_dusk={
+"type": "float",
+"value": 0.0
+}
+vale_sun={
+"type": "vec3",
+"value": Vector3(-0.741, 0.577, 0.345)
+}
+vale_stars={
+"type": "float",
+"value": 0.0
+}

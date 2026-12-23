@@ -25,6 +25,7 @@ var terrain := CollisionShape3D.new()
 var rotors: Array[Node3D] = []
 var cutters: Array[Node3D] = []
 var meadow: Array[ShaderMaterial] = []
+var realms: Node3D # vale_realms.gd, used by vale_enchantment.gd to tint the haze
 var lake: ShaderMaterial
 var mirror: SubViewport
 var steps := PackedVector4Array()
@@ -36,6 +37,7 @@ var rng := RandomNumberGenerator.new()
 func _enter_tree():
 	_was_interpolating = get_tree().physics_interpolation
 	get_tree().physics_interpolation = smooth_physics
+	_tune_view(true)
 	# Ground must exist before MathField casts the first rays under its cards.
 	add_child(ground)
 	ground.add_child(terrain)
@@ -85,6 +87,9 @@ func _ready():
 	hills.material_override.set_shader_parameter("gravel",preload("res://assets/models/vale/trail_gravel.png"))
 	_lake()
 	_bridge()
+	# The capital shares carved woodwork with the outlying settlements.
+	buildings = preload("res://scripts/region/vale_buildings.gd").new().library()
+	meshes.merge(buildings)
 	_capital()
 	_countryside()
 	_groves()
@@ -94,7 +99,7 @@ func _ready():
 	# POP-IN: sparser outer grass ring, 14-46 m (see vale_meadow.gdshader).
 	_meadow(false,true)
 	_meadow(true,true)
-	var realms := preload("res://scripts/region/vale_realms.gd").new()
+	realms = preload("res://scripts/region/vale_realms.gd").new()
 	add_child(realms)
 	var atlas := preload("res://scripts/region/vale_atlas.gd").new()
 	add_child(atlas)
@@ -211,7 +216,7 @@ func _lake():
 	mirror.positional_shadow_atlas_size = 0
 	mirror.mesh_lod_threshold = 3.
 	mirror.camera_y_min = .05
-	mirror.camera_y_max = 180.
+	mirror.camera_y_max = MIRROR_FADE.y
 	mirror.copy_fog = true
 	add_child(mirror)
 	mirror._mirror_cam.environment.background_color = Color("bed9e5")
@@ -284,12 +289,42 @@ func _exit_tree():
 		WorkerThreadPool.wait_for_task_completion(_patch_task)
 		_patch_task = -1
 	get_tree().physics_interpolation = _was_interpolating
+	_tune_view(false)
 
 # Smooth motion between 60 Hz physics ticks and the 30 FPS render cap, for
 # Sunvale only (lifts in other regions move the player outside physics).
 # Turn off here if anything moved from _process ever looks steppy.
 @export var smooth_physics := true
 var _was_interpolating := false
+
+# PERF: Sunvale draws at most this many 3D pixels (1480x832). Small windows stay
+# at full resolution, 1080p renders at 77%. The UI always stays sharp.
+@export var max_3d_pixels := 1231360.
+## Pixel error allowed before a mesh uses a simpler LOD (Godot's default is 1).
+@export var lod_threshold := 2.
+var _old_view := []
+
+# These are settings of the shared main window: put them back on leaving.
+func _tune_view(on: bool):
+	var view := get_tree().root
+	if on:
+		_old_view = [view.scaling_3d_scale,view.mesh_lod_threshold]
+		view.mesh_lod_threshold = lod_threshold
+		view.size_changed.connect(_fit_resolution)
+		_fit_resolution()
+	else:
+		view.size_changed.disconnect(_fit_resolution)
+		view.scaling_3d_scale = _old_view[0]
+		view.mesh_lod_threshold = _old_view[1]
+
+func _fit_resolution():
+	var view := get_tree().root
+	var pixels := maxf(1.,float(view.size.x)*view.size.y)
+	view.scaling_3d_scale = clampf(sqrt(max_3d_pixels/pixels),.5,1.)
+
+# PERF: the live lake mirror fades to a plain sky colour between these camera
+# heights and stops above. Drawing it every second frame made the pace uneven.
+const MIRROR_FADE := Vector2(14.,24.)
 
 func _process(_delta):
 	# Shared eye for the per-object fades (vale_reveal.gdshaderinc).
@@ -299,12 +334,12 @@ func _physics_process(delta):
 	var p: Vector3 = player.global_position
 	for mat in meadow:
 		mat.set_shader_parameter("walker",p)
-	# Wind ripples remain full-rate. Reuse the projected lake view for a
-	# second frame when the player is well above the waterline.
-	mirror.update_interval = 2 if player.camera.global_position.y>16. else 1
+	var eye_y: float = player.camera.global_position.y
+	lake.set_shader_parameter("mirror_live",1.-smoothstep(MIRROR_FADE.x,MIRROR_FADE.y,eye_y))
+	lake.set_shader_parameter("calm_sky",mirror._mirror_cam.environment.background_color)
 	# The oasis, delta and original lake share a single planar reflection.
 	var wet := (absf(p.x)<1420 and absf(p.z)<1080) or (p.x>1240 and p.z>0) or p.distance_to(Vector3(-2870,0,-1640))<930.
-	mirror.camera_y_max = 180. if wet else -1.
+	mirror.camera_y_max = MIRROR_FADE.y if wet else -1.
 	# Remember a few water contacts so old rings stay at the footfall.
 	if p.y<.03 and p.y>-.99 and p.distance_to(last_step)>.82:
 		steps[step_index] = Vector4(p.x,p.z,0.,1.)
@@ -376,7 +411,9 @@ func _draw_batches(parent: Node = self, far_end := 1320.):
 		var tree := kind in TREES
 		# Keep city silhouettes across the valley, cull fine street details first.
 		var limit := 117. if tree else 2350.
-		if kind.begins_with("Block"):
+		if kind.begins_with("Joinery"):
+			limit = 205.
+		elif kind.begins_with("Block"):
 			limit = 1100.
 		elif kind in ["Reeds","Wagon","Deck","Stores","Fence","Net"]:
 			limit = 310.
@@ -485,6 +522,9 @@ func _groves():
 		var kind: String = item[0]
 		var p := Vector3(item[1],item[2],item[3])
 		var s: float = item[4]
+		# Leave the riddle circles and fallen chess pieces clear.
+		if preload("res://scripts/region/vale_circles.gd").occupied(p) or preload("res://scripts/region/vale_wonders.gd").occupied(p):
+			continue
 		var cell := Vector2i(floori(p.x/120),floori(p.z/120))
 		_put(kind,p,s,item[5],0,cell)
 		if kind=="Bloom":
@@ -526,6 +566,7 @@ func _turret(kind: String, at: Vector3, s: float, style: int):
 
 func _house(kind: String, at: Vector3, s: float, yaw: float, style: int):
 	_put(kind,at,s,yaw,style)
+	_put("Joinery"+kind,at,s,yaw,style)
 	var size := Vector3(10,9,12)
 	if kind=="Villa":
 		size = Vector3(12,13,13)

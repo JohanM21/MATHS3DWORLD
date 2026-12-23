@@ -10,6 +10,9 @@
 [ext_resource type="Script" path="res://scripts/region/monster_showcase.gd" id="8"]
 [ext_resource type="Script" path="res://scripts/region/vale_skylands.gd" id="9"]
 [ext_resource type="Script" path="res://scripts/region/vale_watchtower.gd" id="10"]
+[ext_resource type="Script" path="res://scripts/region/vale_enchantment.gd" id="11"]
+[ext_resource type="Script" path="res://scripts/region/vale_wonders.gd" id="12"]
+[ext_resource type="Script" path="res://scripts/region/vale_circles.gd" id="13"]
 
 [sub_resource type="ShaderMaterial" id="Day"]
 shader = ExtResource("4")
@@ -55,14 +58,21 @@ light_color = Color(1,0.921,0.794,1)
 light_energy = 2.56
 shadow_enabled = true
 shadow_bias = 0.045
-directional_shadow_mode = 2
-directional_shadow_split_1 = 0.046
-directional_shadow_split_2 = 0.14
-directional_shadow_split_3 = 0.38
-directional_shadow_max_distance = 620.0
+directional_shadow_mode = 1
+directional_shadow_split_1 = 0.14
+directional_shadow_max_distance = 300.0
 
 [node name="Player" parent="." instance=ExtResource("2")]
 position = Vector3(-128,88.1,368)
+
+[node name="Enchantment" type="Node3D" parent="."]
+script = ExtResource("11")
+
+[node name="Wonders" type="Node3D" parent="."]
+script = ExtResource("12")
+
+[node name="Circles" type="Node3D" parent="."]
+script = ExtResource("13")
 
 [node name="MathField" type="Node3D" parent="."]
 script = ExtResource("6")
@@ -75,7 +85,7 @@ script = ExtResource("7")
 
 [node name="MonsterShowcase" type="Node3D" parent="."]
 script = ExtResource("8")
-monsters = Array[String](["res://assets/models/monsters/minuck.glb", "res://assets/models/monsters/cactorial.glb", "res://assets/models/monsters/limguin.glb", "res://assets/models/monsters/toadds.glb", "res://assets/models/monsters/ladybit.glb", "res://assets/models/monsters/escargon.glb", "res://assets/models/monsters/xalamander.glb", "res://assets/models/monsters/primamba.glb", "res://assets/models/monsters/integribex.glb", "res://assets/models/monsters/stochopus.glb", "res://assets/models/monsters/pavonode.glb", "res://assets/models/monsters/tessaleon.glb", "res://assets/models/monsters/zetaphinx.glb", "res://assets/models/monsters/matrigon.glb", "res://assets/models/monsters/bellugauss.glb", "res://assets/models/monsters/icosacorn.glb"])
-spots = Array[Vector2]([Vector2(-4.8, -2.4), Vector2(-3.2, -2.4), Vector2(-1.6, -2.4), Vector2(1.6, -2.4), Vector2(3.2, -2.4), Vector2(4.8, -2.4), Vector2(-6.5, 0), Vector2(-4.3, 0.6), Vector2(-1.75, 0.9), Vector2(1.75, 0.9), Vector2(6.5, 0), Vector2(4.3, 0.6), Vector2(-15, -4), Vector2(-11.3, 4), Vector2(11.3, 4), Vector2(15, -4)])
+monsters = Array[String](["res://assets/models/monsters/minuck.glb", "res://assets/models/monsters/flurrit.glb", "res://assets/models/monsters/pipplet.glb", "res://assets/models/monsters/quillip.glb", "res://assets/models/monsters/ladybit.glb", "res://assets/models/monsters/toadds.glb", "res://assets/models/monsters/rillisk.glb", "res://assets/models/monsters/primamba.glb", "res://assets/models/monsters/sabloom.glb", "res://assets/models/monsters/kilnuckle.glb", "res://assets/models/monsters/pavonode.glb", "res://assets/models/monsters/tessaleon.glb", "res://assets/models/monsters/zetaphinx.glb", "res://assets/models/monsters/orreryx.glb", "res://assets/models/monsters/torravane.glb", "res://assets/models/monsters/vitrayl.glb"])
+spots = Array[Vector2]([Vector2(-4.8, -2.4), Vector2(-3.2, -2.4), Vector2(-1.6, -2.4), Vector2(1.6, -2.4), Vector2(3.2, -2.4), Vector2(4.8, -2.4), Vector2(-7.3, 0), Vector2(-4.6, 0.6), Vector2(-1.75, 0.9), Vector2(2, 0.9), Vector2(7.7, 0), Vector2(5.1, 0.6), Vector2(-15, -4), Vector2(-11.3, 4), Vector2(13, 5), Vector2(17, -5)])
 use_field_sizes = true
-hover = Array[float]([0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.14, 0.0])
+hover = Array[float]([0.0, 0.0, 0.0, 0.075, 0.0, 0.0, 0.105, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.15, 0.12])

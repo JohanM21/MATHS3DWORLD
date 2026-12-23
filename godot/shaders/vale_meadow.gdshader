@@ -2,6 +2,8 @@ shader_type spatial;
 render_mode cull_disabled, diffuse_lambert, specular_disabled;
 #include "res://shaders/vale_map.gdshaderinc"
 #include "res://shaders/vale_wind.gdshaderinc"
+global uniform float vale_night; // 0 day, 1 night (vale_enchantment.gd)
+uniform vec4 clearing; // x, z, radius of the riddle circle nearby (vale_circles.gd)
 uniform sampler2D blades : filter_linear_mipmap,repeat_disable;
 uniform bool flowers = false;
 uniform vec3 walker;
@@ -14,6 +16,7 @@ uniform vec4 band = vec4(.39,1.32,14.,21.);
 uniform float clump = 1.;
 varying vec3 paint;
 varying float glint;
+varying float ember;
 void vertex() {
     // Recycle individual clumps beyond the fade radius. Roots remain still.
     vec2 sample_pos=INSTANCE_CUSTOM.xy*tile;
@@ -33,6 +36,7 @@ void vertex() {
         size*=smoothstep(172.,209.,max(cave.y,3.*cave.x));
     }
     size*=(1.-smoothstep(.17,.61,data.b))*(1.-city(p))*smoothstep(1.9,4.6,h)*(1.-smoothstep(110.,155.,h));
+    size*=smoothstep(clearing.z*.82,clearing.z+.01,distance(p,clearing.xy));
     float t=clamp(VERTEX.y*2.,0.,1.);
     float gust=breeze(p,TIME);
     vec3 local=VERTEX;
@@ -58,6 +62,9 @@ void vertex() {
         paint=mix(root,straw,smoothstep(-.09,.38,VERTEX.y));
     }
     glint=t*gust;
+    // Night: waves of cold light ride the gusts, and wake under the walker.
+    float near=1.-smoothstep(.3,3.4,distance(vec3(p.x,h,p.y),walker));
+    ember=vale_night*t*t*(1.5*pow(max(0.,gust-.12),4.)*smoothstep(.42,.72,patch.b+.2*seed)+near*(.35+.65*seed));
     paint=mix(paint,paint*vec3(1.48,.76,1.85),zone.z);
     if (flowers && p.y>0.) paint=mix(paint,mix(root,vec3(.98,.31,.52),UV.x),zone.w);
     paint*=data.a*(.78+.22*patch.b);
@@ -75,5 +82,6 @@ void fragment() {
         col=mix(col,vec3(.46,.382,.159),smoothstep(.915,.99,leaf.g));
     }
     ALBEDO=col;
-    EMISSION=col*(.127+.19*glint);
+    EMISSION=col*(.127+.19*glint)*(1.-.8*vale_night)+vec3(.03,.42,.47)*ember;
+    if(flowers) EMISSION+=col*vec3(.9,1.1,1.9)*vale_night*UV.x*1.5;
 }

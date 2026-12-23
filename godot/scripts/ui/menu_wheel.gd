@@ -54,6 +54,9 @@ func _ready() -> void:
 		Color(0.6, 0.7, 1.0), _toggle_astra, _astra_check)
 	add_entry("☀", "Sunvale", "Fly back to the kingdom of Sunvale",
 		Color(1.0, 0.62, 0.35), func(): _port()._travel(VALE), _vale_check)
+	add_entry("☾", "Hour", "Turn the sky of Sunvale: morning, sunset or night",
+		Color(0.72, 0.78, 1.0), func(): get_tree().get_first_node_in_group("sky_clock").turn_the_sky(),
+		func(): return "" if get_tree().get_first_node_in_group("sky_clock") else "Only in Sunvale")
 	add_entry("⌨", "Controls", "Keys, cards and how to answer",
 		Color(0.85, 0.6, 1.0), func(): _grimoire().open("basics"), func(): return "" if _grimoire() else "Unavailable")
 
